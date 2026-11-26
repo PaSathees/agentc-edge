@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% block main %}
-{% for line in lines %}<p>{{ line }}</p>{% endfor %}
-{% for name, url in undo or [] %}<form method="post" action="{{ url }}"><button>Switch {{ name }} back on</button></form>{% endfor %}
-<p><a href="{{ back }}">{{ back_label }}</a></p>
+<div class="done">
+  <div class="toast" role="status">{{ icon("check") }}<span>{% for line in lines %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</span></div>
+  {% for name, url in undo or [] %}<form method="post" action="{{ url }}"><button class="btn btn-secondary">{{ icon("power") }}Switch {{ name }} back on</button></form>{% endfor %}
+  <a class="btn btn-quiet" href="{{ back }}">{{ back_label }}</a>
+</div>
 {% endblock %}

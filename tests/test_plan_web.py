@@ -59,7 +59,7 @@ def test_the_plan_shows_each_item_with_only_the_buttons_it_allows(home):
     assert p.count(">Do it</button>") == 1 and p.count(">Done</button>") == 1
     assert p.count(">Not now</button>") == 3 and 'class="tag to-talk-over"' in p
     assert "only to talk over" in p and 'href="/plan" aria-current="page"' in p
-    assert "This week's plan: 3 of 3 open." in c.get("/").text
+    assert "3 to do</a>" in c.get("/").text
 
 
 def test_do_it_moves_the_timer_and_it_can_be_put_back_once(home):
@@ -76,7 +76,7 @@ def test_do_it_moves_the_timer_and_it_can_be_put_back_once(home):
     assert plug.timers[2]["Time"] == "06:00"
     assert c.post(url, data={"tok": tok}).status_code == 409
     assert c.post(url, data={"tok": "forged"}).status_code == 403
-    assert "This week's plan: 2 of 3 open." in c.get("/").text
+    assert "2 to do</a>" in c.get("/").text
 
 
 def test_done_and_not_now_close_an_item_and_a_second_tap_changes_nothing(home):
@@ -166,7 +166,7 @@ def test_an_undo_after_a_change_by_hand_puts_nothing_back(home):
 def test_before_the_first_plan_and_for_an_empty_one(client):  # noqa: F811 (the fixture)
     c, db, _ = client
     assert "No plan yet. The first one comes on Sunday at 18:00" in page(c)
-    assert "This week's plan" not in c.get("/").text
+    assert "to do</a>" not in c.get("/").text
     plan(db)
     assert "Nothing to change this week." in page(c)
 

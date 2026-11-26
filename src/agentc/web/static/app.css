@@ -110,3 +110,39 @@ footer.say textarea { flex: 1; min-width: 0; font: 400 16px/22px var(--font-sans
 #mic.listening .mic-i { display: none; }
 #mic.listening .stop { display: inline; fill: currentColor; stroke: none; }
 .listening-note { margin: 0 auto 6px; max-width: 720px; color: var(--danger); font-size: 14px; }
+
+/* Home (S2): the design system's cards in one column */
+.home { display: flex; flex-direction: column; gap: var(--space-3); }
+.home h1, .home h2 { margin: 0; }
+.home h2 { margin-top: var(--space-3); }
+.home .card { display: flex; margin: 0; }
+.home .head { display: flex; align-items: center; gap: var(--space-2); }
+.home .head b { flex: 1; }
+.goal-card { display: flex; align-items: center; gap: var(--space-4); padding: 18px; }
+.goal-card .ring { position: relative; width: 116px; height: 116px; flex: none; }
+.goal-card .ring circle { fill: none; stroke-width: 10; }
+.goal-card .track { stroke: var(--forest-raised); }
+.goal-card .used { stroke: var(--lime); stroke-linecap: round;
+  animation: ws-draw var(--motion-draw) var(--ease-out) both; }
+.goal-card .over { stroke: var(--warn); }
+.goal-card .tick { stroke: var(--on-forest); stroke-width: 3; stroke-linecap: round; }
+.goal-card .mid { position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; }
+.goal-card .mid span:last-child, .goal-card .sub { font-size: 12px; line-height: 16px;
+  color: var(--on-forest-muted); }
+.goal-card .facts { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.goal-card .fixes { background: var(--lime); color: var(--forest); margin-top: 4px; }
+.plan-link { flex-direction: row !important; align-items: center; color: var(--ink);
+  text-decoration: none; font-weight: 600; }
+.today { gap: 6px !important; }
+.today .now-w { display: inline-flex; align-items: center; gap: 4px; font-size: 14px;
+  color: var(--green); }
+.today .area { fill: var(--green-tint); }
+.question { gap: var(--space-2) !important; }
+.question .ic { width: 36px; height: 36px; border-radius: var(--radius-sm); display: flex;
+  align-items: center; justify-content: center; background: var(--kind-tint, var(--surface-sunk));
+  color: var(--kind, var(--ink-muted)); }
+.question .actions, .done { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.question .actions form, .rows form { margin: 0; }
+.question .btn, .rows .btn, .done .btn { margin: 0; }
+.done { flex-direction: column; align-items: flex-start; }

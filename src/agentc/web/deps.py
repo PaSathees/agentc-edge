@@ -19,6 +19,7 @@ from agentc.devices.base import Plug, days_words
 from agentc.devices.tasmota import TasmotaPlug
 from agentc.llm import StepSend
 from agentc.notify import Publish
+from agentc.web import icons
 
 WEB = Path(__file__).parent
 pages = Jinja2Templates(directory=WEB / "templates")  # escapes every value it prints
@@ -36,6 +37,7 @@ def asset_stamp(static: Path) -> str:
 
 
 pages.env.globals["v"] = asset_stamp(WEB / "static")
+pages.env.globals["icon"] = icons.icon
 
 
 def settings() -> Config:

@@ -4,8 +4,10 @@ Each row is one plug's reading in one logger round, with its time as UTC ISO tex
 """
 
 import sqlite3
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+
+QUARTER = timedelta(minutes=15)
 
 
 def connect(path: str | Path) -> sqlite3.Connection:
@@ -77,3 +79,18 @@ def latest(db: sqlite3.Connection, *, since: datetime) -> dict[str, float | None
     sql = """SELECT plug, power_w FROM readings
              WHERE ts_utc = (SELECT MAX(ts_utc) FROM readings WHERE ts_utc >= ?)"""
     return dict(db.execute(sql, (since.astimezone(UTC).isoformat(),)).fetchall())
+
+
+def house_power(
+    db: sqlite3.Connection, *, start: datetime, end: datetime, step: timedelta = QUARTER
+) -> list[tuple[datetime, float]]:
+    """The whole house's watts in [start, end), one value per step (a quarter hour): each
+    plug's mean in the step, added up. Failed reads skipped; steps with no reading left out."""
+    secs = int(step.total_seconds())
+    sql = """SELECT b, SUM(w) FROM (
+               SELECT plug, CAST(strftime('%s', ts_utc) AS INTEGER) / ? AS b, AVG(power_w) AS w
+               FROM readings WHERE ts_utc >= ? AND ts_utc < ? AND power_w IS NOT NULL
+               GROUP BY plug, b)
+             GROUP BY b ORDER BY b"""
+    rows = db.execute(sql, (secs, *utc_bounds(start, end)))
+    return [(datetime.fromtimestamp(b * secs, UTC), w) for b, w in rows]

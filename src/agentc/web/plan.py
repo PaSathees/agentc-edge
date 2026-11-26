@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from agentc import actuator, config, jobs, notify, planner, store
+from agentc import actuator, config, goal, jobs, notify, planner, store
 from agentc.config import Config
 from agentc.web.deps import Cfg, Connect, Db, Now, Secret, Tok, pages
 from agentc.web.login import Owner
@@ -32,15 +32,21 @@ SENDING = threading.Lock()  # one Do it at a time: a double tap must not send a 
 SENDS = ("move_timer", "add_pair")  # the changes Do it can send
 
 
-def month_line(db: Connection, cfg: Config, site: int, now: datetime) -> tuple[str, str]:
-    """The month against the goal as the daily job last saw it, and its state; ("", "") if
-    there is no goal, or the status is last month's or for an old goal."""
+def month_status(db: Connection, cfg: Config, site: int, now: datetime) -> goal.Status | None:
+    """The month against the goal as the daily job last saw it; None if there is no goal,
+    or the status is last month's or for an old goal."""
     month = jobs.goal_status(db, site_id=site) if cfg.goal else None
     if (month is None or cfg.goal is None
             or month.month != f"{now.astimezone(ZoneInfo(cfg.tz)):%Y-%m}"
             or month.goal_kg != cfg.goal.month_kg):  # fmt: skip
-        return "", ""
-    return month.text(tz=cfg.tz), month.state
+        return None
+    return month
+
+
+def month_line(db: Connection, cfg: Config, site: int, now: datetime) -> tuple[str, str]:
+    """month_status as one line and its state; ("", "") without one."""
+    month = month_status(db, cfg, site, now)
+    return (month.text(tz=cfg.tz), month.state) if month else ("", "")
 
 
 def open_count(db: Connection, site: int) -> tuple[int, int]:

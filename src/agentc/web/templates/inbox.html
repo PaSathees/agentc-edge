@@ -1,31 +1,75 @@
 {% extends "base.html" %}
+{% set chip = {"on track": "chip-good", "at risk": "chip-soft-warn", "off track": "chip-warn"} %}
 {% block main %}
-<h1>Inbox</h1>
-{% if goal %}<p class="card goal {{ goal_state | replace(' ', '-') }}">{{ goal }}</p>{% endif %}
-{% if plan_open %}<p class="card">This week's plan: {{ plan_open }} of {{ plan_all }} open. <a href="/plan">Open the plan</a></p>{% endif %}
+<div class="home">
+<h1>Home</h1>
+
+{% if shadow %}<div class="banner shadow" role="status">{{ icon("eye") }}Shadow mode: Wattsitter asks, but switches nothing</div>{% endif %}
+{% if stale %}<div class="banner stale" role="status">{{ icon("clock") }}No readings since {{ stale }}</div>{% endif %}
+
+{% if month %}
+<section class="card-forest goal-card {{ month.state | replace(' ', '-') }}">
+  <div class="ring">
+    <svg width="116" height="116" viewBox="0 0 100 100" role="img" aria-label="{{ month.line }}">
+      <circle class="track" cx="50" cy="50" r="44"/>
+      {% if month.over %}<circle class="over" cx="50" cy="50" r="44" stroke-dasharray="{{ month.over }} 276.5" stroke-dashoffset="-{{ month.over_at }}" transform="rotate(-90 50 50)"/>{% endif %}
+      <circle class="used" cx="50" cy="50" r="44" stroke-dasharray="{{ month.used }} 276.5" transform="rotate(-90 50 50)"/>
+      <line class="tick" x1="{{ month.x1 }}" y1="{{ month.y1 }}" x2="{{ month.x2 }}" y2="{{ month.y2 }}"/>
+    </svg>
+    <div class="mid" aria-hidden="true"><span class="num-md">{{ "%.1f" | format(month.used_kg) }}</span><span>of {{ "%.1f" | format(month.goal_kg) }} kg</span></div>
+  </div>
+  <div class="facts">
+    <span class="chip {{ chip[month.state] }}">{{ icon("trend") }}{{ month.state | capitalize }}</span>
+    <span class="num-md">→ {{ "%.1f" | format(month.projected_kg) }} kg</span>
+    <span class="sub">by the month's end · kgCO2e</span>
+    {% if plan_open %}<a class="btn fixes" href="/plan">{{ icon("plan") }}{{ plan_open }} to do</a>{% endif %}
+  </div>
+</section>
+{% elif plan_open %}
+<a class="card plan-link" href="/plan">{{ icon("plan") }}This week's plan: {{ plan_open }} to do</a>
+{% endif %}
+
+{% if today %}
+<section class="card today">
+  <div class="head"><b>Today</b><span class="caption">{{ today.from }} → {{ today.to }}</span>{% if today.now_w is not none %}<span class="now-w num">{{ icon("bolt") }}{{ today.now_w }} W now</span>{% endif %}</div>
+  <svg class="spark" width="100%" height="64" viewBox="0 0 326 64" preserveAspectRatio="none" role="img" aria-label="House power today, highest about {{ today.peak }} W at {{ today.peak_at }}">
+    <path class="area" d="{{ today.area }}"/><path class="line" d="{{ today.line }}" pathLength="400"/>
+  </svg>
+</section>
+{% endif %}
+
+<h2>Needs you</h2>
 {% for q in questions %}
-<section class="card">
-  <b>{{ q.device }}</b>
+<section class="card question {% if q.look %}kind-{{ q.look }}{% endif %}">
+  <div class="head"><span class="ic">{{ icon(q.icon) }}</span><b>{{ q.name }}</b><span class="caption">{{ q.at }}</span></div>
   <p>{{ q.text }}</p>
-  {% for c in q.choices %}<form class="inline" method="post" action="{{ c.url }}"><button>{{ c.label }}</button></form>{% endfor %}
+  <div class="actions">
+    {% for c in q.choices %}<form method="post" action="{{ c.url }}"><button class="btn {{ 'btn-primary' if c.primary else 'btn-secondary' }}">{{ icon(c.icon) }}{{ c.label }}</button></form>{% endfor %}
+  </div>
 </section>
 {% else %}
-<p>No open questions.</p>
+<div class="state"><span class="ic">{{ icon("check") }}</span><b>All quiet</b><span class="caption">Nothing needs you now. Questions show here.</span></div>
 {% endfor %}
+
 {% if undo %}
 <h2>Switched off, last day</h2>
-<ul class="plain">
-  {% for name, url in undo %}<li><span>{{ name }}</span><form class="inline" method="post" action="{{ url }}"><button>Switch back on</button></form></li>{% endfor %}
-</ul>
+<div class="rows">
+  {% for name, url in undo %}<div class="row"><span class="ic">{{ icon("power") }}</span><span class="main"><b>{{ name }}</b></span><form method="post" action="{{ url }}"><button class="btn btn-secondary">Switch back on</button></form></div>{% endfor %}
+</div>
 {% endif %}
+
 {% if unknown %}
 <h2>Devices to set up</h2>
-<ul class="plain">
-  {% for plug, name in unknown %}<li><span>{{ name }} <span class="muted">{{ plug }}</span></span><a class="button" href="/setup/{{ plug }}">Set up</a></li>{% endfor %}
-</ul>
+<div class="rows">
+  {% for plug, name in unknown %}<a class="row" href="/setup/{{ plug }}"><span class="ic">{{ icon("plug") }}</span><span class="main"><b>{{ name }}</b><br><span class="caption">{{ plug }}</span></span><span class="btn btn-quiet">Set up</span></a>{% endfor %}
+</div>
 {% endif %}
+
 {% if notes %}
 <h2>Notes, last day</h2>
-<ul>{% for n in notes %}<li>{{ n }}</li>{% endfor %}</ul>
+<div class="rows">
+  {% for n in notes %}<div class="row {% if n.look %}kind-{{ n.look }}{% endif %}"><span class="ic">{{ icon(n.icon) }}</span><span class="main">{{ n.text }}<br><span class="caption">{{ n.name }}</span></span><span class="caption">{{ n.at }}</span></div>{% endfor %}
+</div>
 {% endif %}
+</div>
 {% endblock %}

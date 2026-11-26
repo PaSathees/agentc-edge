@@ -55,7 +55,7 @@ def test_every_page_loads_the_tokens_the_components_and_the_icon(client):  # noq
     for f in ("tokens.css", "components.css", "app.css", "favicon.svg", "logo.svg"):
         assert f"/static/{f}" in page, f
         assert c.get(f"/static/{f}").status_code == 200, f
-    assert "<title>Inbox · Wattsitter</title>" in page
+    assert "<title>Home · Wattsitter</title>" in page
 
 
 @pytest.mark.parametrize(

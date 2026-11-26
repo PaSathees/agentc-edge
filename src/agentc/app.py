@@ -1,4 +1,4 @@
-"""The web app: the inbox page, the taps from the phone, and the setup chat (web/chat.py).
+"""The web app: Home (web/home.py), the taps from the phone, and the setup chat (web/chat.py).
 
 Pages need the owner's login (web/login.py): Tailscale or a password. The phone's buttons
 need none: each carries a token signed with the secret, so a guessed address does nothing,
@@ -13,10 +13,10 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
-from agentc import __version__, actuator, config, jobs, notify, store
+from agentc import __version__, actuator, jobs, notify, store
 from agentc.config import Config
 from agentc.notify import Message, NotSent, Publish
-from agentc.web import assistant, chat, login, plan, review
+from agentc.web import assistant, chat, home, login, plan, review
 from agentc.web.deps import (  # noqa: F401 (re-exported: tests override these)
     WEB,
     Cfg,
@@ -39,6 +39,7 @@ app = FastAPI(title="AgentC Edge", version=__version__)
 app.mount("/static", StaticFiles(directory=WEB / "static"), name="static")
 app.add_middleware(login.HostCheck)
 app.include_router(login.router)
+app.include_router(home.router)
 app.include_router(chat.router)
 app.include_router(assistant.router)
 app.include_router(review.router)  # before plan: /plan/talk/... must not match /plan/{id}/...
@@ -49,32 +50,6 @@ app.include_router(plan.router)
 def health() -> dict[str, str]:
     """Liveness check for the hub's service manager and CI."""
     return {"status": "ok", "version": __version__}
-
-
-@app.get("/", response_class=HTMLResponse, dependencies=[login.Owner])
-def inbox(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db) -> HTMLResponse:
-    """The open questions that are due, each with its buttons; devices still to set up;
-    and the last day's notes."""
-    db, site = data
-    macs = store.plug_macs(db, site_id=site)
-    names = {mac: config.device(cfg, plug).name for plug, mac in macs.items()}
-    questions = [
-        {"device": names.get(q.plug_mac, "?"), "text": q.decision.text,
-         "choices": [{"label": c.label, "url": notify.answer_url("", key, q.id, n)}
-                     for n, c in enumerate(q.decision.choices, 1)]}
-        for q in store.questions(db, site_id=site, status="open") if q.send_at <= now
-    ]  # fmt: skip
-    unknown = [(plug, config.device(cfg, plug).name) for plug, mac in macs.items()
-               if not known(store.load_card(db, mac=mac))]  # fmt: skip
-    notes = [d["text"] for d in store.audit_since(db, site_id=site, action="note",
-                                                   since=now - jobs.NOTES_SINCE)]  # fmt: skip
-    undo = _undo(db, cfg, key, site, since=now - actuator.UNDO_FOR, hub="")
-    goal, state = plan.month_line(db, cfg, site, now)  # "" if last month's or an old goal
-    plan_open, plan_all = plan.open_count(db, site)
-    return pages.TemplateResponse(request, "inbox.html", {
-        "title": "Inbox", "page": "inbox", "questions": questions, "unknown": unknown,
-        "notes": notes, "undo": undo, "goal": goal, "goal_state": state,
-        "plan_open": plan_open, "plan_all": plan_all})  # fmt: skip
 
 
 @app.post("/answer/{question_id}/{choice}/{tok}", response_class=HTMLResponse)
@@ -129,13 +104,6 @@ def answer_night(request: Request, night: date, does: str, tok: str, cfg: Cfg, k
     return _done(request, done, say, _switched(db, cfg, key, site, now), _hub(cfg))
 
 
-def _undo(db: Connection, cfg: Config, key: str, site: int, *, since: datetime, hub: str
-          ) -> list[tuple[str, str]]:  # fmt: skip
-    """Each switch off since a time that can be undone, as (device name, undo url)."""
-    return [(config.device(cfg, plug).name, notify.undo_url(hub, key, wid))
-            for wid, plug in store.undoable(db, site_id=site, since=since)]  # fmt: skip
-
-
 def _hub(cfg: Config) -> str:
     return cfg.owner.inbox_url if cfg.owner else ""
 
@@ -143,7 +111,7 @@ def _hub(cfg: Config) -> str:
 def _switched(db: Connection, cfg: Config, key: str, site: int, now: datetime
               ) -> list[tuple[str, str]]:  # fmt: skip
     """Undo buttons for what this tap switched off: its rows are stamped with its time."""
-    return _undo(db, cfg, key, site, since=now, hub="")
+    return home.undo_rows(db, cfg, key, site, since=now)
 
 
 def _done(request: Request, text: str, say: Publish | None,

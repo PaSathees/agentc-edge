@@ -60,9 +60,9 @@ def test_health_reports_ok_and_version():
 def test_the_inbox_shows_each_due_question_with_its_buttons(client):
     c, _, _ = client
     page = " ".join(c.get("/").text.split())  # one space between tags and words
-    assert "<b>Desk 2</b> <p>Desk 2 is still on. Switch it off?</p>" in page
+    assert "<b>Desk 2</b>" in page and "<p>Desk 2 is still on. Switch it off?</p>" in page
     assert f'action="/answer/1/2/{notify.token(KEY, 1, 2)}"' in page and ">Normal</button>" in page
-    assert "<li>Desk 1 ran &lt;late&gt;.</li>" in page  # notes, escaped
+    assert "Desk 1 ran &lt;late&gt;." in page  # notes, escaped
 
 
 def test_the_inbox_shows_a_night_question_only_once_it_is_due(client):
@@ -76,7 +76,7 @@ def test_the_inbox_shows_a_night_question_only_once_it_is_due(client):
 def test_the_inbox_with_nothing_open(client):
     c, db, _ = client
     store.close_question(db, question_id=1)
-    assert "<p>No open questions.</p>" in c.get("/").text
+    assert "All quiet" in c.get("/").text
 
 
 def test_a_tap_answers_and_says_what_it_did(client):
