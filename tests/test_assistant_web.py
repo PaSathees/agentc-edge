@@ -27,7 +27,7 @@ def test_the_ask_tab_greets_by_code_once(home):  # noqa: F811
     page = c.get("/ask").text
     assert "Ask me about your home&#39;s electricity" in page
     assert "About your home&#39;s electricity" in page and 'hx-post="/ask/say"' in page
-    assert '<a href="/ask" >Ask</a>' in c.get("/plan").text  # the header link, on every page
+    assert 'href="/ask" aria-label="Ask Wattsitter"' in c.get("/plan").text  # on every page
     c.get("/ask")
     assert len(store.turns(db, chat_id=1)) == 1
 

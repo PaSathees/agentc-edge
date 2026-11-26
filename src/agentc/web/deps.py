@@ -1,6 +1,7 @@
 """What every page needs, as FastAPI dependencies: the config, the secret, app.db for one
 request, the clock and the model. Tests swap them with `app.dependency_overrides`."""
 
+import hashlib
 import os
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
@@ -23,6 +24,18 @@ WEB = Path(__file__).parent
 pages = Jinja2Templates(directory=WEB / "templates")  # escapes every value it prints
 pages.env.filters["days"] = days_words  # "0111110" -> "Monday to Friday"
 pages.env.filters["runs_always"] = house.runs_always  # the owner's word, else its kind
+
+
+def asset_stamp(static: Path) -> str:
+    """A short stamp of the CSS files' contents, put on their links (?v=) so a phone
+    fetches them again after a deploy instead of showing the old look from its cache."""
+    digest = hashlib.sha256()
+    for f in sorted(static.glob("*.css")):
+        digest.update(f.read_bytes())
+    return digest.hexdigest()[:10]
+
+
+pages.env.globals["v"] = asset_stamp(WEB / "static")
 
 
 def settings() -> Config:

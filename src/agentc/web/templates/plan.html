@@ -10,7 +10,7 @@
 <p>{{ summary }}</p>
 {% for i in items %}
 <section class="card item {{ i.status }}">
-  <div class="row"><b>{{ i.device }}</b><span class="tag {{ i.tag | lower | replace(' ', '-') }}">{{ i.tag }}</span></div>
+  <div class="head"><b>{{ i.device }}</b><span class="tag {{ i.tag | lower | replace(' ', '-') }}">{{ i.tag }}</span></div>
   {% if i.action %}<p>{{ i.action }}</p>{% else %}<p>{{ i.was }} → <b>{{ i.becomes }}</b></p>{% endif %}
   <p class="muted">{{ i.why }}</p>
   <p class="muted">{{ i.saving }}</p>

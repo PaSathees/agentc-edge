@@ -24,11 +24,11 @@
 <p class="muted">What the housemate knows about each plug, its power now and its timers. Set one up by chatting.</p>
 {% for d in devices %}
 <section class="card device">
-  <div class="row">
+  <div class="head">
     <div class="who"><b>{{ d.name }}</b><span class="muted">{{ d.plug }}{% if d.summary %} · {{ d.summary }}{% endif %}</span></div>
     <a class="button" href="/setup/{{ d.plug }}">{{ "Edit" if d.known else "Set up" }}</a>
   </div>
-  <p class="state">
+  <p class="now">
     {% if d.write %}{% if d.on is none %}<span class="warn">Not answering</span>{% else %}{{ "On" if d.on else "Off" }}{% endif %} · {% endif %}
     {% if d.watts is none %}<span class="muted">no reading now</span>{% else %}about {{ "%.0f" | format(d.watts) }} W{% endif %}
   </p>

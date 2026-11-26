@@ -1,25 +1,53 @@
+{#- One shell for every page: the forest sidebar on a desktop, the tab bar on a phone
+    (components.css shows one or the other). Icons are Lucide paths (ISC licence). -#}
+{%- set icons = {
+  "home": '<path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6h-6v6H4a1 1 0 01-1-1z"/>',
+  "plan": '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+  "ask": '<path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/>',
+  "devices": '<path d="M9 3v5M15 3v5"/><path d="M6 8h12v4a6 6 0 01-12 0z"/><path d="M12 18v3"/>',
+} -%}
+{%- set places = [("/", "Home", "home", "inbox"), ("/plan", "Plan", "plan", "plan"),
+                  ("/ask", "Ask", "ask", "ask"), ("/setup", "Devices", "devices", "setup")] -%}
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>{{ title }} · AgentC</title>
-  <link rel="stylesheet" href="/static/app.css">
+  <title>{{ title }} · Wattsitter</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/tokens.css?v={{ v }}">
+  <link rel="stylesheet" href="/static/components.css?v={{ v }}">
+  <link rel="stylesheet" href="/static/app.css?v={{ v }}">
   <script src="/static/htmx.min.js" defer></script>
   <script src="/static/sse.js" defer></script>
   {% block head %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
-  {% block header %}
-  <header class="site">
-    <b>AgentC</b>
-    <a href="/" {% if page == "inbox" %}aria-current="page"{% endif %}>Inbox</a>
-    <a href="/plan" {% if page == "plan" %}aria-current="page"{% endif %}>Plan</a>
-    <a href="/ask" {% if page == "ask" %}aria-current="page"{% endif %}>Ask</a>
-    <a href="/setup" {% if page == "setup" %}aria-current="page"{% endif %}>Devices</a>
-  </header>
-  {% endblock %}
-  <main>{% block main %}{% endblock %}</main>
-  {% block foot %}{% endblock %}
+<div class="app">
+  {% if page %}
+  <nav class="side" aria-label="Main">
+    <a class="brand" href="/"><img src="/static/logo.svg" alt="" width="32" height="32">Wattsitter</a>
+    {% for href, label, icon, here in places %}
+    <a class="nav" href="{{ href }}"{% if page == here %} aria-current="page"{% endif %}><svg class="i i-lg" viewBox="0 0 24 24" aria-hidden="true">{{ icons[icon] | safe }}</svg>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  {% endif %}
+  <div class="page">
+    {% block header %}{% endblock %}
+    <main>{% block main %}{% endblock %}</main>
+    {% block foot %}{% endblock %}
+  </div>
+</div>
+{% if page %}
+<nav class="tabbar" aria-label="Main">
+  {% for href, label, icon, here in places %}
+  {% if here == "ask" %}
+  <a class="fab" href="{{ href }}"{% if page == here %} aria-current="page"{% endif %} aria-label="Ask Wattsitter"><svg class="i i-lg" viewBox="0 0 24 24" aria-hidden="true">{{ icons[icon] | safe }}</svg></a>
+  {% else %}
+  <a class="tab" href="{{ href }}"{% if page == here %} aria-current="page"{% endif %}><svg class="i i-lg" viewBox="0 0 24 24" aria-hidden="true">{{ icons[icon] | safe }}</svg>{{ label }}</a>
+  {% endif %}
+  {% endfor %}
+</nav>
+{% endif %}
 </body>
 </html>

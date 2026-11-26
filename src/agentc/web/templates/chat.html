@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block body_class %}chat-page{% endblock %}
 {% block header %}
-<header class="bar">
+<header class="topbar">
   <a class="icon" href="{{ back }}" aria-label="{{ back_label }}">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
   <div class="who"><b>{{ name }}</b><span class="muted">{{ subtitle }}</span></div>
@@ -34,7 +34,7 @@
         hx-on::after-request="if (event.detail.successful) this.reset()">
     <input type="hidden" name="tok" value="{{ tok }}">
     <button type="button" class="round" id="mic" aria-label="Talk" hidden>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect class="mic" x="9" y="3" width="6" height="11" rx="3"/><path class="mic" d="M5 11a7 7 0 0014 0M12 18v3"/><rect class="stop" x="7" y="7" width="10" height="10" rx="2"/></svg></button>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect class="mic-i" x="9" y="3" width="6" height="11" rx="3"/><path class="mic-i" d="M5 11a7 7 0 0014 0M12 18v3"/><rect class="stop" x="7" y="7" width="10" height="10" rx="2"/></svg></button>
     <textarea name="text" rows="1" maxlength="1000" placeholder="Type a message" aria-label="Message" required></textarea>
     <button class="round primary" aria-label="Send">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>

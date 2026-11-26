@@ -58,7 +58,7 @@ def test_the_plan_shows_each_item_with_only_the_buttons_it_allows(home):
     assert "On at 06:00, every day → <b>On at 07:30, every day</b>" in p
     assert p.count(">Do it</button>") == 1 and p.count(">Done</button>") == 1
     assert p.count(">Not now</button>") == 3 and 'class="tag to-talk-over"' in p
-    assert "only to talk over" in p and '<a href="/plan" aria-current="page">Plan</a>' in p
+    assert "only to talk over" in p and 'href="/plan" aria-current="page"' in p
     assert "This week's plan: 3 of 3 open." in c.get("/").text
 
 
