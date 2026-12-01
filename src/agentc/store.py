@@ -500,6 +500,80 @@ def ai_down_since(db: sqlite3.Connection, *, site_id: int) -> datetime | None:
     return datetime.fromisoformat(ts) if ts else None
 
 
+CallRow = tuple[int, str, str, str, int | None, int | None, float | None, int, str, bool]
+
+
+def llm_calls(db: sqlite3.Connection, *, site_id: int, since: datetime) -> list[CallRow]:
+    """Model calls since a time, oldest first, without prompt and output (Activity, S3b-4):
+    (id, run_id, agent, model, tokens_in, tokens_out, usd, latency_ms, ts_utc, worked)."""
+    sql = """SELECT id, run_id, agent, model, tokens_in, tokens_out, usd, latency_ms, ts_utc,
+                    output IS NOT NULL FROM llm_calls
+             WHERE site_id = ? AND ts_utc >= ? ORDER BY ts_utc, id"""
+    rows = db.execute(sql, (site_id, since.astimezone(UTC).isoformat()))
+    return [(*row[:9], bool(row[9])) for row in rows]
+
+
+def run_calls(
+    db: sqlite3.Connection, *, site_id: int, run_id: str
+) -> list[tuple[CallRow, str, str | None]]:
+    """One run's calls, oldest first, each with its prompt and output (the run page)."""
+    sql = """SELECT id, run_id, agent, model, tokens_in, tokens_out, usd, latency_ms, ts_utc,
+                    output IS NOT NULL, prompt, output FROM llm_calls
+             WHERE site_id = ? AND run_id = ? ORDER BY ts_utc, id"""
+    rows = db.execute(sql, (site_id, run_id))
+    return [((*row[:9], bool(row[9])), row[10], row[11]) for row in rows]
+
+
+def llm_prompts(db: sqlite3.Connection, *, call_ids: list[int]) -> dict[int, str]:
+    """Some calls' prompts by id, as saved (JSON: system and messages)."""
+    found: dict[int, str] = {}
+    for i in range(0, len(call_ids), 500):  # SQLite caps the number of ? in one query
+        part = call_ids[i : i + 500]
+        sql = f"SELECT id, prompt FROM llm_calls WHERE id IN ({', '.join('?' * len(part))})"
+        found.update(db.execute(sql, part).fetchall())
+    return found
+
+
+def llm_call_at(db: sqlite3.Connection, *, site_id: int, call_id: int) -> datetime | None:
+    """When one call of this site was made; None if there is no such call."""
+    sql = "SELECT ts_utc FROM llm_calls WHERE id = ? AND site_id = ?"
+    row = db.execute(sql, (call_id, site_id)).fetchone()
+    return datetime.fromisoformat(row[0]) if row else None
+
+
+def last_actions(db: sqlite3.Connection, *, site_id: int, refs: list[str]) -> dict[str, str]:
+    """The newest audit action of each ref (a run's id, e.g. event:12): what came of it."""
+    found: dict[str, str] = {}
+    for i in range(0, len(refs), 500):  # SQLite caps the number of ? in one query
+        part = refs[i : i + 500]
+        sql = f"""SELECT ref, action FROM audit WHERE site_id = ?
+                  AND ref IN ({", ".join("?" * len(part))}) ORDER BY id"""
+        found.update(db.execute(sql, (site_id, *part)).fetchall())
+    return found
+
+
+def events_since(
+    db: sqlite3.Connection, *, site_id: int, kinds: tuple[str, ...], since: datetime
+) -> list[tuple[int, Event]]:
+    """Events of these kinds that started since a time, as (id, event), oldest first."""
+    sql = f"""SELECT id, kind, plug_mac, start_utc, facts FROM events
+              WHERE site_id = ? AND kind IN ({", ".join("?" * len(kinds))}) AND start_utc >= ?
+              ORDER BY start_utc, id"""
+    rows = db.execute(sql, (site_id, *kinds, since.astimezone(UTC).isoformat()))
+    return [(eid, _event(*row)) for eid, *row in rows]
+
+
+def events_by_id(db: sqlite3.Connection, *, site_id: int, ids: list[int]) -> dict[int, Event]:
+    """Some events of this site by their ids."""
+    found: dict[int, Event] = {}
+    for i in range(0, len(ids), 500):  # SQLite caps the number of ? in one query
+        part = ids[i : i + 500]
+        sql = f"""SELECT id, kind, plug_mac, start_utc, facts FROM events
+                  WHERE site_id = ? AND id IN ({", ".join("?" * len(part))})"""
+        found.update((eid, _event(*row)) for eid, *row in db.execute(sql, (site_id, *part)))
+    return found
+
+
 def add_event(db: sqlite3.Connection, *, site_id: int, event: Event, dedupe: str) -> bool:
     """Save an event. False if one with the same key is already saved."""
     with db:

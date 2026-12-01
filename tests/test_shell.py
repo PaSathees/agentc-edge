@@ -1,11 +1,8 @@
 """The shell (Phase 7 S3b-1): five tabs with a pill on the current one, the bell with its
-count, the four agents as animals, and the simple Activity and Notifications lists."""
-
-from datetime import timedelta
+count, the four agents as animals, and the simple Notifications list."""
 
 import pytest
 
-from agentc import store
 from agentc.web.deps import pages
 from tests.test_app import NOW, client  # noqa: F401 (a fixture)
 
@@ -60,24 +57,6 @@ def test_the_notifications_page_lists_what_waits_and_the_notes(client):  # noqa:
     assert 'class="bell" href="/notifications" aria-current="page"' in page
     assert 'aria-label="Notifications, 1 unread"' in page  # the note is seen now
     assert 'class="tab" href="/" aria-current' not in page  # no tab is current here
-
-
-def test_activity_lists_every_note_of_the_day_with_its_agent(client):  # noqa: F811
-    c, db, _ = client
-    for m in (40, 30, 20, 10):
-        store.add_audit(db, site_id=1, at=NOW - timedelta(minutes=m), actor="code",
-                        action="note", ref="site", detail={"text": f"note {m}"})  # fmt: skip
-    page = " ".join(c.get("/activity").text.split())
-    assert "<h1>Activity</h1>" in page and "Desk 1 ran &lt;late&gt;." in page
-    assert all(f"note {m}" in page for m in (40, 30, 20, 10))
-    assert page.count('aria-label="Hub"') == 4 and page.count('aria-label="Housemate"') == 1
-
-
-def test_activity_with_nothing_yet(client):  # noqa: F811
-    c, db, _ = client
-    db.execute("DELETE FROM audit WHERE action = 'note'")
-    db.commit()
-    assert "Nothing yet today." in c.get("/activity").text
 
 
 AGENTS = [("housemate", "Housemate", "#0d3b2e"), ("planner", "Planner", "#c8f169"),

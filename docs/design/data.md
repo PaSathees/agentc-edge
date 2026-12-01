@@ -45,7 +45,7 @@ Every table also has `site_id`.
 | `habits` | Plug, text, days, start, end, source (tap, chat, setup), ended, matched (signals it explained, schema 16) | A habit that covers a signal stops the look (FR-33) and counts one more match |
 | `questions` | Event, plug, ask or propose, text, choices, status (open, answered, expired), when it may reach the owner, the answer | Quiet hours and the daily limit set "when" (FR-36). Expires 12 h after it is due |
 | `audit` | Time, actor (code, agent, owner), action, reference, detail | Append only; the history page reads it |
-| `llm_calls` | Run, agent, model, prompt version, prompt, output, tokens, USD, latency | Trace and budget |
+| `llm_calls` | Run, agent, model, prompt version, prompt, output, tokens, USD, latency | Trace and budget; the Activity page (UI v2 S3b-4) groups calls by run and finds AI outages (2 or more failed calls in a row) |
 | `settings` | When each job last ran | Key and value |
 | `groups` | Name, position | The owner's groups on Devices (UI v2 S3b-2). The first open makes them from the cards' rooms, then Other |
 | `group_plugs` | Plug (key), group, position | One row a plug, so a device is in one group only |

@@ -401,3 +401,72 @@ footer.say textarea { flex: 1; min-width: 0; font: 400 16px/22px var(--font-sans
 textarea.in { padding: 12px 14px; resize: vertical; }
 select.in { appearance: auto; }
 .by-chat { margin: 0; justify-content: center; }
+
+/* Activity (Minimal, S3b-4): for checking the agents. Cost and numbers, by model and by
+   agent, then runs and outages by day; a run or an outage opens its own page. */
+.activity { display: flex; flex-direction: column; gap: 12px; }
+.activity h1 { margin: 0; }
+.activity .title-row { display: flex; align-items: baseline; justify-content: space-between;
+  gap: 8px; flex-wrap: wrap; padding-right: 52px; }  /* the bell */
+.activity .title-row .caption, .activity .caption { color: var(--ink-muted); }
+.activity .grp { margin: 4px 0 0 !important; }
+.activity .card { display: flex; flex-direction: column; margin: 0; border-radius: 20px; }
+.period a { flex: 1; min-height: 40px; display: flex; align-items: center; justify-content: center;
+  border-radius: 11px; color: var(--ink-muted); font: 600 14px/20px var(--font-sans);
+  text-decoration: none; }
+.period a[aria-current="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-pop); }
+.sumcard { gap: 12px; padding: 16px; }
+.sumcard .cost { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.sumcard .cost .big { font-size: 28px; line-height: 34px; }
+.sumcard .cost .limit { margin-left: auto; color: var(--green); font-weight: 600; }
+.limit-bar, .mbar { height: 6px; border-radius: 3px; background: var(--surface-sunk); overflow: hidden; }
+.limit-bar div { height: 100%; background: var(--forest); border-radius: 3px; }
+.cbars { display: flex; align-items: flex-end; gap: 2px; height: 40px; }
+.cbar { flex: 1; min-height: 2px; border-radius: 2px 2px 0 0; background: var(--green); }
+.cbar-marks { display: flex; justify-content: space-between; gap: 8px; margin-top: -6px; }
+.stats-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px;
+  border-top: 1px solid var(--line); padding-top: 12px; }
+.stat { display: flex; flex-direction: column; min-width: 0; }
+.stat .num { font-size: 18px; line-height: 24px; }
+.bymodel { gap: 12px; padding: 14px 16px; }
+.mrow { display: flex; flex-direction: column; gap: 4px; }
+.mhead { display: flex; justify-content: space-between; font-size: 14px; }
+.mbar { height: 8px; border-radius: 4px; }
+.mbar div { height: 100%; border-radius: 4px; background: var(--trace-model); }
+.activity .rows { border-radius: 20px; }
+.activity .row { min-height: 60px; }
+.activity .row .main { display: flex; flex-direction: column; gap: 2px; }
+.activity .row .num { font: 700 15px/20px var(--font-display); }
+.who-ic { display: flex; flex: none; }
+.mono { font-family: var(--font-mono); font-size: 13px; }
+.activity .chip { flex: none; background: var(--surface-sunk); color: var(--ink-muted); padding: 2px 10px; }
+.activity .chip.warn { background: var(--warn-tint); color: var(--warn-ink); }
+.activity .chip.bad { background: var(--danger); color: var(--on-danger); }
+.activity .chip.out { background: var(--warn); color: var(--on-warn); }
+.activity .row.outage { background: var(--warn-tint); }
+.filters { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.filter { flex: none; display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px;
+  border-radius: var(--radius-pill); background: var(--surface); color: var(--ink);
+  font: 600 14px/20px var(--font-sans); text-decoration: none; }
+.filter[aria-current="true"] { background: var(--forest); color: var(--on-forest); }
+.trace .back { align-self: flex-start; display: flex; align-items: center; min-height: 32px;
+  font-size: 14px; font-weight: 600; color: var(--green); text-decoration: none; }
+.trace-head { display: flex; align-items: center; gap: 12px; padding-right: 52px; }
+.trace-head .head-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.trace-head h1 { font-size: 24px; line-height: 30px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips .chip { background: var(--surface); }
+.grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.grid4 .stat { padding: 10px; gap: 0; }
+.grid4 .num { font-size: 16px; line-height: 22px; white-space: nowrap; }
+.step-card { gap: 8px; padding: 16px; }
+.step-card .bad { color: var(--danger); }
+.step-card .label { font: 600 13px/18px var(--font-sans); }
+.code { margin: 0; padding: 12px; border-radius: 14px; background: var(--code-bg); color: var(--code-ink);
+  font: 400 13px/19px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere;
+  max-height: 360px; overflow-y: auto; }
+.step-card summary { cursor: pointer; min-height: var(--touch); display: flex; align-items: center;
+  font-size: 14px; font-weight: 600; color: var(--green); }
+.timeline-list .row { min-height: 48px; }
+.timeline-list .at { width: 72px; flex: none; }
+.timeline-list a { color: var(--green); }

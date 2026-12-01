@@ -75,6 +75,14 @@ def answered(db: sqlite3.Connection, *, plug: str | None, start: datetime, end: 
     return db.execute(sql + " LIMIT 1", args).fetchone() is not None
 
 
+def back_after(db: sqlite3.Connection, *, after: datetime) -> datetime | None:
+    """The first reading after a time that worked, from any plug: when the logger and the
+    plugs were back. None if none came yet."""
+    sql = "SELECT MIN(ts_utc) FROM readings WHERE ts_utc > ? AND error IS NULL"
+    (ts,) = db.execute(sql, (after.astimezone(UTC).isoformat(),)).fetchone()
+    return datetime.fromisoformat(ts) if ts else None
+
+
 def utc_bounds(start: datetime, end: datetime) -> tuple[str, str]:
     """[start, end) as UTC text, to compare with the stored times."""
     # Stored as UTC ISO text, so the bounds must be UTC text too for the comparison to hold

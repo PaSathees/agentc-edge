@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "_agent.html" import agent %}
+{#- One run (Minimal, S3b-4): what is stored now, each AI call with its numbers, the new input
+    and the output. The step bars and "Save as test case" come with full traces in S6. -#}
+{% block main %}
+<div class="activity trace">
+<a class="back" href="/activity">‹ Activity</a>
+<header class="trace-head"><span class="who-ic">{{ agent(animal, 40) }}</span><div class="head-text"><h1>{{ title }}</h1><span class="caption">{{ who }} · {{ at }} · run {{ run.run_id }}</span></div><span class="chip{% if chip[1] %} {{ chip[1] }}{% endif %}">{{ chip[0] }}</span></header>
+<div class="chips">{% for m in models %}<span class="chip">{{ m }}</span>{% endfor %}</div>
+<div class="grid4">
+  {% for label, value in grid %}<div class="card stat"><span class="caption">{{ label }}</span><b class="num">{{ value }}</b></div>{% endfor %}
+</div>
+{% for s in steps %}
+<p class="grp">AI step {{ loop.index }}</p>
+<section class="card step-card">
+  {% if s.ok %}
+  <span class="caption">{{ s.model }} · {{ "{:,}".format(s.tin) }} in · {{ "{:,}".format(s.tout) }} out · {{ s.took }} · {{ s.usd }}</span>
+  {% else %}
+  <span class="caption bad">{{ s.model }} · Failed after {{ s.took }}. No output.</span>
+  {% endif %}
+  <span class="label">Input</span>
+  <pre class="code">{{ s.input }}</pre>
+  {% if s.output is not none %}<span class="label">Output</span>
+  <pre class="code">{{ s.output }}</pre>{% endif %}
+  <details><summary>Whole prompt</summary><pre class="code">{{ s.prompt }}</pre></details>
+</section>
+{% endfor %}
+</div>
+{% endblock %}
