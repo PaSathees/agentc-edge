@@ -16,7 +16,8 @@ from fastapi.staticfiles import StaticFiles
 from agentc import __version__, actuator, jobs, notify, store
 from agentc.config import Config
 from agentc.notify import Message, NotSent, Publish
-from agentc.web import activity, assistant, chat, devices, home, login, plan, review
+from agentc.web import activity, assistant, chat, devices, groups, home, login, plan, review
+from agentc.web import settings as settings_page
 from agentc.web.deps import (  # noqa: F401 (re-exported: tests override these)
     WEB,
     Cfg,
@@ -42,6 +43,8 @@ app.include_router(login.router)
 app.include_router(home.router)
 app.include_router(activity.router)
 app.include_router(devices.router)
+app.include_router(groups.router)
+app.include_router(settings_page.router)
 app.include_router(chat.router)
 app.include_router(assistant.router)
 app.include_router(review.router)  # before plan: /plan/talk/... must not match /plan/{id}/...

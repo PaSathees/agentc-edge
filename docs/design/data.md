@@ -47,6 +47,8 @@ Every table also has `site_id`.
 | `audit` | Time, actor (code, agent, owner), action, reference, detail | Append only; the history page reads it |
 | `llm_calls` | Run, agent, model, prompt version, prompt, output, tokens, USD, latency | Trace and budget |
 | `settings` | When each job last ran | Key and value |
+| `groups` | Name, position | The owner's groups on Devices (UI v2 S3b-2). The first open makes them from the cards' rooms, then Other |
+| `group_plugs` | Plug (key), group, position | One row a plug, so a device is in one group only |
 
 Version 1 also had `devices`, `placements`, `rules`, `weather`, `factors`, `goals`, `proposals` and `writes`. They were never used by version 2 and were dropped in Phase 3d (schema 8); Phase 4 adds back what the Actuator needs. Device names, access and rules live in `config.toml`; the grid factor too.
 

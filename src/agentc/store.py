@@ -22,8 +22,8 @@ from agentc.watcher import Event
 # 2: thresholds a row. 3: events.tries. 4: cards, habits. 5: automations. 6: questions.
 # 7: questions.sent. 8: unused v1 tables dropped. 9: chats. 10: chats.reads. 11: plans
 # 12: plan_items.was and becomes. 13: review chats (chats.plan_id, item_id), plan_items.reason
-# 14: assistant chats
-SCHEMA_VERSION = 14
+# 14: assistant chats. 15: groups, group_plugs
+SCHEMA_VERSION = 15
 UNUSED = ("writes", "proposals", "placements", "rules", "weather", "goals", "factors")
 
 SCHEMA = """
@@ -216,6 +216,20 @@ CREATE TABLE IF NOT EXISTS plan_items (
     status   TEXT NOT NULL DEFAULT 'open'
              CHECK (status IN ('open', 'done', 'not_now', 'failed', 'expired')),
     decided  TEXT
+);
+-- The owner's groups on the Devices page, in their order (UI v2 S3b-2)
+CREATE TABLE IF NOT EXISTS groups (
+    id      INTEGER PRIMARY KEY,
+    site_id INTEGER NOT NULL REFERENCES sites(id),
+    name    TEXT NOT NULL,
+    pos     INTEGER NOT NULL,
+    UNIQUE (site_id, name)
+);
+-- Which group each plug is in: one row a plug, so a device is in one group only
+CREATE TABLE IF NOT EXISTS group_plugs (
+    plug_mac TEXT PRIMARY KEY REFERENCES plugs(mac),
+    group_id INTEGER NOT NULL REFERENCES groups(id),
+    pos      INTEGER NOT NULL
 );
 -- Shadow mode, pause, caps; key-value
 CREATE TABLE IF NOT EXISTS settings (
@@ -1081,3 +1095,197 @@ def set_setting(db: sqlite3.Connection, *, site_id: int, key: str, value: str) -
         db.execute("INSERT INTO settings (site_id, key, value) VALUES (?, ?, ?)"
                    " ON CONFLICT (site_id, key) DO UPDATE SET value = excluded.value",
                    (site_id, key, value))  # fmt: skip
+
+
+# groups on the Devices page (UI v2 S3b-2): the owner's names and order
+
+
+OTHER = "Other"  # the group for devices with no room on their card
+NAME_MAX = 40
+
+
+@dataclass(frozen=True)
+class Group:
+    id: int
+    name: str
+    macs: list[str]  # its plugs, in the owner's order
+
+
+def groups(db: sqlite3.Connection, *, site_id: int) -> list[Group]:
+    """The site's groups in order, each with its plugs in order."""
+    rows = db.execute("SELECT id, name FROM groups WHERE site_id = ? ORDER BY pos, id",
+                      (site_id,)).fetchall()  # fmt: skip
+    out = [Group(gid, name, []) for gid, name in rows]
+    by_id = {g.id: g for g in out}
+    sql = """SELECT p.group_id, p.plug_mac FROM group_plugs p JOIN groups g ON g.id = p.group_id
+             WHERE g.site_id = ? ORDER BY p.pos, p.plug_mac"""
+    for gid, mac in db.execute(sql, (site_id,)):
+        by_id[gid].macs.append(mac)
+    return out
+
+
+def place(db: sqlite3.Connection, *, site_id: int, rooms: dict[str, str]) -> None:
+    """Put each plug that is in no group yet into the group named like its card's room (any
+    case), else into "Other". The first time, this makes the groups: rooms A to Z, then
+    Other. Later, a missing group is added at the end. `rooms` is {mac: room}, in order, and
+    is every plug shown: a plug left out (gone from config.toml) leaves its group, so a group
+    never looks empty while it holds a hidden plug. One write transaction, so two first
+    opens at once cannot both make the groups."""
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        have = groups(db, site_id=site_id)
+        gone = [mac for g in have for mac in g.macs if mac not in rooms]
+        db.executemany("DELETE FROM group_plugs WHERE plug_mac = ?", [(m,) for m in gone])
+        placed = {mac for g in have for mac in g.macs}
+        new = [mac for mac in rooms if mac not in placed]
+        names = {mac: _title(" ".join(rooms[mac].split())[:NAME_MAX]) or OTHER for mac in new}
+        ids = {g.name.casefold(): g.id for g in have}
+        if not have:  # the first open: every room in order (one per name, any case), Other last
+            firsts = {n.casefold(): n for n in reversed(names.values()) if n != OTHER}
+            for key in sorted(firsts):
+                ids[key] = _insert_group(db, site_id, firsts[key])
+        for mac in new:
+            key = names[mac].casefold()
+            if key not in ids:
+                ids[key] = _insert_group(db, site_id, names[mac])
+            db.execute("INSERT INTO group_plugs (plug_mac, group_id, pos) VALUES (?, ?,"
+                       " (SELECT COALESCE(MAX(pos), -1) + 1 FROM group_plugs WHERE group_id = ?))",
+                       (mac, ids[key], ids[key]))  # fmt: skip
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
+
+
+def add_group(db: sqlite3.Connection, *, site_id: int, name: str) -> int:
+    """A new empty group at the end. ValueError if the name is blank, too long or taken."""
+    name = _name_ok(db, site_id, name, skip=None)
+    with db:
+        return _insert_group(db, site_id, name)
+
+
+def rename_group(db: sqlite3.Connection, *, site_id: int, group_id: int, name: str) -> None:
+    """KeyError if the group is not this site's; ValueError as for add_group."""
+    _group(db, site_id, group_id)
+    name = _name_ok(db, site_id, name, skip=group_id)
+    with db:
+        db.execute("UPDATE groups SET name = ? WHERE id = ?", (name, group_id))
+
+
+def remove_group(db: sqlite3.Connection, *, site_id: int, group_id: int) -> bool:
+    """Remove a group with no devices. False if it has some, or is not this site's."""
+    with db:
+        cur = db.execute("DELETE FROM groups WHERE id = ? AND site_id = ? AND NOT EXISTS"
+                         " (SELECT 1 FROM group_plugs WHERE group_id = groups.id)",
+                         (group_id, site_id))  # fmt: skip
+    return cur.rowcount == 1
+
+
+def move_plug(db: sqlite3.Connection, *, site_id: int, mac: str, group_id: int,
+              before: str | None) -> None:  # fmt: skip
+    """Put a plug into a group, just before another plug there, or last with None. It leaves
+    the group it was in. KeyError for a group, plug or `before` that is not there."""
+    _group(db, site_id, group_id)
+    if mac not in plug_macs(db, site_id=site_id).values():
+        raise KeyError(mac)
+    sql = "SELECT plug_mac FROM group_plugs WHERE group_id = ? ORDER BY pos, plug_mac"
+    order = [m for (m,) in db.execute(sql, (group_id,)) if m != mac]
+    if before is not None and before not in order:
+        if before == mac:
+            return  # dropped on itself
+        raise KeyError(before)
+    order.insert(len(order) if before is None else order.index(before), mac)
+    with db:
+        db.execute("DELETE FROM group_plugs WHERE plug_mac = ?", (mac,))
+        db.executemany("INSERT INTO group_plugs (plug_mac, group_id, pos) VALUES (?, ?, ?)"
+                       " ON CONFLICT (plug_mac) DO UPDATE SET pos = excluded.pos",
+                       [(m, group_id, i) for i, m in enumerate(order)])  # fmt: skip
+
+
+def move_group(db: sqlite3.Connection, *, site_id: int, group_id: int, before: int | None) -> None:
+    """Put a whole group just before another one, or last with None. KeyError if either
+    is not this site's."""
+    order = [g.id for g in groups(db, site_id=site_id)]
+    if group_id not in order or (before is not None and before not in order):
+        raise KeyError(group_id)
+    if before == group_id:
+        return
+    order.remove(group_id)
+    order.insert(len(order) if before is None else order.index(before), group_id)
+    with db:
+        db.executemany("UPDATE groups SET pos = ? WHERE id = ?",
+                       [(i, gid) for i, gid in enumerate(order)])  # fmt: skip
+
+
+def step_plug(db: sqlite3.Connection, *, site_id: int, mac: str, up: bool) -> None:
+    """Move a plug one place up or down: the up and down buttons, for keyboards and any
+    phone. At the top or bottom of its group it goes into the group above or below. KeyError
+    if the plug is in no group."""
+    gs = groups(db, site_id=site_id)
+    gi = next((i for i, g in enumerate(gs) if mac in g.macs), None)
+    if gi is None:
+        raise KeyError(mac)
+    macs = gs[gi].macs
+    at = macs.index(mac)
+    if up and at > 0:
+        move_plug(db, site_id=site_id, mac=mac, group_id=gs[gi].id, before=macs[at - 1])
+    elif up and gi > 0:
+        move_plug(db, site_id=site_id, mac=mac, group_id=gs[gi - 1].id, before=None)
+    elif not up and at < len(macs) - 1:
+        after = macs[at + 2] if at + 2 < len(macs) else None
+        move_plug(db, site_id=site_id, mac=mac, group_id=gs[gi].id, before=after)
+    elif not up and gi < len(gs) - 1:
+        below = gs[gi + 1]
+        move_plug(db, site_id=site_id, mac=mac, group_id=below.id,
+                  before=below.macs[0] if below.macs else None)  # fmt: skip
+
+
+def step_group(db: sqlite3.Connection, *, site_id: int, group_id: int, up: bool) -> None:
+    """Move a group one place up or down; it stays put at the ends. KeyError if not found."""
+    order = [g.id for g in groups(db, site_id=site_id)]
+    if group_id not in order:
+        raise KeyError(group_id)
+    at = order.index(group_id)
+    if up and at > 0:
+        move_group(db, site_id=site_id, group_id=group_id, before=order[at - 1])
+    elif not up and at < len(order) - 1:
+        after = order[at + 2] if at + 2 < len(order) else None
+        move_group(db, site_id=site_id, group_id=group_id, before=after)
+
+
+def last_switch(db: sqlite3.Connection, *, site_id: int, plug: str) -> tuple[datetime, bool] | None:
+    """When Wattsitter last switched this plug, and to on (True) or off. None if never."""
+    sql = """SELECT ts_utc, json_extract(detail, '$.does') FROM audit
+             WHERE site_id = ? AND action = 'write' AND ref = ?
+             AND json_extract(detail, '$.does') IN ('switch_on', 'switch_off')
+             ORDER BY ts_utc DESC LIMIT 1"""
+    row = db.execute(sql, (site_id, f"plug:{plug}")).fetchone()
+    return (datetime.fromisoformat(row[0]), row[1] == "switch_on") if row else None
+
+
+def _insert_group(db: sqlite3.Connection, site_id: int, name: str) -> int:
+    cur = db.execute("INSERT INTO groups (site_id, name, pos) VALUES (?, ?,"
+                     " (SELECT COALESCE(MAX(pos), -1) + 1 FROM groups WHERE site_id = ?))",
+                     (site_id, name, site_id))  # fmt: skip
+    return cur.lastrowid or 0
+
+
+def _group(db: sqlite3.Connection, site_id: int, group_id: int) -> None:
+    row = db.execute("SELECT 1 FROM groups WHERE id = ? AND site_id = ?", (group_id, site_id))
+    if row.fetchone() is None:
+        raise KeyError(group_id)
+
+
+def _name_ok(db: sqlite3.Connection, site_id: int, name: str, *, skip: int | None) -> str:
+    name = " ".join(name.split())
+    if not 0 < len(name) <= NAME_MAX:
+        raise ValueError(f"A group name is 1 to {NAME_MAX} letters")
+    for gid, other in db.execute("SELECT id, name FROM groups WHERE site_id = ?", (site_id,)):
+        if gid != skip and other.casefold() == name.casefold():
+            raise ValueError(f"There is a group called {other} already")
+    return name
+
+
+def _title(room: str) -> str:
+    """A room as a group name: its first letter in capitals, "living room" to "Living room"."""
+    return room[:1].upper() + room[1:]

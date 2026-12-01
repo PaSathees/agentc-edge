@@ -1,11 +1,14 @@
-"""Devices (Phase 7 S3): every plug as a tile, grouped by room, and one page per device with
-its power, its automations on a 24 hour line, and its card to edit in place.
+"""Devices (Phase 7 S3, S3b-2): every plug as a compact row in the owner's groups, and one
+page per device with its power, its automations on a 24 hour line, and its card to edit in
+place. A row's second line shows the first that applies: a warning, a running countdown, the
+next timer, else what the device is.
 
 What a device is (its card) lives in app.db, so the owner edits it here. What the agent may
 do (access, timer slots) stays in config.toml and is only shown: a login to the app can
 never widen what the agent may switch.
 """
 
+import math
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -29,35 +32,38 @@ NOW_FROM = timedelta(minutes=5)  # watts older than this are "no reading now"
 TILE_HOURS = timedelta(hours=2)  # the small line on each tile
 DAY = 1440  # minutes
 ACCESS_WORDS = {"none": "Nothing", "advice": "Ask me", "write": "Switch"}
-OTHER = "Other places"  # devices with no room yet: shown last
+ON_W = 1.0  # a read-only device at this or more is shown as on
+DAY_SHORT = ("Su", "Mo", "Tu", "We", "Th", "Fr", "Sa")  # Tasmota's order: Sunday first
 Field = Annotated[str, Form()]
 
 
 @router.get("/setup", response_class=HTMLResponse, dependencies=[Shell])
-def devices_page(request: Request, cfg: Cfg, key: Secret, ways: Ways, now: Now, data: Db,
-                 connect: Connect, said: str = "") -> HTMLResponse:  # fmt: skip
-    """Every plug seen, as tiles grouped by room, with the house's watts now. On top, shadow
-    mode."""
+def devices_page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, connect: Connect,
+                 said: str = "") -> HTMLResponse:  # fmt: skip
+    """Every plug seen, as compact rows in the owner's groups, with the house's watts now.
+    On top, rows to Watch-only mode, Settings and Edit groups."""
     db, site = data
-    macs = store.plug_macs(db, site_id=site)
-    watts, states = _watts(cfg, now), _states(cfg, connect)
-    shadow = store.shadow(db, site_id=site)
-    rooms: dict[str, list[dict[str, Any]]] = {}
-    for plug in (p for p in cfg.plugs if p in macs):
-        card = store.load_card(db, mac=macs[plug])
-        tile = _tile(cfg, plug, card, watts.get(plug), states.get(plug), key, now)
-        rooms.setdefault(card.room or OTHER, []).append(tile)
-    writable = [config.device(cfg, p).name for p in cfg.plugs
-                if config.device(cfg, p).access == "write"]  # fmt: skip
-    groups = [{"name": name, "id": _slug(name), "tiles": tiles,
-               "watts": _total([t["watts"] for t in tiles]),
-               "look": next((t["look"] for t in tiles if t["look"]), "")}
-              for name, tiles in sorted(rooms.items(), key=lambda r: r[0] == OTHER)]  # fmt: skip
+    zone = ZoneInfo(cfg.tz)
+    plugs = placed(cfg, db, site)
+    watts, states, last = _watts(cfg, now), _states(cfg, connect), _last_good(cfg, now)
+    rows = {mac: _row(cfg, db, site, plug, mac, card, watts.get(plug), states.get(plug),
+                      last.get(plug), key, now, zone)
+            for mac, (plug, card) in plugs.items()}  # fmt: skip
+    groups = [{"name": g.name, "rows": [rows[m] for m in g.macs if m in rows]}
+              for g in store.groups(db, site_id=site)]  # fmt: skip
     return pages.TemplateResponse(request, "devices.html", {
-        "title": "Devices", "page": "setup", "rooms": groups, "writable": writable,
-        "total": _total(list(watts.values())), "count": len(macs),
-        "said": said[:300], "shadow": shadow, "login": ways.set,
-        "tok": notify.token(key, "shadow")})  # fmt: skip
+        "title": "Devices", "page": "setup", "groups": [g for g in groups if g["rows"]],
+        "total": _total(list(watts.values())), "count": len(plugs), "said": said[:300],
+        "shadow": store.shadow(db, site_id=site)})  # fmt: skip
+
+
+def placed(cfg: Config, db: Any, site: int) -> dict[str, tuple[str, house.Card]]:
+    """The plugs to show, as {mac: (plug, card)} in config order, each put in a group first
+    (the first open makes the groups from the cards' rooms)."""
+    macs = store.plug_macs(db, site_id=site)
+    plugs = {macs[p]: (p, store.load_card(db, mac=macs[p])) for p in cfg.plugs if p in macs}
+    store.place(db, site_id=site, rooms={mac: card.room for mac, (_, card) in plugs.items()})
+    return plugs
 
 
 @router.get("/devices/{plug}", response_class=HTMLResponse, dependencies=[Shell])
@@ -162,7 +168,7 @@ def shadow(on: Field, tok: Tok, key: Secret, now: Now, ways: Ways, data: Db) -> 
                             " AGENTC_TAILSCALE_USER.")  # fmt: skip
     db, site = data
     store.set_shadow(db, site_id=site, on=on == "on", now=now)
-    return RedirectResponse("/setup", status_code=303)
+    return RedirectResponse("/settings", status_code=303)
 
 
 def spans(timers: Sequence[Timer], *, weekday: int) -> list[tuple[int, int]]:
@@ -202,6 +208,106 @@ def _today(t: Timer, weekday: int) -> bool:
 def _minute(t: Timer) -> int:
     h, m = map(int, t.time.split(":"))
     return h * 60 + m
+
+
+def days_text(days: str) -> str:
+    """Tasmota's days (7 marks, Sunday first) as words: daily, weekdays, weekends, else two
+    letters a day, Monday first: "Mo We Fr"."""
+    on = {i for i, c in enumerate(days) if c != "0"}
+    if on == set(range(7)):
+        return "daily"
+    if on == {1, 2, 3, 4, 5}:
+        return "weekdays"
+    if on == {0, 6}:
+        return "weekends"
+    return " ".join(DAY_SHORT[i] for i in (1, 2, 3, 4, 5, 6, 0) if i in on)
+
+
+def next_timer(timers: Sequence[Timer], *, local: datetime) -> tuple[Timer, int] | None:
+    """The next enabled on or off timer to fire after `local` (plug time), and how many other
+    enabled timers there are. Sunrise and sunset timers count but are never "next"."""
+    enabled = [t for t in timers if t.enable]
+    waits = [(w, t) for t in enabled if (w := _wait(t, local)) is not None]
+    if not waits:
+        return None
+    return min(waits, key=lambda wt: wt[0])[1], len(enabled) - 1
+
+
+def countdown(last: tuple[datetime, bool] | None, auto_off_s: float | None,
+              now: datetime) -> str | None:  # fmt: skip
+    """The plug's own auto-off (PulseTime), running since Wattsitter last switched it on.
+    None when nothing runs."""
+    if last is None or not last[1] or not auto_off_s:
+        return None
+    left = (last[0] + timedelta(seconds=auto_off_s) - now).total_seconds()
+    if left <= 0:
+        return None
+    hours, mins = divmod(math.ceil(left / 60), 60)
+    return "turns off in " + " ".join(x for x in (hours and f"{hours} h", mins and f"{mins} min")
+                                      if x)  # fmt: skip
+
+
+def warning(*, write: bool, on: bool | None, watts: float | None, last: datetime | None,
+            now: datetime, zone: ZoneInfo) -> str | None:  # fmt: skip
+    """What is wrong with a device now, in plain words; None if nothing."""
+    if write and on is None:
+        return "Not answering"
+    if watts is None:
+        return f"No reading since {home.since(last, now, zone)}" if last else "No reading now"
+    return None
+
+
+def line(*, warning: str | None, countdown: str | None, timer: tuple[Timer, int] | None,
+         what: str) -> dict[str, Any]:  # fmt: skip
+    """A row's second line: the first that applies of a warning, a running countdown, the
+    next timer, and the card's words."""
+    if warning:
+        return {"kind": "warn", "text": warning}
+    if countdown:
+        return {"kind": "countdown", "text": countdown}
+    if timer:
+        t, more = timer
+        return {"kind": "timer", "on": t.action == 1, "time": t.time,
+                "days": days_text(t.days), "more": more}  # fmt: skip
+    return {"kind": "text", "text": what or "Not set up yet"}
+
+
+def state(on: bool | None, watts: float | None) -> str | None:
+    """On or off for the row's icon: the relay when it answered, else 1 W or more is on.
+    None with no reading: it is not known."""
+    if on is not None:
+        return "on" if on else "off"
+    if watts is None:
+        return None
+    return "on" if watts >= ON_W else "off"
+
+
+def _wait(t: Timer, local: datetime) -> int | None:
+    """Minutes until an on or off timer next fires after `local`; None if it never does."""
+    if t.mode != 0 or t.action not in (0, 1):
+        return None
+    weekday, minute = (local.weekday() + 1) % 7, local.hour * 60 + local.minute
+    for ahead in range(8):  # 7: the same time a week on
+        if t.days[(weekday + ahead) % 7] != "0" and (w := ahead * DAY + _minute(t) - minute) > 0:
+            return w
+    return None
+
+
+def _row(cfg: Config, db: Any, site: int, plug: str, mac: str, card: house.Card,
+         watts: float | None, on: bool | None, last: datetime | None, key: str, now: datetime,
+         zone: ZoneInfo) -> dict[str, Any]:  # fmt: skip
+    """One plug as a compact row: icon, name, second line, watts, and its switch or state."""
+    write = config.device(cfg, plug).access == "write"
+    timers = store.load_timers(db, mac=mac) if store.timers_on(db, mac=mac) else []
+    running = None if on is False else countdown(store.last_switch(db, site_id=site, plug=plug),
+                                                 store.load_automations(db, mac=mac).auto_off_s,
+                                                 now)  # fmt: skip
+    second = line(warning=warning(write=write, on=on, watts=watts, last=last, now=now, zone=zone),
+                  countdown=running, timer=next_timer(timers, local=now.astimezone(zone)),
+                  what=card.what)  # fmt: skip
+    return {**home.look(cfg, plug, card), "plug": plug, "watts": watts, "write": write,
+            "on": on, "state": state(on, watts), "line": second,
+            "tok": notify.token(key, "switch", plug)}  # fmt: skip
 
 
 def _tile(cfg: Config, plug: str, card: house.Card, watts: float | None, on: bool | None,
@@ -246,6 +352,17 @@ def _watts(cfg: Config, now: datetime) -> dict[str, float | None]:
         energy.close()
 
 
+def _last_good(cfg: Config, now: datetime) -> dict[str, datetime]:
+    """Each plug's newest good reading in the last day."""
+    if not cfg.energy_db.exists():
+        return {}
+    energy = readings.connect(cfg.energy_db)
+    try:
+        return readings.last_good(energy, start=now - timedelta(days=1), end=now)
+    finally:
+        energy.close()
+
+
 def _states(cfg: Config, connect: Callable[[str], Plug]) -> dict[str, bool | None]:
     """Is each write device's relay on? Asked live, all at once; None if it did not answer."""
     plugs = [p for p in cfg.plugs if config.device(cfg, p).access == "write"]
@@ -271,7 +388,3 @@ def _total(watts: list[float | None]) -> int | None:
     """Watts added up; None when no plug had a reading now."""
     got = [w for w in watts if w is not None]
     return round(sum(got)) if got else None
-
-
-def _slug(name: str) -> str:
-    return "room-" + "-".join("".join(c if c.isalnum() else " " for c in name.lower()).split())

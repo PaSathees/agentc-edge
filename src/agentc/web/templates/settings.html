@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{#- Settings (S3b-2), simple until S6b: watch-only mode, then what config.toml sets, each
+    with a lock: the app shows it but cannot change it. -#}
+{% block main %}
+<div class="devices settings">
+<a class="btn btn-quiet back" href="/setup">‹ Devices</a>
+<h1>Settings</h1>
+<p class="grp">Agents</p>
+<div class="rows">
+  <div class="row set">
+    <span class="main">Watch-only mode is {{ "on" if shadow else "off" }}
+      <span class="caption">{% if shadow %}Wattsitter asks and records your answers. Nothing is sent to a plug.{% else %}A tap on Off switches {% if writable %}{{ writable | join(", ") }}{% else %}no device yet{% endif %}. Others stay advice only.{% endif %}</span>
+      {% if not writable %}<span class="caption">To let a tap switch a device, set its access to write in config.toml.</span>{% endif %}
+      {% if shadow and not login %}<span class="caption">To turn it off, set a login in .env first: AGENTC_PASSWORD or AGENTC_TAILSCALE_USER.</span>{% endif %}
+    </span>
+    {% if not (shadow and not login) %}
+    <form method="post" action="/shadow">
+      <input type="hidden" name="tok" value="{{ tok }}">
+      <input type="hidden" name="on" value="{{ 'off' if shadow else 'on' }}">
+      <button class="switch" role="switch" aria-checked="{{ 'true' if shadow else 'false' }}" aria-label="Watch-only mode"><span class="track"><span class="knob"></span></span></button>
+    </form>
+    {% endif %}
+  </div>
+  <div class="row set"><span class="main">Most Wattsitter may do<span class="caption">Set per device in config.toml. Lower it on a device's page.</span></span><span class="lock">{{ icon("lock", "i i-xs") }}config</span></div>
+</div>
+<p class="grp">Goal and limits</p>
+<div class="rows">
+  {% if goal %}<div class="row set"><span class="main">Monthly goal<span class="caption">kg CO2e</span></span><b class="num">{{ "%g" | format(goal.month_kg) }}</b><span class="lock">{{ icon("lock", "i i-xs") }}config</span></div>{% endif %}
+  <div class="row set"><span class="main">AI spend limit<span class="caption">a month</span></span><b class="num">${{ "%.2f" | format(month_usd) }}</b><span class="lock">{{ icon("lock", "i i-xs") }}config</span></div>
+</div>
+<p class="caption">Items marked config are set in config.toml on the hub. The app can show them but not change them. More settings come later.</p>
+</div>
+{% endblock %}

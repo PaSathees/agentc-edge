@@ -34,6 +34,17 @@ PATHS = {
     "flame": '<path d="M12 3c3 4 6 6 6 11a6 6 0 01-12 0c0-3 2-5 3-7 1 2 2 3 3 3 0-3-1-5 0-7z"/>',
     "plug": '<path d="M9 3v5M15 3v5"/><path d="M6 8h12v4a6 6 0 01-12 0z"/><path d="M12 18v3"/>',
     "chevron": '<path d="M9 6l6 6-6 6"/>',
+    "power-off": '<path d="M12 3v9"/><path d="M6.5 7a8 8 0 1011 0"/><path d="M4 4l16 16"/>',
+    "grip": '<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/>'
+    '<circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/>'
+    '<circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/>',
+    "pencil": '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+    "plus": '<path d="M12 5v14M5 12h14"/>',
+    "arrow-up": '<path d="M12 19V5M6 11l6-6 6 6"/>',
+    "arrow-down": '<path d="M12 5v14M6 13l6 6 6-6"/>',
+    "lock": '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>',
+    "trash": '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+    "lines": '<path d="M4 6h16M4 12h16M4 18h10"/>',
 }
 
 

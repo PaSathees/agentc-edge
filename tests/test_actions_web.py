@@ -74,29 +74,29 @@ def test_in_shadow_mode_a_tap_offers_no_undo(client):  # noqa: F811
     assert "Recorded" in r.text and "back on" not in r.text and said[0].buttons == ()
 
 
-# the shadow mode switch, on the Devices page
+# the watch-only (shadow mode) switch, on Settings (S3b-2)
 
 
-def test_the_devices_page_says_shadow_mode_is_on_and_how_to_turn_it_off(client):  # noqa: F811
+def test_settings_says_watch_only_is_on_and_how_to_turn_it_off(client):  # noqa: F811
     c, _, _ = client
-    page = c.get("/setup").text
-    assert "Shadow mode is on" in page and "set its access to write in config.toml" in page
+    page = c.get("/settings").text
+    assert "Watch-only mode is on" in page and "set its access to write in config.toml" in page
     assert "set a login in .env first" in page and 'action="/shadow"' not in page
 
 
-def test_with_a_login_the_owner_turns_shadow_mode_off_and_on(live):
+def test_with_a_login_the_owner_turns_watch_only_off_and_on(live):
     c, db, _, _ = live
     web.app.dependency_overrides[login.login] = lambda: login.Login("pw")
-    c.post("/login", data={"password": "pw", "next": "/setup"})
+    c.post("/login", data={"password": "pw", "next": "/settings"})
     store.set_shadow(db, site_id=1, on=True, now=NOW)
     tok = notify.token(KEY, "shadow")
-    page = c.get("/setup").text
-    assert "Turn shadow mode off" in page and f'value="{tok}"' in page
+    page = c.get("/settings").text
+    assert 'role="switch" aria-checked="true"' in page and f'value="{tok}"' in page
     r = c.post("/shadow", data={"on": "off", "tok": tok}, follow_redirects=False)
-    assert (r.status_code, r.headers["location"]) == (303, "/setup")
+    assert (r.status_code, r.headers["location"]) == (303, "/settings")
     assert not store.shadow(db, site_id=1)
-    page = c.get("/setup").text
-    assert 'A tap on "Switch off" switches Desk 2.' in page and "Turn shadow mode back on" in page
+    page = c.get("/settings").text
+    assert "A tap on Off switches Desk 2." in page and 'aria-checked="false"' in page
     c.post("/shadow", data={"on": "on", "tok": tok})
     assert store.shadow(db, site_id=1)
 
@@ -171,7 +171,7 @@ def test_a_write_device_that_does_not_answer_shows_no_switch(live):
     web.app.dependency_overrides[web.connect] = lambda: lambda ip: TasmotaPlug(ip, timeout_s=0.3)
     page = c.get("/setup").text
     assert "Not answering" in page and ">Switch off</button>" not in page
-    assert "no reading now" in page
+    assert 'role="switch"' not in page
 
 
 def test_the_saved_card_lists_the_plugs_timers(live):
@@ -190,7 +190,8 @@ def test_before_the_logger_starts_the_devices_page_shows_no_reading(client, tmp_
     cfg = web.app.dependency_overrides[web.settings]()
     cfg = replace(cfg, energy_db=tmp_path / "none.db")
     web.app.dependency_overrides[web.settings] = lambda: cfg
-    assert "no reading now" in c.get("/setup").text
+    assert "No reading now" in c.get("/setup").text
+    assert c.get("/devices/Plug-1").status_code == 200  # its chart is empty, not an error
 
 
 def test_the_switch_needs_the_login_too(live):
