@@ -22,7 +22,7 @@ from agentc.agent_tools import Tools
 from agentc.config import Config
 from agentc.devices.base import describe
 from agentc.llm import OverBudget, StepSend, Unreachable
-from agentc.web.deps import Cfg, Db, Model, Now, Secret, Tok, known, pages
+from agentc.web.deps import Cfg, Db, Model, Now, Secret, Shell, Tok, known, pages
 from agentc.web.login import Owner
 
 router = APIRouter(dependencies=[Owner])  # every chat page and form needs the login
@@ -69,7 +69,7 @@ RUNS: dict[int, Run] = {}  # chat id -> its reply in progress
 RUNS_LOCK = threading.Lock()
 
 
-@router.get("/setup/{plug}", response_class=HTMLResponse)
+@router.get("/setup/{plug}", response_class=HTMLResponse, dependencies=[Shell])
 def setup_page(request: Request, plug: str, cfg: Cfg, key: Secret, now: Now,
                data: Db) -> HTMLResponse:  # fmt: skip
     """The setup chat for one plug: the talk so far, a draft card if there is one."""

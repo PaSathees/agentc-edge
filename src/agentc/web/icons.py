@@ -1,13 +1,20 @@
 """The app's icons: Lucide's shapes (ISC licence), drawn inline so they take the text colour.
 Templates call `icon("power")`; the design system lists which icon means what."""
 
-from markupsafe import Markup
+from markupsafe import Markup, escape
 
 PATHS = {
     "home": '<path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6h-6v6H4a1 1 0 01-1-1z"/>',
     "plan": '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/>'
     '<circle cx="12" cy="12" r="1"/>',
-    "ask": '<path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/>',
+    "ask": '<path d="M4 5h16v11H9l-5 4z"/>',
+    "activity": '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+    "bell": '<path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 004 0"/>',
+    "settings": '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3'
+    'M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+    "undo": '<path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v5h5"/>',
+    "alert": '<path d="M12 8v5M12 17h.01"/><circle cx="12" cy="12" r="9"/>',
+    "down": '<path d="M3 7l6 6 4-4 8 8"/><path d="M15 17h6v-6"/>',
     "devices": '<path d="M9 3v5M15 3v5"/><path d="M6 8h12v4a6 6 0 01-12 0z"/><path d="M12 18v3"/>',
     "power": '<path d="M12 3v9"/><path d="M6.5 7a8 8 0 1011 0"/>',
     "check": '<path d="M5 12l5 5 9-10"/>',
@@ -30,6 +37,8 @@ PATHS = {
 }
 
 
-def icon(name: str, cls: str = "i") -> Markup:
-    """One icon as inline SVG, hidden from screen readers (the label beside it says it)."""
-    return Markup(f'<svg class="{cls}" viewBox="0 0 24 24" aria-hidden="true">{PATHS[name]}</svg>')
+def icon(name: str, cls: str = "i", label: str = "") -> Markup:
+    """One icon as inline SVG. Hidden from screen readers (the word beside it says it),
+    unless it has its own label because no word stands beside it."""
+    say = f'role="img" aria-label="{escape(label)}"' if label else 'aria-hidden="true"'
+    return Markup(f'<svg class="{cls}" viewBox="0 0 24 24" {say}>{PATHS[name]}</svg>')

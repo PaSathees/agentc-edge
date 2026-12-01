@@ -1,7 +1,9 @@
-{#- One shell for every page: the forest sidebar on a desktop, the tab bar on a phone
-    (components.css shows one or the other). Icons are Lucide paths (ISC licence). -#}
-{%- set places = [("/", "Home", "home", "inbox"), ("/plan", "Plan", "plan", "plan"),
-                  ("/ask", "Ask", "ask", "ask"), ("/setup", "Devices", "devices", "setup")] -%}
+{#- One shell for every page: a sidebar on a desktop, five tabs on a phone (components.css
+    shows one or the other), the current one in a pill; the bell top right. Icons are
+    Lucide paths (ISC licence). -#}
+{%- set places = [("/", "Home", "home", "inbox"), ("/setup", "Devices", "devices", "setup"),
+                  ("/activity", "Activity", "activity", "activity"),
+                  ("/plan", "Plan", "plan", "plan"), ("/ask", "Ask", "ask", "ask")] -%}
 <!doctype html>
 <html lang="en">
 <head>
@@ -27,6 +29,9 @@
   </nav>
   {% endif %}
   <div class="page">
+    {% if page and bell is not none %}
+    <a class="bell" href="/notifications"{% if page == "notifications" %} aria-current="page"{% endif %} aria-label="Notifications{% if bell %}, {{ bell }} unread{% endif %}">{{ icon("bell", "i i-lg") }}{% if bell %}<span class="count num">{{ bell }}</span>{% endif %}</a>
+    {% endif %}
     {% block header %}{% endblock %}
     <main>{% block main %}{% endblock %}</main>
     {% block foot %}{% endblock %}
@@ -35,11 +40,7 @@
 {% if page %}
 <nav class="tabbar" aria-label="Main">
   {% for href, label, name, here in places %}
-  {% if here == "ask" %}
-  <a class="fab" href="{{ href }}"{% if page == here %} aria-current="page"{% endif %} aria-label="Ask Wattsitter">{{ icon(name, "i i-lg") }}</a>
-  {% else %}
-  <a class="tab" href="{{ href }}"{% if page == here %} aria-current="page"{% endif %}>{{ icon(name, "i i-lg") }}{{ label }}</a>
-  {% endif %}
+  <a class="tab" href="{{ href }}"{% if page == here %} aria-current="page"{% endif %}><span class="pill">{{ icon(name, "i i-lg") }}</span>{{ label }}</a>
   {% endfor %}
 </nav>
 {% endif %}

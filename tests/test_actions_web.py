@@ -42,7 +42,7 @@ def test_a_tap_switches_off_and_offers_the_undo_on_page_and_phone(live):
     assert "Done: Desk 2 is off." in r.text and not plug.relay_on
     ((wid, _),) = store.undoable(db, site_id=1, since=NOW)
     url = notify.undo_url("", KEY, wid)
-    assert f'action="{url}"' in r.text and "Switch Desk 2 back on" in r.text
+    assert f'action="{url}"' in r.text and 'Undo<span class="sr">: switch Desk 2 back on' in r.text
     (m,) = said
     assert [(b.label, b.url) for b in m.buttons] == [
         ("Switch Desk 2 back on", f"http://192.0.2.50:8765{url}")

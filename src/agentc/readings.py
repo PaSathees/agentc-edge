@@ -58,6 +58,14 @@ def last_round(db: sqlite3.Connection, *, end: datetime) -> datetime | None:
     return datetime.fromisoformat(ts) if ts else None
 
 
+def last_good(db: sqlite3.Connection, *, start: datetime, end: datetime) -> dict[str, datetime]:
+    """Each plug's newest reading in [start, end) that worked. A plug with none is left out."""
+    sql = """SELECT plug, MAX(ts_utc) FROM readings WHERE ts_utc >= ? AND ts_utc < ?
+             AND error IS NULL GROUP BY plug"""
+    rows = db.execute(sql, utc_bounds(start, end))
+    return {plug: datetime.fromisoformat(ts) for plug, ts in rows}
+
+
 def answered(db: sqlite3.Connection, *, plug: str | None, start: datetime, end: datetime) -> bool:
     """Did this plug (or, with None, any plug) answer at least once in [start, end)?"""
     sql = "SELECT 1 FROM readings WHERE ts_utc >= ? AND ts_utc < ? AND error IS NULL"

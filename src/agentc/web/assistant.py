@@ -16,14 +16,14 @@ from agentc import actuator, assistant, notify, store
 from agentc.config import Config
 from agentc.llm import StepSend
 from agentc.web import chat, plan
-from agentc.web.deps import Cfg, Connect, Db, Model, Now, Secret, Tok, pages
+from agentc.web.deps import Cfg, Connect, Db, Model, Now, Secret, Shell, Tok, pages
 from agentc.web.login import Owner
 
 router = APIRouter(dependencies=[Owner])
 BASE = "/ask"
 
 
-@router.get("/ask", response_class=HTMLResponse)
+@router.get("/ask", response_class=HTMLResponse, dependencies=[Shell])
 def ask_page(request: Request, key: Secret, now: Now, data: Db) -> HTMLResponse:
     """The Assistant's chat: the talk so far and a draft if there is one."""
     db, site = data

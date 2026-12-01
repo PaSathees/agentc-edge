@@ -471,6 +471,18 @@ def llm_usd(
     return usd
 
 
+def ai_down_since(db: sqlite3.Connection, *, site_id: int) -> datetime | None:
+    """When the model calls started failing: the first failed call after the newest one that
+    worked, once at least two failed in a row (one timeout is not an outage). None while the
+    newest call worked, or before any call."""
+    sql = """SELECT CASE WHEN COUNT(*) >= 2 THEN MIN(ts_utc) END FROM llm_calls
+             WHERE site_id = ? AND output IS NULL
+             AND ts_utc > COALESCE((SELECT MAX(ts_utc) FROM llm_calls
+                                    WHERE site_id = ? AND output IS NOT NULL), '')"""
+    (ts,) = db.execute(sql, (site_id, site_id)).fetchone()
+    return datetime.fromisoformat(ts) if ts else None
+
+
 def add_event(db: sqlite3.Connection, *, site_id: int, event: Event, dedupe: str) -> bool:
     """Save an event. False if one with the same key is already saved."""
     with db:
@@ -714,16 +726,18 @@ def audit_since(
 
 def notes_since(
     db: sqlite3.Connection, *, site_id: int, since: datetime
-) -> list[tuple[datetime, str | None, str]]:
-    """Notes since a time, oldest first, as (when, the plug's mac or None, text). An agent's
-    note names its event, the Actuator's its plug, and the goal job's the site."""
-    sql = """SELECT a.ts_utc, COALESCE(e.plug_mac, p.mac), json_extract(a.detail, '$.text')
+) -> list[tuple[datetime, str | None, str, str]]:
+    """Notes since a time, oldest first, as (when, the plug's mac or None, text, who wrote
+    it). An agent's note names its event, the Actuator's its plug, and the goal job's the
+    site. Who: "agent" (the housemate) or "code" (the hub)."""
+    sql = """SELECT a.ts_utc, COALESCE(e.plug_mac, p.mac), json_extract(a.detail, '$.text'),
+                    a.actor
              FROM audit a
              LEFT JOIN events e ON a.ref = 'event:' || e.id
              LEFT JOIN plugs p ON a.ref = 'plug:' || p.name AND p.site_id = a.site_id
              WHERE a.site_id = ? AND a.action = 'note' AND a.ts_utc >= ? ORDER BY a.id"""
     rows = db.execute(sql, (site_id, since.astimezone(UTC).isoformat()))
-    return [(datetime.fromisoformat(ts), mac, text) for ts, mac, text in rows]
+    return [(datetime.fromisoformat(ts), mac, text, who) for ts, mac, text, who in rows]
 
 
 def has_event(db: sqlite3.Connection, *, site_id: int, kind: str, since: datetime) -> bool:

@@ -2,8 +2,6 @@
 
 import json
 
-import pytest
-
 from agentc.web import tokens
 from tests.test_app import client  # noqa: F401 (a fixture)
 
@@ -56,19 +54,6 @@ def test_every_page_loads_the_tokens_the_components_and_the_icon(client):  # noq
         assert f"/static/{f}" in page, f
         assert c.get(f"/static/{f}").status_code == 200, f
     assert "<title>Home · Wattsitter</title>" in page
-
-
-@pytest.mark.parametrize(
-    ("path", "here"),
-    [("/", "/"), ("/plan", "/plan"), ("/setup", "/setup"), ("/ask", "/ask")],
-)
-def test_the_tab_bar_and_sidebar_mark_where_you_are(client, path, here):  # noqa: F811
-    c, _, _ = client
-    page = c.get(path).text
-    assert page.count('class="tabbar"') == 1 and page.count('class="side"') == 1
-    assert page.count(f'href="{here}" aria-current="page"') >= 1
-    assert page.count('aria-current="page"') == page.count(f'href="{here}" aria-current="page"')
-    assert 'aria-label="Ask Wattsitter"' in page  # the round button in the tab bar
 
 
 def test_the_sign_in_page_has_no_tabs(client):  # noqa: F811

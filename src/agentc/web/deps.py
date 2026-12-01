@@ -10,10 +10,10 @@ from sqlite3 import Connection
 from typing import Annotated
 
 import anthropic
-from fastapi import Depends, Form, HTTPException
+from fastapi import Depends, Form, HTTPException, Request
 from fastapi.templating import Jinja2Templates
 
-from agentc import config, house, limits, llm, notify, store
+from agentc import config, house, jobs, limits, llm, notify, store
 from agentc.config import Config
 from agentc.devices.base import Plug, days_words
 from agentc.devices.tasmota import TasmotaPlug
@@ -22,7 +22,15 @@ from agentc.notify import Publish
 from agentc.web import icons
 
 WEB = Path(__file__).parent
-pages = Jinja2Templates(directory=WEB / "templates")  # escapes every value it prints
+SEEN = "notifications_seen"  # setting: when the owner last opened the bell
+
+
+def _shell(request: Request) -> dict[str, int | None]:
+    """What the shell shows on every page: the bell's count, set by `Shell` (None: no count)."""
+    return {"bell": getattr(request.state, "bell", None)}
+
+
+pages = Jinja2Templates(directory=WEB / "templates", context_processors=[_shell])  # escapes
 pages.env.filters["days"] = days_words  # "0111110" -> "Monday to Friday"
 pages.env.filters["runs_always"] = house.runs_always  # the owner's word, else its kind
 
@@ -104,3 +112,21 @@ Db = Annotated[tuple[Connection, int], Depends(database)]
 Model = Annotated[StepSend | None, Depends(stepper)]
 Tok = Annotated[str, Form()]
 Connect = Annotated[Callable[[str], Plug], Depends(connect)]
+
+
+def unread(db: Connection, site: int, now: datetime) -> int:
+    """The bell's count: questions due and still open, and the notes of the last day that
+    came after the owner last opened the bell."""
+    due = sum(q.send_at <= now for q in store.questions(db, site_id=site, status="open"))
+    since = now - jobs.NOTES_SINCE
+    if seen := store.setting(db, site_id=site, key=SEEN):
+        since = max(since, datetime.fromisoformat(seen))
+    return due + len(store.notes_since(db, site_id=site, since=since))
+
+
+def bell(request: Request, data: Db, now: Now) -> None:
+    """Count what the bell shows, for the shell (see _shell)."""
+    request.state.bell = unread(*data, now)
+
+
+Shell = Depends(bell)  # on every page that has the tabs

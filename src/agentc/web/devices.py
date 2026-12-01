@@ -21,7 +21,7 @@ from agentc import actuator, config, house, limits, notify, readings, store
 from agentc.config import Config
 from agentc.devices.base import Plug, PlugError, Timer, describe
 from agentc.web import home
-from agentc.web.deps import Cfg, Connect, Db, Now, Raw, Secret, Tok, known, pages
+from agentc.web.deps import Cfg, Connect, Db, Now, Raw, Secret, Shell, Tok, known, pages
 from agentc.web.login import Owner, Ways
 
 router = APIRouter(dependencies=[Owner])
@@ -33,7 +33,7 @@ OTHER = "Other places"  # devices with no room yet: shown last
 Field = Annotated[str, Form()]
 
 
-@router.get("/setup", response_class=HTMLResponse)
+@router.get("/setup", response_class=HTMLResponse, dependencies=[Shell])
 def devices_page(request: Request, cfg: Cfg, key: Secret, ways: Ways, now: Now, data: Db,
                  connect: Connect, said: str = "") -> HTMLResponse:  # fmt: skip
     """Every plug seen, as tiles grouped by room, with the house's watts now. On top, shadow
@@ -60,7 +60,7 @@ def devices_page(request: Request, cfg: Cfg, key: Secret, ways: Ways, now: Now, 
         "tok": notify.token(key, "shadow")})  # fmt: skip
 
 
-@router.get("/devices/{plug}", response_class=HTMLResponse)
+@router.get("/devices/{plug}", response_class=HTMLResponse, dependencies=[Shell])
 def device_page(request: Request, plug: str, cfg: Cfg, raw: Raw, key: Secret, now: Now,
                 data: Db, connect: Connect, said: str = "") -> HTMLResponse:  # fmt: skip
     """One device: power now and its last day, its automations, what the agent may do, its

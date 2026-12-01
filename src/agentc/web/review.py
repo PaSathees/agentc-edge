@@ -19,13 +19,13 @@ from agentc.agent_tools import Tools
 from agentc.config import Config
 from agentc.llm import StepSend
 from agentc.web import chat, plan
-from agentc.web.deps import Cfg, Connect, Db, Model, Now, Secret, Tok, pages
+from agentc.web.deps import Cfg, Connect, Db, Model, Now, Secret, Shell, Tok, pages
 from agentc.web.login import Owner
 
 router = APIRouter(dependencies=[Owner])
 
 
-@router.get("/plan/talk/{scope}", response_class=HTMLResponse)
+@router.get("/plan/talk/{scope}", response_class=HTMLResponse, dependencies=[Shell])
 def talk_page(request: Request, scope: str, cfg: Cfg, key: Secret, now: Now,
               data: Db) -> HTMLResponse:  # fmt: skip
     """The chat about one item, or the whole plan: the talk so far and a draft if any."""

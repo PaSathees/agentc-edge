@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% from "_agent.html" import agent %}
+{#- A simple list for now (S3b-1); agent runs, outages and traces come in S3b-4 -#}
+{% block main %}
+<h1>Activity</h1>
+{% if notes %}
+<div class="notes">
+  {% for n in notes %}<div class="note {% if n.look %}kind-{{ n.look }}{% endif %}"><span class="ic">{{ icon(n.icon) }}<span class="agent-badge">{{ agent(n.agent, 15) }}</span></span><span class="main">{{ n.text }}<br><span class="caption">{{ n.name }}</span></span><span class="caption">{{ n.at }}</span></div>{% endfor %}
+</div>
+{% else %}
+<div class="card empty"><span class="caption">Nothing yet today.</span></div>
+{% endif %}
+{% endblock %}

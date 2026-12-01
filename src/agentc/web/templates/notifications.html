@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "_agent.html" import agent %}
+{#- A simple list for now (S3b-1); the full page comes in S6b -#}
+{% block main %}
+<h1>Notifications</h1>
+{% if questions %}
+<h2 class="grp">Waiting for you</h2>
+<div class="notes">
+  {% for q in questions %}<a class="note {% if q.look %}kind-{{ q.look }}{% endif %}" href="/"><span class="ic">{{ icon(q.icon) }}<span class="agent-badge">{{ agent("housemate", 15) }}</span></span><span class="main">{{ q.text }}</span><span class="caption">{{ q.at }}</span></a>{% endfor %}
+</div>
+{% endif %}
+<h2 class="grp">Notes</h2>
+{% if notes %}
+<div class="notes">
+  {% for n in notes %}<div class="note {% if n.look %}kind-{{ n.look }}{% endif %}"><span class="ic">{{ icon(n.icon) }}<span class="agent-badge">{{ agent(n.agent, 15) }}</span></span><span class="main">{{ n.text }}</span><span class="caption">{{ n.at }}</span></div>{% endfor %}
+</div>
+{% else %}
+<div class="card empty"><span class="caption">No notes yet today.</span></div>
+{% endif %}
+{% endblock %}

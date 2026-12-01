@@ -61,7 +61,10 @@ def test_the_inbox_shows_each_due_question_with_its_buttons(client):
     c, _, _ = client
     page = " ".join(c.get("/").text.split())  # one space between tags and words
     assert "<b>Desk 2</b>" in page and "<p>Desk 2 is still on. Switch it off?</p>" in page
-    assert f'action="/answer/1/2/{notify.token(KEY, 1, 2)}"' in page and ">Normal</button>" in page
+    assert (
+        f'action="/answer/1/2/{notify.token(KEY, 1, 2)}"' in page
+        and ">Normal</span></button>" in page
+    )
     assert "Desk 1 ran &lt;late&gt;." in page  # notes, escaped
 
 
@@ -171,9 +174,9 @@ def test_the_tap_test_answers_back(client):
 def test_the_inbox_lists_devices_with_no_card_yet(client):
     c, db, _ = client
     page = c.get("/").text
-    assert 'href="/setup/Plug-1"' in page and "Devices to set up" in page
+    assert 'href="/setup/Plug-1"' in page and "Not set up yet" in page
     store.save_card(db, site_id=1, mac="AA", card=Card("computer"), now=NOW)
-    assert "Devices to set up" not in c.get("/").text
+    assert "Not set up yet" not in c.get("/").text
 
 
 def test_the_pages_load_their_own_css_and_htmx(client):
@@ -473,9 +476,9 @@ def test_the_inbox_shows_the_goal_only_while_it_is_this_months_and_this_goal(cli
     web.app.dependency_overrides[web.settings] = lambda: replace(cfg, goal=Goal(4.0))
     kept = goal.Status("2026-11", 3.0, 1.3, 7.0, 3.0, 4.0, "on track", NOW.isoformat())
     store.set_setting(db, site_id=1, key="goal_status", value=kept.to_json())
-    assert "November: 1.3 of 4.0 kgCO2e so far" in c.get("/").text
+    assert 'aria-label="1.3 of 4.0 kg used, heading to 3.0"' in c.get("/").text
     web.app.dependency_overrides[web.settings] = lambda: replace(cfg, goal=Goal(3.5))
-    assert "kgCO2e so far" not in c.get("/").text  # an old goal's status
+    assert 'class="goal-bar"' not in c.get("/").text  # an old goal's status
     web.app.dependency_overrides[web.settings] = lambda: replace(cfg, goal=Goal(4.0))
     web.app.dependency_overrides[web.clock] = lambda: NOW + timedelta(days=30)
-    assert "kgCO2e so far" not in c.get("/").text  # last month's
+    assert 'class="goal-bar"' not in c.get("/").text  # last month's

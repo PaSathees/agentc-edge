@@ -1,11 +1,11 @@
-"""Home (was the inbox): the month against the goal, today's power, what needs the owner,
-and the last day's notes. Phase 7 S2 lays them out as the design system's cards.
+"""Home (was the inbox), Minimal since S3b-1: the logo, banners only when something is
+wrong, the month against the goal as one line and a thin bar, today's power against a usual
+day, what needs the owner, and the last notes with the agent that wrote them.
 
 Numbers come from code (goal status, readings); this file only shapes them for the page:
-the ring's arcs, the power line's points, and each device's look (kind colour and icon).
+the bar's widths, the power lines' points, and each device's look (kind colour and icon).
 """
 
-import math
 from datetime import datetime, timedelta
 from sqlite3 import Connection
 from typing import Any
@@ -18,13 +18,14 @@ from agentc import actuator, config, goal, jobs, notify, readings, store
 from agentc.config import Config
 from agentc.owner import Question
 from agentc.web import login, plan
-from agentc.web.deps import Cfg, Db, Now, Secret, known, pages
+from agentc.web.deps import Cfg, Db, Now, Secret, Shell, known, pages
 
 router = APIRouter()
 
-CIRCLE = 276.5  # the ring's length: 2 pi r for r = 44 in its 100-unit box
 STALE = timedelta(minutes=10)  # no reading for this long: say so on top
+GONE = timedelta(days=1)  # a plug quiet for longer is gone, not stale: no banner
 NOW_FROM = timedelta(minutes=5)  # "watts now" is the newest round this recent
+USUAL_DAYS = 7  # "usual" is the mean of this many days before today
 # The design system's five kinds, from the card's kind; other kinds stay neutral
 LOOK = {"media": "media", "computer": "desk", "charger": "charger", "light": "light",
         "heater": "maker", "printer": "maker"}  # fmt: skip
@@ -33,31 +34,41 @@ KIND_ICON = {"media": "tv", "computer": "monitor", "charger": "battery", "light"
 DOES_ICON = {"switch_off_now": "power", "save_habit": "check", "remind_later": "clock",
              "nothing": "x"}  # fmt: skip
 SITE = {"name": "Home", "look": "", "icon": "plan"}  # a note about the whole house
+AGENT = {"agent": "housemate", "code": "hub"}  # who wrote a note, as its animal
 
 
-@router.get("/", response_class=HTMLResponse, dependencies=[login.Owner])
+@router.get("/", response_class=HTMLResponse, dependencies=[login.Owner, Shell])
 def home(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db) -> HTMLResponse:
-    """The goal, today's power, the open questions that are due, what can be put back,
-    devices still to set up, and the last day's notes (newest first)."""
+    """Banners, the goal, today's power, the open questions that are due, what can be put
+    back, devices still to set up, and the last three notes (newest first)."""
     db, site = data
     zone = ZoneInfo(cfg.tz)
     macs = store.plug_macs(db, site_id=site)
     cards = {mac: store.load_card(db, mac=mac) for mac in macs.values()}
     devices = {mac: look(cfg, plug, cards[mac]) for plug, mac in macs.items()}
     due = [q for q in store.questions(db, site_id=site, status="open") if q.send_at <= now]
-    notes = store.notes_since(db, site_id=site, since=now - jobs.NOTES_SINCE)
     month = plan.month_status(db, cfg, site, now)
+    down = store.ai_down_since(db, site_id=site)
+    logger, plugs = stale(cfg, now, zone, macs)
     return pages.TemplateResponse(request, "inbox.html", {
-        "title": "Home", "page": "inbox",
+        "title": "Home", "page": "inbox", "watching": len(macs),
         "questions": [question(q, devices, key, zone) for q in due],
-        "notes": [{**devices.get(mac or "", SITE), "text": text, "at": _hm(at, zone)}
-                  for at, mac, text in reversed(notes)],
+        "notes": note_rows(db, devices, site, now, zone)[:3],
         "unknown": [(plug, devices[mac]["name"]) for plug, mac in macs.items()
                     if not known(cards[mac])],
         "undo": undo_rows(db, cfg, key, site, since=now - actuator.UNDO_FOR),
-        "month": month and {**ring(month), "line": month.text(tz=cfg.tz), "state": month.state},
+        "month": month and {**bar(month), "line": month.text(tz=cfg.tz), "state": month.state},
         "plan_open": plan.open_count(db, site)[0], "shadow": store.shadow(db, site_id=site),
-        "today": today(cfg, now, zone), "stale": stale(cfg, now, zone)})  # fmt: skip
+        "down": down and since(down, now, zone), "stale": logger, "stale_plugs": plugs,
+        "today": today(cfg, now, zone)})  # fmt: skip
+
+
+def note_rows(db: Connection, devices: dict[str, dict[str, str]], site: int, now: datetime,
+              zone: ZoneInfo) -> list[dict[str, str]]:  # fmt: skip
+    """The last day's notes, newest first: device look, text, time and the agent's animal."""
+    notes = store.notes_since(db, site_id=site, since=now - jobs.NOTES_SINCE)
+    return [{**devices.get(mac or "", SITE), "text": text, "at": hm(at, zone),
+             "agent": AGENT.get(who, "hub")} for at, mac, text, who in reversed(notes)]  # fmt: skip
 
 
 def question(q: Question, devices: dict[str, dict[str, str]], key: str, zone: ZoneInfo
@@ -66,7 +77,7 @@ def question(q: Question, devices: dict[str, dict[str, str]], key: str, zone: Zo
     choices = [{"label": c.label, "url": notify.answer_url("", key, q.id, n),
                 "icon": DOES_ICON.get(c.does, "check"), "primary": c.does == "switch_off_now"}
                for n, c in enumerate(q.decision.choices, 1)]  # fmt: skip
-    return {**devices.get(q.plug_mac, SITE), "text": q.decision.text, "at": _hm(q.send_at, zone),
+    return {**devices.get(q.plug_mac, SITE), "text": q.decision.text, "at": hm(q.send_at, zone),
             "choices": choices}  # fmt: skip
 
 
@@ -77,20 +88,23 @@ def look(cfg: Config, plug: str, card: Any) -> dict[str, str]:
             "icon": KIND_ICON.get(kind, "plug")}  # fmt: skip
 
 
-def ring(month: goal.Status) -> dict[str, float]:
-    """The goal ring's arcs: the circle is the larger of "heading to" and the goal; used is
-    filled; the part past the goal is marked; a tick sits at the goal."""
+def bar(month: goal.Status) -> dict[str, float]:
+    """The goal bar, as % of its length: the longer of "heading to" and the goal fills it;
+    used is solid, the rest of the way it heads is dashed, and a mark sits at the goal."""
     scale = max(month.projected_kg, month.goal_kg)
-    at = month.goal_kg / scale
-    angle = 2 * math.pi * at
-    over = max(month.projected_kg - month.goal_kg, 0.0)
     return {
-        "scale": scale, "used": round(CIRCLE * month.used_kg / scale, 1),
-        "over": round(CIRCLE * over / scale, 1), "over_at": round(CIRCLE * at, 1),
-        "x1": round(50 + 36 * math.sin(angle), 1), "y1": round(50 - 36 * math.cos(angle), 1),
-        "x2": round(50 + 52 * math.sin(angle), 1), "y2": round(50 - 52 * math.cos(angle), 1),
+        "used": round(100 * month.used_kg / scale, 1),
+        "heading": round(100 * month.projected_kg / scale, 1),
+        "goal": round(100 * month.goal_kg / scale, 1),
         "used_kg": month.used_kg, "goal_kg": month.goal_kg, "projected_kg": month.projected_kg,
     }  # fmt: skip
+
+
+def change(today: list[float], usual: list[float]) -> int | None:
+    """Today against usual over the same quarter hours, in whole %; None with no usual."""
+    n = min(len(today), len(usual))
+    base = sum(usual[:n])
+    return round(100 * (sum(today[:n]) / base - 1)) if base > 0 else None
 
 
 def spark(points: list[float], width: int = 326, height: int = 64) -> tuple[str, str]:
@@ -107,43 +121,73 @@ def spark(points: list[float], width: int = 326, height: int = 64) -> tuple[str,
 
 
 def today(cfg: Config, now: datetime, zone: ZoneInfo) -> dict[str, Any] | None:
-    """The house's power since midnight as a line (from its first reading), its peak, and the
-    watts now."""
+    """The house's power since midnight as a small line, a usual day's line on the same
+    scale (the mean of the last USUAL_DAYS days at the same quarter hours), the change
+    against usual, and the watts now."""
     if not cfg.energy_db.exists():
         return None
     energy = readings.connect(cfg.energy_db)
     try:
         midnight = now.astimezone(zone).replace(hour=0, minute=0, second=0, microsecond=0)
-        steps = readings.house_power(energy, start=midnight, end=now)
+        steps = _slots(readings.house_power(energy, start=midnight, end=now), midnight)
+        past: dict[int, list[float]] = {}
+        for d in range(1, USUAL_DAYS + 1):
+            day = timedelta(days=d)
+            got = readings.house_power(energy, start=midnight - day, end=now - day)
+            for slot, w in _slots(got, midnight - day).items():
+                past.setdefault(slot, []).append(w)
         latest = readings.latest(energy, since=now - NOW_FROM)
     finally:
         energy.close()
     if not steps:
         return None
-    line, area = spark([w for _, w in steps])
-    peak_at, peak = max(steps, key=lambda s: s[1])
+    usual = {slot: sum(ws) / len(ws) for slot, ws in past.items()}
+    shared = [slot for slot in steps if slot in usual]
+    last = max(max(steps), 1)
+    top = max([*steps.values(), *usual.values()])
     now_w = sum(w for w in latest.values() if w is not None) if latest else None
     return {
-        "line": line,
-        "area": area,
-        "peak": round(peak),
-        "peak_at": _hm(peak_at, zone),
+        "line": _path([(s, steps[s]) for s in sorted(steps)], last, top),
+        "usual": _path([(s, usual[s]) for s in sorted(usual) if s <= last], last, top),
+        "change": change([steps[s] for s in shared], [usual[s] for s in shared]),
         "now_w": None if now_w is None else round(now_w),
-        "from": _hm(steps[0][0], zone),
-        "to": _hm(now, zone),
     }
 
 
-def stale(cfg: Config, now: datetime, zone: ZoneInfo) -> str:
-    """ "06:20" when the newest reading is older than STALE; "" when fresh or none yet."""
-    if not cfg.energy_db.exists():
+def _slots(steps: list[tuple[datetime, float]], midnight: datetime) -> dict[int, float]:
+    """Quarter hours since midnight, by their number (0 is 00:00 to 00:15)."""
+    return {int((at - midnight) / readings.QUARTER): w for at, w in steps}
+
+
+def _path(points: list[tuple[int, float]], last: int, top: float, width: int = 64,
+          height: int = 18) -> str:  # fmt: skip
+    """A line through (quarter hour, watts) points in a small box, zero at the bottom."""
+    if len(points) < 2:
         return ""
+    room = height - 4
+    xy = [(s * width / last, height - 2 - (w / top * room if top > 0 else 0)) for s, w in points]
+    return "M" + " L".join(f"{x:.1f} {y:.1f}" for x, y in xy)
+
+
+def stale(cfg: Config, now: datetime, zone: ZoneInfo, macs: dict[str, str]
+          ) -> tuple[str, list[tuple[str, str, str]]]:  # fmt: skip
+    """What has gone quiet: ("06:20", []) when the logger's newest round is older than STALE;
+    else ("", plugs) with each known plug whose newest good reading is older, as (plug,
+    name, "14:03"). ("", []) when all is fresh or there is no reading yet."""
+    if not cfg.energy_db.exists():
+        return "", []
     energy = readings.connect(cfg.energy_db)
     try:
         last = readings.last_round(energy, end=now)
+        good = readings.last_good(energy, start=now - GONE, end=now)
     finally:
         energy.close()
-    return _hm(last, zone) if last and now - last > STALE else ""
+    if last is None:
+        return "", []
+    if now - last > STALE:
+        return since(last, now, zone), []
+    return "", [(plug, config.device(cfg, plug).name, since(good[plug], now, zone))
+                for plug in macs if plug in good and now - good[plug] > STALE]  # fmt: skip
 
 
 def undo_rows(db: Connection, cfg: Config, key: str, site: int, *, since: datetime,
@@ -153,5 +197,11 @@ def undo_rows(db: Connection, cfg: Config, key: str, site: int, *, since: dateti
             for wid, plug in store.undoable(db, site_id=site, since=since)]  # fmt: skip
 
 
-def _hm(at: datetime, zone: ZoneInfo) -> str:
+def since(at: datetime, now: datetime, zone: ZoneInfo) -> str:
+    """ "14:03" today; "Sat 14:03" on an earlier day, so it never reads as today."""
+    local = at.astimezone(zone)
+    return hm(at, zone) if local.date() == now.astimezone(zone).date() else f"{local:%a %H:%M}"
+
+
+def hm(at: datetime, zone: ZoneInfo) -> str:
     return f"{at.astimezone(zone):%H:%M}"

@@ -21,7 +21,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from agentc import actuator, config, goal, jobs, notify, planner, store
 from agentc.config import Config
-from agentc.web.deps import Cfg, Connect, Db, Now, Secret, Tok, pages
+from agentc.web.deps import Cfg, Connect, Db, Now, Secret, Shell, Tok, pages
 from agentc.web.login import Owner
 
 router = APIRouter(dependencies=[Owner])
@@ -56,7 +56,7 @@ def open_count(db: Connection, site: int) -> tuple[int, int]:
     return sum(i.status == "open" for i in items), len(items)
 
 
-@router.get("/plan", response_class=HTMLResponse)
+@router.get("/plan", response_class=HTMLResponse, dependencies=[Shell])
 def plan_page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, said: str = "",
               sig: str = "") -> HTMLResponse:  # fmt: skip
     """The newest plan, each item with its buttons, and the timer changes that can still be
