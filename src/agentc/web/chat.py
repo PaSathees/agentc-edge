@@ -72,13 +72,17 @@ RUNS_LOCK = threading.Lock()
 @router.get("/setup/{plug}", response_class=HTMLResponse, dependencies=[Shell])
 def setup_page(request: Request, plug: str, cfg: Cfg, key: Secret, now: Now,
                data: Db) -> HTMLResponse:  # fmt: skip
-    """The setup chat for one plug: the talk so far, a draft card if there is one."""
+    """The setup chat for one plug ("Teach it something new" on its page): the talk so far,
+    a draft card if there is one."""
     db, site = data
     mac = _mac(cfg, db, site, plug)
     chat, talk = _open(cfg, db, site, plug, mac, now)
+    name = config.device(cfg, plug).name
     return pages.TemplateResponse(request, "chat.html", {
-        **_view(cfg, db, plug, mac, chat, key), "title": f"Set up {plug}", "page": "setup",
-        "back": "/setup", "back_label": "Back to devices", "subtitle": f"Setting up · {plug}",
+        **_view(cfg, db, plug, mac, chat, key), "title": f"Teach: {name}", "page": "setup",
+        "back": f"/devices/{plug}", "back_label": f"Back to {name}", "animal": "assistant",
+        "heading": "Teach it something new",
+        "subtitle": f"About the {name}. Saved to its card when you say so.",
         "saved": _saved(db, mac), "timers": _timers(db, mac),
         "talk": talk, "waiting": talk[-1][0] == "owner"})  # fmt: skip
 
@@ -135,8 +139,8 @@ def save(plug: str, tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db) -> HTML
         said = setup.save(db, cfg, site_id=site, chat_id=chat, now=now)
     except LookupError as err:
         raise HTTPException(409, err.args[0]) from None
-    return HTMLResponse(f'<section class="card"><p>{escape(said)}</p>'
-                        '<a href="/setup">Back to devices</a></section>')  # fmt: skip
+    back = f'<a href="/devices/{escape(plug)}">Back to {escape(config.device(cfg, plug).name)}</a>'
+    return HTMLResponse(f'<section class="card"><p>{escape(said)}</p>{back}</section>')
 
 
 @router.post("/setup/{plug}/restart")

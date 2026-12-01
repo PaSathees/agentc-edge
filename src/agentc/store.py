@@ -22,8 +22,8 @@ from agentc.watcher import Event
 # 2: thresholds a row. 3: events.tries. 4: cards, habits. 5: automations. 6: questions.
 # 7: questions.sent. 8: unused v1 tables dropped. 9: chats. 10: chats.reads. 11: plans
 # 12: plan_items.was and becomes. 13: review chats (chats.plan_id, item_id), plan_items.reason
-# 14: assistant chats. 15: groups, group_plugs
-SCHEMA_VERSION = 15
+# 14: assistant chats. 15: groups, group_plugs. 16: habits.matched
+SCHEMA_VERSION = 16
 UNUSED = ("writes", "proposals", "placements", "rules", "weather", "goals", "factors")
 
 SCHEMA = """
@@ -151,7 +151,8 @@ CREATE TABLE IF NOT EXISTS habits (
     end_hm   TEXT NOT NULL,  -- local HH:MM; earlier than start = the next day
     source   TEXT NOT NULL CHECK (source IN ('tap', 'chat', 'setup')),
     created  TEXT NOT NULL,
-    ended    TEXT  -- set when the owner ends it; NULL = active
+    ended    TEXT,  -- set when the owner ends it; NULL = active
+    matched  INTEGER NOT NULL DEFAULT 0  -- signals it explained, so none was looked at
 );
 -- What the housemate asks or proposes, and the owner's answer (FR-36)
 CREATE TABLE IF NOT EXISTS questions (
@@ -273,6 +274,8 @@ def connect(path: str | Path) -> sqlite3.Connection:
         db.execute("ALTER TABLE plan_items ADD COLUMN becomes TEXT NOT NULL DEFAULT ''")
     if "reason" not in [col[1] for col in db.execute("PRAGMA table_info(plan_items)")]:
         db.execute("ALTER TABLE plan_items ADD COLUMN reason TEXT NOT NULL DEFAULT ''")  # 13
+    if "matched" not in [col[1] for col in db.execute("PRAGMA table_info(habits)")]:
+        db.execute("ALTER TABLE habits ADD COLUMN matched INTEGER NOT NULL DEFAULT 0")  # 16
     db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     return db
 
@@ -528,10 +531,15 @@ def new_events(db: sqlite3.Connection, *, site_id: int, kind: str) -> list[tuple
     return [(eid, _event(*row)) for eid, *row in db.execute(sql, (site_id, kind))]
 
 
-def event_done(db: sqlite3.Connection, *, event_id: int, status: str = "done") -> None:
-    """Mark an event handled: done (looked at) or skipped. What came of it is in audit."""
+def event_done(db: sqlite3.Connection, *, event_id: int, status: str = "done",
+               habit_id: int | None = None) -> None:  # fmt: skip
+    """Mark a new event handled: done (looked at) or skipped. What came of it is in audit.
+    A habit that explained it counts one more match, in the same transaction and only if
+    the event was still new, so a second pass over the same event never counts it twice."""
     with db:
-        db.execute("UPDATE events SET status = ? WHERE id = ?", (status, event_id))
+        sql = "UPDATE events SET status = ? WHERE id = ? AND status = 'new'"
+        if db.execute(sql, (status, event_id)).rowcount and habit_id is not None:
+            db.execute("UPDATE habits SET matched = matched + 1 WHERE id = ?", (habit_id,))
 
 
 def recent_events(
@@ -616,7 +624,7 @@ def add_habit(
 
 def habits(db: sqlite3.Connection, *, mac: str) -> list[tuple[int, Habit]]:
     """A plug's active habits as (id, habit), oldest first."""
-    sql = """SELECT id, text, days, start, end_hm, source FROM habits
+    sql = """SELECT id, text, days, start, end_hm, source, matched FROM habits
              WHERE plug_mac = ? AND ended IS NULL ORDER BY id"""
     return [(hid, Habit(*row)) for hid, *row in db.execute(sql, (mac,))]
 

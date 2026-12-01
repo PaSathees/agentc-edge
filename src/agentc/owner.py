@@ -52,6 +52,7 @@ class Outcome:
     why: str  # skipped or dropped: why; asked: when it reaches the owner; else ""
     looked: bool = True  # False: code skipped it, no model call
     question_id: int | None = None
+    habit_id: int | None = None  # the habit that explained it, so code skipped it
 
 
 def held_for_morning(q: Question, *, tz: str) -> bool:

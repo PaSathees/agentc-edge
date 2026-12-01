@@ -75,13 +75,13 @@ def test_each_jobs_run_reads_the_limits_afresh(client, monkeypatch):  # noqa: F8
 def test_the_device_page_lets_the_owner_lower_access_up_to_the_config(live):  # noqa: F811
     c, db, _, _ = live
     page = " ".join(c.get("/devices/Plug-1").text.split())
-    assert 'action="/devices/Plug-1/access"' in page and "config.toml allows up to Switch" in page
+    assert 'action="/devices/Plug-1/access"' in page and "The hub allows up to Switch." in page
     tok = notify.token(KEY, "access", "Plug-1")
     r = c.post("/devices/Plug-1/access", data={"tok": tok, "level": "advice"},
                follow_redirects=False)  # fmt: skip
     assert r.status_code == 303 and store.access_limits(db, site_id=1) == {"AA": "advice"}
     page = c.get("/devices/Plug-1").text
-    assert "Limited in the app" in page and 'class="switch' not in page
+    assert "lowered here" in page and 'class="switch' not in page
     c.post("/devices/Plug-1/access", data={"tok": tok, "level": "write"})  # back to the ceiling
     assert store.access_limits(db, site_id=1) == {}
 

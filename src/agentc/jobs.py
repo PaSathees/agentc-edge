@@ -245,7 +245,8 @@ def look_pass(
         except Exception as err:  # one bad event must not stop the others
             _failed(app, site_id, eid, err, now)
             continue
-        store.event_done(app, event_id=eid, status="done" if out.looked else "skipped")
+        store.event_done(app, event_id=eid, status="done" if out.looked else "skipped",
+                         habit_id=out.habit_id)  # fmt: skip
         found.append(out)
     return found
 
@@ -256,11 +257,11 @@ def _look(
 ) -> Outcome:  # fmt: skip
     mac, zone, ref = e.plug_mac or "", ZoneInfo(cfg.tz), f"event:{eid}"
     device = config.device(cfg, plug, store.learned(app, mac=mac))
-    skip, signal = _skip(app, site_id, mac, e, device.policy, zone)
+    skip, signal, habit = _skip(app, site_id, mac, e, device.policy, zone)
     if skip:
         store.add_audit(app, site_id=site_id, at=now, actor="code", action="skipped", ref=ref,
                         detail={"why": skip})  # fmt: skip
-        return Outcome(eid, device.name, None, skip, looked=False)
+        return Outcome(eid, device.name, None, skip, looked=False, habit_id=habit)
     signal = words.event_words(e, {mac: device.name}, tz=cfg.tz) + signal
     tools = agent_tools.Tools(app, energy, cfg, site_id, now)
     look = agent.look(signal, plug, tools=tools, llm=llm, run_id=ref)
@@ -291,14 +292,16 @@ def _look(
 
 def _skip(
     app: Connection, site_id: int, mac: str, e: Event, policy: Policy, zone: ZoneInfo
-) -> tuple[str, str]:  # fmt: skip
-    """(why code skips this signal, or "", and what to add to its words for the agent)."""
+) -> tuple[str, str, int | None]:  # fmt: skip
+    """(why code skips this signal, or "", what to add to its words for the agent, and the
+    habit that explains it, if one does)."""
     if e.kind in ("left_on", "unusual_use"):
         local = e.start.astimezone(zone)
-        if h := next((h for _, h in store.habits(app, mac=mac) if house.covers(h, local)), None):
-            return f"habit: {h.text}", ""
+        habits = store.habits(app, mac=mac)
+        if found := next(((hid, h) for hid, h in habits if house.covers(h, local)), None):
+            return f"habit: {found[1].text}", "", found[0]  # counted when the event is done
     if e.kind != "automation_drift":
-        return "", ""
+        return "", "", None
     recent = store.recent_events(app, site_id=site_id, mac=mac, kind=e.kind,
                                  since=e.start - PATTERN)  # fmt: skip
     same = [
@@ -306,10 +309,10 @@ def _skip(
     ]
     days = len({x.start.astimezone(zone).date() for _, x in same})
     if any(s == "done" for s, _ in same):
-        return f"grouped: timer {e.facts['slot']} was looked at in the last 7 days", ""
+        return f"grouped: timer {e.facts['slot']} was looked at in the last 7 days", "", None
     if days < policy.drift_days:
-        return f"waiting: timer {e.facts['slot']} drifted on {days} of the last 7 days", ""
-    return "", f". The same timer did this on {days} of the last 7 days"
+        return f"waiting: timer {e.facts['slot']} drifted on {days} of the last 7 days", "", None
+    return "", f". The same timer did this on {days} of the last 7 days", None
 
 
 def _watts(energy: Connection, plug: str, e: Event, now: datetime) -> float:

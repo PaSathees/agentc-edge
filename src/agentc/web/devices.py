@@ -1,7 +1,8 @@
-"""Devices (Phase 7 S3, S3b-2): every plug as a compact row in the owner's groups, and one
-page per device with its power, its automations on a 24 hour line, and its card to edit in
-place. A row's second line shows the first that applies: a warning, a running countdown, the
-next timer, else what the device is.
+"""Devices (Phase 7 S3, S3b-2, S3b-3): every plug as a compact row in the owner's groups, and
+one page per device that reads first: its power against a usual day, its automations, the
+habits Wattsitter learned, what Wattsitter can do, and what it is. Edit opens the card's form
+on its own page. A row's second line shows the first that applies: a warning, a running
+countdown, the next timer, else what the device is.
 
 What a device is (its card) lives in app.db, so the owner edits it here. What the agent may
 do (access, timer slots) stays in config.toml and is only shown: a login to the app can
@@ -20,18 +21,29 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from agentc import actuator, config, house, limits, notify, readings, store
+from agentc import actuator, agent_tools, calc, config, house, limits, notify, readings, store
 from agentc.config import Config
 from agentc.devices.base import Plug, PlugError, Timer, describe
 from agentc.web import home
-from agentc.web.deps import Cfg, Connect, Db, Now, Raw, Secret, Shell, Tok, known, pages
+from agentc.web.deps import Cfg, Connect, Db, Now, Raw, Secret, Shell, Tok, pages
 from agentc.web.login import Owner, Ways
 
 router = APIRouter(dependencies=[Owner])
 NOW_FROM = timedelta(minutes=5)  # watts older than this are "no reading now"
-TILE_HOURS = timedelta(hours=2)  # the small line on each tile
 DAY = 1440  # minutes
-ACCESS_WORDS = {"none": "Nothing", "advice": "Ask me", "write": "Switch"}
+QUARTERS = DAY // 15  # the chart's points: one a quarter hour
+CHART = (326, 64)  # the chart's box, width and height
+ACCESS_WORDS = {"none": "Nothing", "advice": "Suggest", "write": "Switch"}
+ACCESS_MEANS = {  # what each level lets Wattsitter do, in plain words
+    "none": "Nothing: it only watches this plug. It will not ask or switch.",
+    "advice": "Suggest: it asks you first and never switches this plug.",
+    "write": "Switch: it can turn this plug off when you tap OK, and set timers {slots}.",
+}
+SOURCE = {  # where a habit came from, as its chip: an agent's animal, else an icon
+    "tap": {"icon": "check", "label": "Your tap"},
+    "chat": {"agent": "assistant", "label": "Assistant chat"},
+    "setup": {"agent": "assistant", "label": "You taught it"},
+}
 ON_W = 1.0  # a read-only device at this or more is shown as on
 DAY_SHORT = ("Su", "Mo", "Tu", "We", "Th", "Fr", "Sa")  # Tasmota's order: Sunday first
 Field = Annotated[str, Form()]
@@ -69,8 +81,8 @@ def placed(cfg: Config, db: Any, site: int) -> dict[str, tuple[str, house.Card]]
 @router.get("/devices/{plug}", response_class=HTMLResponse, dependencies=[Shell])
 def device_page(request: Request, plug: str, cfg: Cfg, raw: Raw, key: Secret, now: Now,
                 data: Db, connect: Connect, said: str = "") -> HTMLResponse:  # fmt: skip
-    """One device: power now and its last day, its automations, what the agent may do, its
-    card to edit, and its habits."""
+    """One device, read first, top to bottom: its header and switch, its power against a usual
+    day, its automations, the habits learned, what Wattsitter can do, and About."""
     db, site = data
     mac = _mac(cfg, db, site, plug)
     device, card = config.device(cfg, plug), store.load_card(db, mac=mac)
@@ -78,23 +90,56 @@ def device_page(request: Request, plug: str, cfg: Cfg, raw: Raw, key: Secret, no
     weekday = (now.astimezone(zone).weekday() + 1) % 7  # Sunday first, as Tasmota
     timers = [t for t in store.load_timers(db, mac=mac) if t.enable]
     on = _states(cfg, connect).get(plug) if device.access == "write" else None
+    watts = _watts(cfg, now).get(plug)
     slots = f"{min(device.slots)} to {max(device.slots)}"
+    ceiling = config.device(raw, plug).access
     return pages.TemplateResponse(request, "device.html", {
         "title": device.name, "page": "setup", "plug": plug, "said": said[:300],
-        "tile": _tile(cfg, plug, card, _watts(cfg, now).get(plug), on, key, now),
-        "day": _line(cfg, plug, now - timedelta(days=1), now),
-        "spans": [{"left": round(a / DAY * 100, 1), "width": round((b - a) / DAY * 100, 1)}
-                  for a, b in spans(timers, weekday=weekday)],
+        "head": {**home.look(cfg, plug, card), "watts": watts, "on": on,
+                 "write": device.access == "write", "state": state(on, watts),
+                 "room": card.room, "tok": notify.token(key, "switch", plug)},
+        "chart": chart(cfg, plug, now, zone),
+        "spans": [{"left": round(a / DAY * 100, 1), "width": round((b - a) / DAY * 100, 1),
+                   "text": f"on {_hm(a)} to {_hm(b)}"} for a, b in spans(timers, weekday=weekday)],
         "marks": marks(timers, weekday=weekday),
-        "timers": [{"text": describe(t), "why": card.why.get(t.slot, ""),
-                    "ours": t.slot in device.slots} for t in timers],
-        "timers_on": store.timers_on(db, mac=mac), "card": card, "kinds": house.KINDS,
-        "access": device.access, "ceiling": config.device(raw, plug).access, "words": ACCESS_WORDS,
-        "limited": mac in store.access_limits(db, site_id=site), "slots": slots,
+        "timers": [timer_row(t, card.why.get(t.slot, ""), ours=t.slot in device.slots)
+                   for t in timers],
+        "timers_on": store.timers_on(db, mac=mac),
+        "habits": [habit_row(hid, h) for hid, h in store.habits(db, mac=mac)],
+        "habit_tok": notify.token(key, "habit", plug),
+        "access": device.access, "ceiling": ceiling, "words": ACCESS_WORDS,
+        "means": ACCESS_MEANS[device.access].format(slots=slots),
+        "limited": mac in store.access_limits(db, site_id=site),
         "access_tok": notify.token(key, "access", plug),
-        "habits": [h for _, h in store.habits(db, mac=mac)],
-        "shadow": store.shadow(db, site_id=site),
+        "about": about(card), "shadow": store.shadow(db, site_id=site)})  # fmt: skip
+
+
+@router.get("/devices/{plug}/edit", response_class=HTMLResponse, dependencies=[Shell])
+def edit_page(request: Request, plug: str, cfg: Cfg, data: Db, key: Secret) -> HTMLResponse:
+    """The card's form, on its own page: Save comes back to the device."""
+    db, site = data
+    mac = _mac(cfg, db, site, plug)
+    return pages.TemplateResponse(request, "device_edit.html", {
+        "title": f"Edit {config.device(cfg, plug).name}", "page": "setup", "plug": plug,
+        "name": config.device(cfg, plug).name, "ip": cfg.plugs[plug],
+        "card": store.load_card(db, mac=mac), "kinds": house.KINDS,
         "card_tok": notify.token(key, "card", plug)})  # fmt: skip
+
+
+@router.post("/devices/{plug}/habits/{habit_id}/forget")
+def forget(plug: str, habit_id: int, tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db
+           ) -> RedirectResponse:  # fmt: skip
+    """The owner says a habit is no longer true for this device. Wattsitter may ask again."""
+    db, site = data
+    mac = _mac(cfg, db, site, plug)
+    if not notify.valid(key, tok, "habit", plug):
+        raise HTTPException(403, "Not a form from this hub")
+    habit = dict(store.habits(db, mac=mac)).get(habit_id)
+    if habit is None:
+        raise HTTPException(404, "No such habit on this device")
+    store.end_habit(db, habit_id=habit_id, now=now)
+    said = f"Forgotten: {habit.text}. Wattsitter may ask about it again."
+    return RedirectResponse(f"/devices/{plug}?said={quote(said)}", status_code=303)
 
 
 @router.post("/devices/{plug}/card")
@@ -169,6 +214,68 @@ def shadow(on: Field, tok: Tok, key: Secret, now: Now, ways: Ways, data: Db) -> 
     db, site = data
     store.set_shadow(db, site_id=site, on=on == "on", now=now)
     return RedirectResponse("/settings", status_code=303)
+
+
+def chart(cfg: Config, plug: str, now: datetime, zone: ZoneInfo) -> dict[str, Any] | None:
+    """One plug's last 24 hours as a line in quarter-hour means, with a usual day on the same
+    scale (the mean of the 7 days before, quarter by quarter), the top value, time marks at
+    0, 8 and 16 hours in, the kWh used, the change against usual and its kg CO2e. None
+    with no reading."""
+    if not cfg.energy_db.exists():
+        return None
+    start = now - timedelta(days=1)
+    energy = readings.connect(cfg.energy_db)
+    try:
+        steps = _quarters(readings.power(energy, plug=plug, start=start, end=now), start)
+        past: dict[int, list[float]] = {}
+        for d in range(1, home.USUAL_DAYS + 1):
+            back = timedelta(days=d)
+            got = readings.power(energy, plug=plug, start=start - back, end=now - back)
+            for q, w in _quarters(got, start - back).items():
+                past.setdefault(q, []).append(w)
+        kwh = agent_tools.used_kwh(energy, plug, start, now)
+    finally:
+        energy.close()
+    if not steps:
+        return None
+    usual = {q: sum(ws) / len(ws) for q, ws in past.items()}
+    top = max([*steps.values(), *usual.values()])
+    shared = [q for q in steps if q in usual]
+    return {
+        "line": home.path(sorted(steps.items()), QUARTERS - 1, top, *CHART),
+        "usual": home.path(sorted(usual.items()), QUARTERS - 1, top, *CHART),
+        "top": round(top), "kwh": kwh,
+        "marks": [(home.hm(start + timedelta(hours=h), zone), round(h / 24 * 100, 1))
+                  for h in (0, 8, 16)],  # time, % from the left
+        "change": home.change([steps[q] for q in shared], [usual[q] for q in shared]),
+        "kg": calc.kgco2e(kwh, cfg.factor) if cfg.factor else None,
+    }  # fmt: skip
+
+
+def timer_row(t: Timer, why: str, *, ours: bool) -> dict[str, Any]:
+    """One timer for the device page: on or off with its time and days; a sunrise, sunset
+    or other timer in words."""
+    plain = t.mode == 0 and t.action in (0, 1)
+    return {"plain": plain, "on": t.action == 1, "time": t.time, "days": days_text(t.days),
+            "text": describe(t), "why": why, "ours": ours}  # fmt: skip
+
+
+def habit_row(hid: int, h: house.Habit) -> dict[str, Any]:
+    """One habit: its words, its window and days as a time chip, where it came from as a
+    chip, and how many signals it explained."""
+    return {"id": hid, "text": h.text, "window": f"{h.start}–{h.end}", "days": days_text(h.days),
+            "source": SOURCE[h.source], "matched": h.matched}  # fmt: skip
+
+
+def about(card: house.Card) -> list[tuple[str, str]]:
+    """What the device is, as label and words. Must stay on says when it comes from the
+    type, not the owner."""
+    run = "yes" if house.runs_always(card) else "no"
+    if card.must_run is None:
+        run += " (from its type)"
+    return [("Type", card.kind), ("Room", card.room or "Not set"),
+            ("Plugged in", card.what or "Not set yet"), ("Notes", card.notes or "None"),
+            ("Must stay on", run)]  # fmt: skip
 
 
 def spans(timers: Sequence[Timer], *, weekday: int) -> list[tuple[int, int]]:
@@ -310,35 +417,17 @@ def _row(cfg: Config, db: Any, site: int, plug: str, mac: str, card: house.Card,
             "tok": notify.token(key, "switch", plug)}  # fmt: skip
 
 
-def _tile(cfg: Config, plug: str, card: house.Card, watts: float | None, on: bool | None,
-          key: str, now: datetime) -> dict[str, Any]:  # fmt: skip
-    """One plug as a tile: name, look, watts now, a small line of its last two hours, and a
-    switch when the agent may write and the plug answered."""
-    device = config.device(cfg, plug)
-    line, _ = home.spark([w for _, w in _power(cfg, plug, now - TILE_HOURS, now)], 56, 18)
-    return {**home.look(cfg, plug, card), "plug": plug, "watts": watts, "line": line,
-            "summary": ", ".join(x for x in (card.what, card.room) if x),
-            "write": device.access == "write", "on": on, "known": known(card),
-            "tok": notify.token(key, "switch", plug)}  # fmt: skip
+def _quarters(rows: list[tuple[datetime, float]], start: datetime) -> dict[int, float]:
+    """Minute readings as quarter-hour means, by the quarter's number from start."""
+    steps: dict[int, list[float]] = {}
+    for at, w in rows:
+        steps.setdefault(int((at - start) / readings.QUARTER), []).append(w)
+    return {q: sum(ws) / len(ws) for q, ws in steps.items()}
 
 
-def _line(cfg: Config, plug: str, start: datetime, end: datetime) -> dict[str, str] | None:
-    """One plug's last day as a line, in quarter-hour means."""
-    steps: dict[datetime, list[float]] = {}
-    for at, w in _power(cfg, plug, start, end):
-        steps.setdefault(at.replace(minute=at.minute // 15 * 15, second=0), []).append(w)
-    line, area = home.spark([sum(ws) / len(ws) for ws in steps.values()])
-    return {"line": line, "area": area} if line else None
-
-
-def _power(cfg: Config, plug: str, start: datetime, end: datetime) -> list[tuple[datetime, float]]:
-    if not cfg.energy_db.exists():
-        return []
-    energy = readings.connect(cfg.energy_db)
-    try:
-        return readings.power(energy, plug=plug, start=start, end=end)
-    finally:
-        energy.close()
+def _hm(minute: int) -> str:
+    """Minutes into the day as "06:00"; the day's end is "24:00"."""
+    return f"{minute // 60:02d}:{minute % 60:02d}"
 
 
 def _watts(cfg: Config, now: datetime) -> dict[str, float | None]:

@@ -42,7 +42,7 @@ Every table also has `site_id`.
 | `events` | Kind, plug, start, facts, status (new, done, skipped, parked), tries, dedupe key | Dedupe key: plug + kind + day. Skipped: code needed no look (a habit, or drift not a pattern yet) |
 | `cards` | Plug, kind, room, what is plugged in, notes, must run, why each timer is set | The house model's card (FR-30) |
 | `automations` | Plug, auto-off seconds, plug rules | Read with the timers |
-| `habits` | Plug, text, days, start, end, source (tap, chat, setup), ended | A habit that covers a signal stops the look (FR-33) |
+| `habits` | Plug, text, days, start, end, source (tap, chat, setup), ended, matched (signals it explained, schema 16) | A habit that covers a signal stops the look (FR-33) and counts one more match |
 | `questions` | Event, plug, ask or propose, text, choices, status (open, answered, expired), when it may reach the owner, the answer | Quiet hours and the daily limit set "when" (FR-36). Expires 12 h after it is due |
 | `audit` | Time, actor (code, agent, owner), action, reference, detail | Append only; the history page reads it |
 | `llm_calls` | Run, agent, model, prompt version, prompt, output, tokens, USD, latency | Trace and budget |

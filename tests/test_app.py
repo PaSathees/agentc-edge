@@ -295,6 +295,7 @@ def test_a_draft_card_shows_with_save_and_only_save_writes_it(chat):
     assert "Card for Desk 2" in c.get("/setup/Plug-1").text  # the draft survives a reload
     r = c.post("/setup/Plug-1/save", data={"tok": tok})
     assert "Saved the card for Desk 2." in r.text
+    assert 'href="/devices/Plug-1">Back to Desk 2<' in r.text  # where the card shows
     assert store.load_card(db, mac="AA").what == "roof light"
     assert c.post("/setup/Plug-1/save", data={"tok": tok}).status_code == 409
 

@@ -107,19 +107,6 @@ def change(today: list[float], usual: list[float]) -> int | None:
     return round(100 * (sum(today[:n]) / base - 1)) if base > 0 else None
 
 
-def spark(points: list[float], width: int = 326, height: int = 64) -> tuple[str, str]:
-    """A line through the points across the box, and the same line closed down to the
-    bottom as an area. Zero sits at the bottom; 2px stay free top and bottom."""
-    if len(points) < 2:
-        return "", ""
-    lo, hi = min(0.0, *points), max(points)
-    room = height - 4
-    ys = [height - 2 - ((p - lo) / (hi - lo) * room if hi > lo else 0) for p in points]
-    xs = [i * width / (len(points) - 1) for i in range(len(points))]
-    line = "M" + " L".join(f"{x:.1f} {y:.1f}" for x, y in zip(xs, ys, strict=True))
-    return line, f"{line} L{xs[-1]:.1f} {height} L0.0 {height} Z"
-
-
 def today(cfg: Config, now: datetime, zone: ZoneInfo) -> dict[str, Any] | None:
     """The house's power since midnight as a small line, a usual day's line on the same
     scale (the mean of the last USUAL_DAYS days at the same quarter hours), the change
@@ -147,8 +134,8 @@ def today(cfg: Config, now: datetime, zone: ZoneInfo) -> dict[str, Any] | None:
     top = max([*steps.values(), *usual.values()])
     now_w = sum(w for w in latest.values() if w is not None) if latest else None
     return {
-        "line": _path([(s, steps[s]) for s in sorted(steps)], last, top),
-        "usual": _path([(s, usual[s]) for s in sorted(usual) if s <= last], last, top),
+        "line": path([(s, steps[s]) for s in sorted(steps)], last, top),
+        "usual": path([(s, usual[s]) for s in sorted(usual) if s <= last], last, top),
         "change": change([steps[s] for s in shared], [usual[s] for s in shared]),
         "now_w": None if now_w is None else round(now_w),
     }
@@ -159,14 +146,19 @@ def _slots(steps: list[tuple[datetime, float]], midnight: datetime) -> dict[int,
     return {int((at - midnight) / readings.QUARTER): w for at, w in steps}
 
 
-def _path(points: list[tuple[int, float]], last: int, top: float, width: int = 64,
+def path(points: list[tuple[int, float]], last: int, top: float, width: int = 64,
           height: int = 18) -> str:  # fmt: skip
-    """A line through (quarter hour, watts) points in a small box, zero at the bottom."""
+    """A line through (quarter hour, watts) points in a box, zero at the bottom. It breaks
+    where quarter hours are missing, so a gap in the readings is not drawn as a ramp."""
     if len(points) < 2:
         return ""
     room = height - 4
-    xy = [(s * width / last, height - 2 - (w / top * room if top > 0 else 0)) for s, w in points]
-    return "M" + " L".join(f"{x:.1f} {y:.1f}" for x, y in xy)
+    out, before = [], None
+    for s, w in points:
+        x, y = s * width / last, height - 2 - (w / top * room if top > 0 else 0)
+        out.append(f"{'L' if before == s - 1 else 'M'}{x:.1f} {y:.1f}")
+        before = s
+    return " ".join(out)
 
 
 def stale(cfg: Config, now: datetime, zone: ZoneInfo, macs: dict[str, str]

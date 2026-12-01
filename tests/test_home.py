@@ -41,15 +41,6 @@ def test_the_change_against_usual_compares_the_same_quarter_hours():
     assert home.change([10.0], []) is None and home.change([10.0], [0.0]) is None
 
 
-def test_a_spark_scales_to_its_box_and_needs_two_points():
-    line, area = home.spark([0.0, 50.0, 100.0], width=100, height=40)
-    assert line == "M0.0 38.0 L50.0 20.0 L100.0 2.0"  # 2px kept free top and bottom
-    assert area == f"{line} L100.0 40 L0.0 40 Z"
-    assert home.spark([5.0]) == ("", "")
-    flat, _ = home.spark([0.0, 0.0], width=10, height=10)
-    assert flat == "M0.0 8.0 L10.0 8.0"  # all equal: the line sits low
-
-
 def test_house_power_adds_the_plugs_in_each_quarter_hour(client):  # noqa: F811
     cfg = cfg_of()
     t0 = datetime(2026, 11, 2, 0, 0, tzinfo=UTC)
@@ -269,3 +260,8 @@ def test_the_done_toast_says_undo_and_has_no_countless_bell(client):  # noqa: F8
     c, _, _ = client
     page = c.post(f"/answer/1/2/{notify.token(KEY, 1, 2)}").text
     assert 'class="bell"' not in page
+
+
+def test_a_power_line_breaks_where_quarter_hours_are_missing():
+    line = home.path([(0, 10.0), (1, 20.0), (4, 20.0), (5, 0.0)], 5, 20.0, 50, 18)
+    assert line == "M0.0 9.0 L10.0 2.0 M40.0 2.0 L50.0 16.0"  # no line across 2 and 3

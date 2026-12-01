@@ -131,8 +131,8 @@ def test_the_devices_page_shows_state_power_and_timers(live):
     assert 'aria-checked="true"' in page and ">2 W<" in page
     assert f'value="{notify.token(KEY, "switch", "Plug-1")}"' in page
     page = " ".join(c.get("/devices/Plug-1").text.split())
-    assert "On at 06:00, every day" in page and "set by you" in page
-    assert "Off at 01:30, Monday to Friday" in page and "set by AgentC" in page
+    assert '<b class="num">06:00</b> daily' in page and "set by you" in page
+    assert '<b class="num">01:30</b> weekdays' in page and "set by AgentC" in page
 
 
 def test_the_switch_goes_through_the_actuator_then_back_to_the_page(live):

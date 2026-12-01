@@ -2,6 +2,7 @@
 editing the card in the app."""
 
 import sqlite3
+from dataclasses import replace
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -9,8 +10,9 @@ import pytest
 
 from agentc import app as web
 from agentc import notify, store
+from agentc.config import Device
 from agentc.devices.base import Automations, Timer
-from agentc.house import Card
+from agentc.house import Card, Habit
 from agentc.web import devices
 from tests.test_actions_web import live  # noqa: F401 (a fixture)
 from tests.test_app import KEY, NOW, client  # noqa: F401 (a fixture)
@@ -185,19 +187,159 @@ def test_a_switch_on_with_auto_off_shows_the_countdown(live):  # noqa: F811
 # one device's page
 
 
-def test_the_device_page_shows_its_card_power_timers_and_access(live):  # noqa: F811
+def page_of(c, url="/devices/Plug-1"):
+    return " ".join(c.get(url).text.split())  # one space between tags and words
+
+
+def test_the_device_page_reads_first_in_the_agreed_order(live):  # noqa: F811
     c, db, _, _ = live
     store.save_timers(db, site_id=1, mac="AA", now=NOW, timers=[ON6, OFF1])
-    store.save_card(db, site_id=1, mac="AA", now=NOW,
-                    card=Card("media", room="living room", why={2: "night off"}))  # fmt: skip
     reading(6.0)
-    page = " ".join(c.get("/devices/Plug-1").text.split())
+    page = page_of(c)
     assert "<title>Desk 2 · Wattsitter</title>" in page and ">6 W<" in page
+    order = ["<h1", 'class="chart', ">Automations<", ">What Wattsitter learned<",
+             ">What Wattsitter can do<", ">About<"]  # fmt: skip
+    at = [page.index(x) for x in order]
+    assert at == sorted(at)
+    assert "card-form" not in page and 'href="/devices/Plug-1/edit"' in page  # Edit opens it
+
+
+def test_the_power_chart_has_a_usual_line_time_marks_the_top_and_one_stats_line(live):  # noqa: F811
+    c, _, _, _ = live
+    for ago in range(1, 120):  # the last two hours at 60 W; the same hours a day back at 30 W
+        reading(60.0, ago)
+        reading(30.0, ago + 1440)
+    page = page_of(c)
+    assert 'class="usual"' in page and 'class="line"' in page and ">60 W<" in page  # the top
+    assert 'style="left:0.0%">07:00<' in page and 'style="left:33.3%">15:00<' in page
+    assert 'style="left:66.7%">23:00<' in page and "<span>now</span>" in page
+    assert '<b class="num">0.12</b> kWh' in page  # 119 minutes at 60 W
+    assert "100% above usual" in page and '<b class="num">0.05</b> kg CO2e' in page
+
+
+def test_the_chart_leaves_out_what_it_cannot_know(live):  # noqa: F811
+    c, _, _, _ = live
+    cfg = web.app.dependency_overrides[web.settings]()
+    web.app.dependency_overrides[web.settings] = lambda: replace(cfg, factor=None)
+    reading(60.0, 30)
+    reading(60.0, 5)  # two quarter hours, so a line
+    page = page_of(c)
+    assert 'class="line"' in page and "kg CO2e" not in page  # no carbon factor set
+    assert 'class="usual"' not in page and "usual<" not in page  # no day before to compare
+
+
+def test_with_no_readings_the_chart_says_so(live):  # noqa: F811
+    c, _, _, _ = live
+    page = page_of(c)
+    assert 'class="chart' in page and "No readings in the last 24 hours." in page
+
+
+def test_every_timer_shows_its_on_or_off_icon_time_and_days(live):  # noqa: F811
+    c, db, _, _ = live
+    store.save_timers(db, site_id=1, mac="AA", now=NOW, timers=[ON6, OFF1])
+    store.save_card(db, site_id=1, mac="AA", now=NOW, card=Card("media", why={2: "night off"}))
+    page = page_of(c)
     assert 'class="timeline"' in page and 'style="left:25.0%;width:75.0%"' in page
-    assert "On at 06:00, every day" in page and "night off" in page
-    assert "Switch" in page and "config.toml" in page  # access: shown, set in config.toml
+    assert 'aria-label="on at"' in page and '<b class="num">06:00</b> daily' in page
+    assert 'aria-label="off at"' in page and '<b class="num">01:00</b> daily' in page
+    assert "night off" in page and "set by you" in page
+    assert 'aria-label="Today: on 00:00 to 01:00, on 06:00 to 24:00"' in page
+
+
+def test_each_habit_shows_its_time_source_count_and_a_forget_button(live):  # noqa: F811
+    c, db, _, _ = live
+    tap = store.add_habit(
+        db,
+        site_id=1,
+        mac="AA",
+        now=NOW,
+        habit=Habit("Charging, up to 45 W", "0101000", "19:00", "22:00", "tap"),
+    )
+    chat = store.add_habit(
+        db,
+        site_id=1,
+        mac="AA",
+        now=NOW,
+        habit=Habit("On with the TV", "1111111", "18:00", "23:30", "chat"),
+    )
+    store.add_habit(db, site_id=1, mac="AA", now=NOW,
+                    habit=Habit("Low at night", "0111110", "01:00", "06:00", "setup"))  # fmt: skip
+    db.execute("UPDATE habits SET matched = 12 WHERE id = ?", (chat,))
+    db.commit()
+    page = page_of(c)
+    assert "Charging, up to 45 W" in page and "19:00–22:00</span> Mo We" in page
+    assert "18:00–23:30</span> daily" in page and "01:00–06:00</span> weekdays" in page
+    assert ">Your tap<" in page and ">Assistant chat<" in page and ">You taught it<" in page
+    assert page.count('aria-label="Assistant"') == 2  # the parrot on chat and teach chat
+    assert '>12×</span><span class="sr">seen 12 times<' in page and ">seen 0 times<" in page
+    assert f'action="/devices/Plug-1/habits/{tap}/forget"' in page
+    assert 'href="/setup/Plug-1"' in page and "Teach it something new" in page
+
+
+def test_with_no_habits_the_page_says_how_to_add_one(live):  # noqa: F811
+    c, _, _, _ = live
+    assert "Nothing learned yet." in page_of(c)
+
+
+def test_forget_ends_a_habit_of_this_plug_with_the_form_token(live):  # noqa: F811
+    c, db, _, _ = live
+    hid = store.add_habit(
+        db,
+        site_id=1,
+        mac="AA",
+        now=NOW,
+        habit=Habit("On with the TV", "1111111", "18:00", "23:30", "chat"),
+    )
+    url, tok = f"/devices/Plug-1/habits/{hid}/forget", notify.token(KEY, "habit", "Plug-1")
+    assert c.post(url, data={"tok": "x"}).status_code == 403
+    assert c.post(f"/devices/Plug-1/habits/{hid + 1}/forget", data={"tok": tok}).status_code == 404
+    r = c.post(url, data={"tok": tok}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/devices/Plug-1?said=")
+    assert store.habits(db, mac="AA") == []
+    assert c.post(url, data={"tok": tok}).status_code == 404  # once only
+
+
+def test_the_access_control_says_its_ceiling_in_plain_words(live):  # noqa: F811
+    c, _, _, _ = live
+    page = page_of(c)
+    assert ">Nothing<" in page and ">Suggest<" in page and ">Switch<" in page
+    assert "Ask me" not in page and " disabled" not in page
+    assert "it can turn this plug off when you tap OK, and set timers 9 to 16" in page
+    assert "The hub allows up to Switch. Here you can only lower it." in page
+    cfg = web.app.dependency_overrides[web.settings]()
+    advice = {"Plug-1": Device("Desk 2", access="advice")}
+    web.app.dependency_overrides[web.settings] = lambda: replace(cfg, devices=advice)
+    page = page_of(c)
+    assert 'value="write" disabled' in page and "The hub allows up to Suggest." in page
+    assert "it asks you first and never switches this plug" in page
+
+
+def test_about_keeps_long_text_whole(live):  # noqa: F811
+    c, db, _, _ = live
+    long = "PeoTV box. A laptop sometimes charges here too, " * 3
+    store.save_card(db, site_id=1, mac="AA", now=NOW,
+                    card=Card("media", room="living room", what=long.strip()))  # fmt: skip
+    page = page_of(c)
+    assert f'<span class="v">{long.strip()}</span>' in page  # whole: the page wraps it
+    assert "no (from its type)" in page
+
+
+def test_edit_shows_the_card_form_and_save_comes_back(live):  # noqa: F811
+    c, db, _, _ = live
+    store.save_card(db, site_id=1, mac="AA", now=NOW, card=Card("media", room="living room"))
+    page = page_of(c, "/devices/Plug-1/edit")
+    assert "Edit Desk 2" in page and 'action="/devices/Plug-1/card"' in page
     assert 'value="living room"' in page and '<option value="media" selected>' in page
-    assert 'href="/setup/Plug-1"' in page  # edit by chat
+    assert 'href="/devices/Plug-1">Cancel<' in page and 'href="/setup/Plug-1"' in page
+    assert "set in config.toml" in page  # the name and plug: shown, not edited
+    assert c.get("/devices/Plug-77/edit").status_code == 404
+
+
+def test_the_setup_chat_is_teach_it_something_new_and_goes_back_to_the_device(live):  # noqa: F811
+    c, _, _, _ = live
+    page = page_of(c, "/setup/Plug-1")
+    assert "Teach it something new" in page and 'href="/devices/Plug-1"' in page
+    assert 'aria-label="Assistant"' in page and "About the Desk 2." in page
 
 
 def test_saving_the_card_from_the_page_changes_it(live):  # noqa: F811
