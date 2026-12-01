@@ -3,6 +3,7 @@
 import argparse
 import ipaddress
 import os
+import socket
 import sqlite3
 import time
 from collections.abc import Callable
@@ -41,6 +42,8 @@ from agentc.words import decision_words, event_words, outcome_words, week_table
 REPLAY_EVERY = timedelta(
     minutes=15
 )  # replay steps coarser than the 5-min pass: same events, faster
+MODEL_HOST = "api.anthropic.com"
+DNS_FAILS_MAX = 15  # rounds (minutes) of failed name lookups before the jobs exit
 NO_KEY = "No ANTHROPIC_API_KEY in .env: the housemate did not look. Add it, then restart."
 
 
@@ -454,12 +457,27 @@ def show_watch(
 def show_run(
     db: Connection, cfg: Config, *, site_id: int, model: llm.Llm | None,
     sender: jobs.Sender | None, rounds: int | None = None,
-    sleep: Callable[[float], None] = time.sleep,
+    sleep: Callable[[float], None] = time.sleep, names_ok: Callable[[], bool] | None = None,
 ) -> int:  # fmt: skip
-    """Run the due jobs every minute, for good (the jobs service). Prints only what is new."""
+    """Run the due jobs every minute, for good (the jobs service). Prints only what is new.
+
+    With a model, it also checks each minute that names resolve. After DNS_FAILS_MAX failed
+    minutes in a row it exits (code 3), so Docker restarts it with the host's DNS as it is
+    now: a container keeps the DNS file it started with, and after a reboot that can be one
+    from before Tailscale set the hub's DNS (2026-12-01: every model call failed for 28 h).
+    """
     print(f"Running every {RUN_EVERY} s. {'' if model else NO_KEY} {'' if sender else NO_HUB}")
-    done = 0
+    check = names_ok or names_resolve
+    done = failed = 0
     while rounds is None or done < rounds:
+        if model is not None:
+            failed = 0 if check() else failed + 1
+            if failed >= DNS_FAILS_MAX:
+                print(
+                    f"Name lookups failed for {DNS_FAILS_MAX} min ({MODEL_HOST}): exiting,"
+                    " so Docker restarts this container with the hub's DNS as it is now."
+                )
+                return 3
         try:
             if cfg.energy_db.exists():  # on a first start the logger makes it within a minute
                 show_watch(db, cfg, site_id=site_id, model=model, sender=sender, quiet=True)
@@ -468,6 +486,14 @@ def show_run(
         done += 1
         sleep(RUN_EVERY)
     return 0
+
+
+def names_resolve() -> bool:
+    """Can this process look up the model's host name? Asks the system's resolver."""
+    try:
+        return bool(socket.getaddrinfo(MODEL_HOST, 443))
+    except OSError:
+        return False
 
 
 def _names(db: Connection, cfg: Config, site_id: int) -> dict[str, str]:

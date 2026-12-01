@@ -613,3 +613,56 @@ def test_a_failed_pass_is_printed_and_the_loop_goes_on(cfg, capsys, tmp_path, mo
     out = capsys.readouterr().out
     assert out.count("Pass failed, trying again in 60 s: OperationalError: database is locked") == 2
     assert naps == [60, 60]
+
+
+# DNS guard (2026-12-01): after a reboot the containers kept a DNS file from before
+# Tailscale set the hub's DNS, so every model call timed out for 28 h. A restart fixes it.
+
+
+def fake_step(**_):
+    raise AssertionError("no model call in these tests")
+
+
+def loop_db(cfg):
+    c = config.load(cfg)
+    db = store.connect(c.app_db)
+    store.add_site(db, name=c.site, tz=c.tz)
+    return c, db
+
+
+def test_the_jobs_loop_exits_after_names_fail_for_a_while_so_docker_restarts_it(cfg, capsys):
+    c, db = loop_db(cfg)
+    naps = []
+    code = cli.show_run(db, c, site_id=1, model=cli._llm(db, c, 1, fake_step), sender=None,
+                        sleep=naps.append, names_ok=lambda: False)  # fmt: skip
+    out = capsys.readouterr().out
+    assert code == 3 and len(naps) == cli.DNS_FAILS_MAX - 1
+    assert "Name lookups failed for 15 min" in out and "restart" in out
+
+
+def test_one_good_lookup_resets_the_count(cfg, capsys):
+    c, db = loop_db(cfg)
+    answers = iter([False] * (cli.DNS_FAILS_MAX - 1) + [True] + [False] * (cli.DNS_FAILS_MAX - 1))
+    code = cli.show_run(db, c, site_id=1, model=cli._llm(db, c, 1, fake_step), sender=None,
+                        rounds=2 * cli.DNS_FAILS_MAX - 1, sleep=lambda s: None,
+                        names_ok=lambda: next(answers))  # fmt: skip
+    assert code == 0
+
+
+def test_without_a_model_the_loop_does_not_check_names(cfg, capsys):
+    c, db = loop_db(cfg)
+    code = cli.show_run(db, c, site_id=1, model=None, sender=None, rounds=cli.DNS_FAILS_MAX + 1,
+                        sleep=lambda s: None, names_ok=lambda: False)  # fmt: skip
+    assert code == 0
+
+
+def test_names_resolve_asks_the_system_for_the_model_host(monkeypatch):
+    asked = []
+    monkeypatch.setattr(cli.socket, "getaddrinfo", lambda host, port: asked.append(host) or [1])
+    assert cli.names_resolve() and asked == ["api.anthropic.com"]
+
+    def fails(host, port):
+        raise OSError("Temporary failure in name resolution")
+
+    monkeypatch.setattr(cli.socket, "getaddrinfo", fails)
+    assert not cli.names_resolve()
