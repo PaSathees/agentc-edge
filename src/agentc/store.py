@@ -1040,6 +1040,28 @@ def setting(db: sqlite3.Connection, *, site_id: int, key: str) -> str | None:
     return row[0] if row else None
 
 
+def access_limits(db: sqlite3.Connection, *, site_id: int) -> dict[str, str]:
+    """The owner's access limits set in the app, as {mac: level}. See limits.py."""
+    sql = "SELECT key, value FROM settings WHERE site_id = ? AND key LIKE 'access:%'"
+    return {key.removeprefix("access:"): value for key, value in db.execute(sql, (site_id,))}
+
+
+def set_access_limit(
+    db: sqlite3.Connection, *, site_id: int, mac: str, level: str | None, now: datetime
+) -> None:
+    """Lower a device's access in the app; None goes back to what config.toml says. Audited."""
+    with db:
+        if level is None:
+            db.execute("DELETE FROM settings WHERE site_id = ? AND key = ?",
+                       (site_id, f"access:{mac}"))  # fmt: skip
+        else:
+            db.execute("INSERT INTO settings (site_id, key, value) VALUES (?, ?, ?)"
+                       " ON CONFLICT (site_id, key) DO UPDATE SET value = excluded.value",
+                       (site_id, f"access:{mac}", level))  # fmt: skip
+    add_audit(db, site_id=site_id, at=now, actor="owner", action="access_limit",
+              ref=f"plug_mac:{mac}", detail={"level": level or "config"})  # fmt: skip
+
+
 def set_setting(db: sqlite3.Connection, *, site_id: int, key: str, value: str) -> None:
     with db:
         db.execute("INSERT INTO settings (site_id, key, value) VALUES (?, ?, ?)"

@@ -168,8 +168,22 @@ def main() -> None:
     env.pop("AGENTC_TAILSCALE_USER", None)
     print(f"Fake plugs: {len(fakes)}. Open http://127.0.0.1:{PORT}/setup (password: dev)")
     try:
-        cmd = [sys.executable, "-m", "uvicorn", "agentc.app:app", "--port", str(PORT),
-               "--reload", "--reload-dir", str(ROOT / "src")]  # fmt: skip
+        cmd = [
+            sys.executable,
+            "-m",
+            "uvicorn",
+            "agentc.app:app",
+            "--port",
+            str(PORT),
+            "--reload",
+            "--reload-dir",
+            str(ROOT / "src"),
+            "--reload-include",
+            "*.css",
+            "--reload-include",
+            "*.html",
+        ]  # fmt: skip: CSS and templates too, so the
+        # stamp on the CSS links (deps.asset_stamp) follows every change
         subprocess.run(cmd, env=env, check=False)
     except KeyboardInterrupt:
         pass

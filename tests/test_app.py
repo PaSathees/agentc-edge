@@ -230,7 +230,7 @@ def model(steps):
 def test_the_devices_page_lists_every_plug_seen(client):
     c, _, _ = client
     page = c.get("/setup").text
-    assert "Desk 2" in page and 'href="/setup/Plug-1">Set up</a>' in page
+    assert "Desk 2" in page and 'href="/devices/Plug-1"' in page
 
 
 def test_editing_a_known_device_shows_its_saved_card_under_the_greeting(chat):

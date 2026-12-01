@@ -1,0 +1,22 @@
+{#- One plug as a tile (design system DeviceTile). The name links to the device page; a
+    write device's switch sits above that link as its own form. Needs: t, shadow. -#}
+<article class="tile{% if t.look %} kind-{{ t.look }}{% endif %}">
+  <div class="top">
+    <span class="ic">{{ icon(t.icon) }}</span>
+    {% if t.write and t.on is not none %}
+    <form method="post" action="/switch/{{ t.plug }}">
+      <input type="hidden" name="tok" value="{{ t.tok }}">
+      <input type="hidden" name="on" value="{{ 'off' if t.on else 'on' }}">
+      {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+      <button class="switch{% if shadow %} shadow{% endif %}" role="switch" aria-checked="{{ 'true' if t.on else 'false' }}" aria-label="{{ t.name }} power{% if shadow %}, shadow mode: nothing is sent{% endif %}"><span class="track"><span class="knob"></span></span></button>
+    </form>
+    {% elif t.write %}<span class="caption warn">Not answering</span>
+    {% endif %}
+  </div>
+  <a class="name" href="/devices/{{ t.plug }}">{{ t.name }}</a>
+  <div class="foot">
+    {% if t.watts is none %}<span class="caption">no reading now</span>
+    {% else %}<span class="num-md">{{ "%.0f" | format(t.watts) }} W</span>{% endif %}
+    {% if t.line %}<svg class="spark" width="56" height="18" viewBox="0 0 56 18" aria-hidden="true"><path class="line" d="{{ t.line }}" pathLength="400"/></svg>{% endif %}
+  </div>
+</article>

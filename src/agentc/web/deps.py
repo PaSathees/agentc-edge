@@ -13,7 +13,7 @@ import anthropic
 from fastapi import Depends, Form, HTTPException
 from fastapi.templating import Jinja2Templates
 
-from agentc import config, house, llm, notify, store
+from agentc import config, house, limits, llm, notify, store
 from agentc.config import Config
 from agentc.devices.base import Plug, days_words
 from agentc.devices.tasmota import TasmotaPlug
@@ -43,6 +43,9 @@ pages.env.globals["icon"] = icons.icon
 def settings() -> Config:
     """config.toml, from AGENTC_CONFIG (default: the working folder's)."""
     return config.load(os.environ.get("AGENTC_CONFIG", "config.toml"))
+
+
+Raw = Annotated[Config, Depends(settings)]  # config.toml as written, before the app's limits
 
 
 def secret(cfg: Annotated[Config, Depends(settings)]) -> str:
@@ -87,7 +90,13 @@ def known(card: house.Card) -> bool:
     return card != house.Card()
 
 
-Cfg = Annotated[Config, Depends(settings)]
+def effective(cfg: Raw, data: Annotated[tuple[Connection, int], Depends(database)]) -> Config:
+    """config.toml with each device's access lowered to the owner's limit in the app."""
+    db, site = data
+    return limits.limited(cfg, db, site)
+
+
+Cfg = Annotated[Config, Depends(effective)]
 Secret = Annotated[str, Depends(secret)]
 Now = Annotated[datetime, Depends(clock)]
 Say = Annotated[Publish | None, Depends(publisher)]

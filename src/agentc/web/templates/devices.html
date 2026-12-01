@@ -1,50 +1,38 @@
 {% extends "base.html" %}
 {% block main %}
-<h1>Devices</h1>
-{% if said %}<p class="card" role="status">{{ said }}</p>{% endif %}
-<section class="card">
+<div class="devices">
+<div class="title-row"><h1>Your home</h1><span class="caption now-total">{{ icon("bolt") }}{{ count }} plugs · {% if total is none %}no readings now{% else %}{{ total }} W now{% endif %}</span></div>
+{% if said %}<div class="toast" role="status">{{ icon("check") }}<span>{{ said }}</span></div>{% endif %}
+
+<section class="card shadow-card">
   {% if shadow %}
-  <b>Shadow mode is on</b>
-  <p>I ask and record your answers. Nothing is sent to a plug.</p>
+  <div><b>Shadow mode is on.</b> <span class="muted">Wattsitter asks and records your answers. Nothing is sent to a plug.</span></div>
   {% else %}
-  <b>Shadow mode is off</b>
-  <p>A tap on "Switch off" switches {% if writable %}{{ writable | join(", ") }}{% else %}no device yet{% endif %}. Others stay advice only.</p>
+  <div><b>Shadow mode is off.</b> <span class="muted">A tap on "Switch off" switches {% if writable %}{{ writable | join(", ") }}{% else %}no device yet{% endif %}. Others stay advice only.</span></div>
   {% endif %}
-  {% if not writable %}<p class="muted">To let a tap switch a device, set its access to write in config.toml.</p>{% endif %}
+  {% if not writable %}<p class="caption">To let a tap switch a device, set its access to write in config.toml.</p>{% endif %}
   {% if shadow and not login %}
-  <p class="muted">To turn it off, set a login in .env first: AGENTC_PASSWORD or AGENTC_TAILSCALE_USER.</p>
+  <p class="caption">To turn it off, set a login in .env first: AGENTC_PASSWORD or AGENTC_TAILSCALE_USER.</p>
   {% else %}
   <form method="post" action="/shadow">
     <input type="hidden" name="tok" value="{{ tok }}">
     <input type="hidden" name="on" value="{{ 'off' if shadow else 'on' }}">
-    <button{% if shadow %} class="primary"{% endif %}>{{ "Turn shadow mode off" if shadow else "Turn shadow mode back on" }}</button>
+    <button class="btn {{ 'btn-primary' if shadow else 'btn-secondary' }}">{{ "Turn shadow mode off" if shadow else "Turn shadow mode back on" }}</button>
   </form>
   {% endif %}
 </section>
-<p class="muted">What the housemate knows about each plug, its power now and its timers. Set one up by chatting.</p>
-{% for d in devices %}
-<section class="card device">
-  <div class="head">
-    <div class="who"><b>{{ d.name }}</b><span class="muted">{{ d.plug }}{% if d.summary %} · {{ d.summary }}{% endif %}</span></div>
-    <a class="button" href="/setup/{{ d.plug }}">{{ "Edit" if d.known else "Set up" }}</a>
+
+<nav class="rooms" aria-label="Rooms">
+  {% for r in rooms %}<a class="room{% if r.look %} kind-{{ r.look }}{% endif %}" href="#{{ r.id }}"><span>{{ r.name }}</span><span class="num-sm">{% if r.watts is none %}–{% else %}{{ r.watts }} W{% endif %}</span></a>{% endfor %}
+</nav>
+
+{% for r in rooms %}
+<section class="room-group" id="{{ r.id }}">
+  <h2>{{ r.name }}</h2>
+  <div class="tiles">
+    {% for t in r.tiles %}{% include "_tile.html" %}{% endfor %}
   </div>
-  <p class="now">
-    {% if d.write %}{% if d.on is none %}<span class="warn">Not answering</span>{% else %}{{ "On" if d.on else "Off" }}{% endif %} · {% endif %}
-    {% if d.watts is none %}<span class="muted">no reading now</span>{% else %}about {{ "%.0f" | format(d.watts) }} W{% endif %}
-  </p>
-  {% if d.timers %}
-  <ul class="timers">
-    {% for t in d.timers %}<li>Timer {{ t.slot }}: {{ t.text }}{% if t.why %} <span class="muted">({{ t.why }})</span>{% endif %}{% if not t.ours %} <span class="muted">· yours</span>{% endif %}</li>{% endfor %}
-  </ul>
-  {% if not d.timers_on %}<p class="warn">Its Timers switch is off, so these timers do not fire.</p>{% endif %}
-  {% else %}<p class="muted">No timers.</p>{% endif %}
-  {% if d.write and d.on is not none %}
-  <form method="post" action="/switch/{{ d.plug }}">
-    <input type="hidden" name="tok" value="{{ d.tok }}">
-    <input type="hidden" name="on" value="{{ 'off' if d.on else 'on' }}">
-    <button>{{ "Switch off" if d.on else "Switch on" }}</button>
-  </form>
-  {% endif %}
 </section>
 {% endfor %}
+</div>
 {% endblock %}

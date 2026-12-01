@@ -19,6 +19,7 @@ from agentc import (
     goal,
     house,
     learn,
+    limits,
     notify,
     owner,
     planner_agent,
@@ -72,6 +73,7 @@ def run_due(
     llm: None when there is no API key. The housemate is then skipped and signals wait.
     sender: None when no [owner] is set. Questions then wait in the inbox.
     """
+    cfg = limits.limited(cfg, app, site_id)  # read afresh each run: the owner may change it
     events: list[Event] = []
     looked: list[Outcome] = []
     sent: list[Message] = []

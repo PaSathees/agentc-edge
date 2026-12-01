@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% set t = tile %}{% set back = "device" %}
+{% block main %}
+<div class="device-page">
+<a class="btn btn-quiet back" href="/setup">‹ Devices</a>
+{% if said %}<div class="toast" role="status">{{ icon("check") }}<span>{{ said }}</span></div>{% endif %}
+
+<header class="device-head{% if t.look %} kind-{{ t.look }}{% endif %}">
+  <span class="big-ic">{{ icon(t.icon, "i i-lg") }}</span>
+  <div class="who"><h1>{{ t.name }}</h1><span class="caption">{{ card.room or "No room yet" }} · {{ plug }}</span></div>
+  {% if t.write and t.on is not none %}
+  <form method="post" action="/switch/{{ plug }}">
+    <input type="hidden" name="tok" value="{{ t.tok }}"><input type="hidden" name="on" value="{{ 'off' if t.on else 'on' }}"><input type="hidden" name="back" value="device">
+    <button class="fab" aria-label="{{ 'Switch off' if t.on else 'Switch on' }}{% if shadow %} (shadow mode: nothing is sent){% endif %}">{{ icon("power", "i i-lg") }}</button>
+  </form>
+  {% endif %}
+</header>
+
+<section class="card">
+  <div class="stat-row">
+    <div>{% if t.watts is none %}<span class="num-md">–</span>{% else %}<span class="num-md">{{ "%.0f" | format(t.watts) }} W</span>{% endif %}<br><span class="caption">now{% if t.write and t.on is not none %} · {{ "on" if t.on else "off" }}{% endif %}</span></div>
+  </div>
+  {% if day %}
+  <svg class="spark" width="100%" height="64" viewBox="0 0 326 64" preserveAspectRatio="none" role="img" aria-label="{{ t.name }}, power over the last day">
+    <path class="area" d="{{ day.area }}"/><path class="line" d="{{ day.line }}" pathLength="400"/>
+  </svg>
+  <span class="caption">last 24 hours</span>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>{{ icon("clock") }}Automations</h2>
+  <div class="timeline" role="img" aria-label="Today: {% for s in spans %}on from {{ '%.1f' | format(s.left) }}% for {{ '%.1f' | format(s.width) }}% of the day{% if not loop.last %}, {% endif %}{% else %}no timer keeps it on{% endfor %}">
+    {% for s in spans %}<span class="on" style="left:{{ s.left }}%;width:{{ s.width }}%"></span>{% endfor %}
+    {% for m in marks %}<span class="mark{% if m.on %} on-mark{% endif %}" style="left:{{ m.at }}%" title="{{ 'On' if m.on else 'Off' }} {{ m.time }}"></span>{% endfor %}
+  </div>
+  <div class="hours"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+  {% if timers %}
+  <div class="rows">
+    {% for x in timers %}<div class="row"><span class="ic">{{ icon("clock") }}</span><span class="main">{{ x.text }}{% if x.why %}<br><span class="caption">{{ x.why }}</span>{% endif %}</span><span class="chip chip-plain">{{ "set by Wattsitter" if x.ours else "set by you" }}</span></div>{% endfor %}
+  </div>
+  {% else %}<p class="caption">No timers on this plug.</p>{% endif %}
+  {% if not timers_on %}<p class="warn">Its Timers switch is off, so these timers do not fire.</p>{% endif %}
+</section>
+
+<section class="card">
+  <h2>{{ icon("ask") }}What Wattsitter may do{% if limited %} <span class="chip chip-soft-warn">Limited in the app</span>{% endif %}</h2>
+  <form method="post" action="/devices/{{ plug }}/access" class="seg" role="group" aria-label="What Wattsitter may do">
+    <input type="hidden" name="tok" value="{{ access_tok }}">
+    {% for level in ("none", "advice", "write") %}{% set above = ("none", "advice", "write").index(level) > ("none", "advice", "write").index(ceiling) %}
+    <button name="level" value="{{ level }}"{% if above %} disabled{% endif %} aria-pressed="{{ 'true' if level == access else 'false' }}">{{ words[level] }}</button>
+    {% endfor %}
+  </form>
+  <p class="caption">config.toml allows up to {{ words[ceiling] }}: the hard limit, set on the hub. Here you can only lower it, for as long as you like. Timer slots it may use: {{ slots }}.</p>
+</section>
+
+<section class="card">
+  <h2>{{ icon("devices") }}What it is</h2>
+  <form class="card-form" method="post" action="/devices/{{ plug }}/card">
+    <input type="hidden" name="tok" value="{{ card_tok }}">
+    <label for="kind">Kind</label>
+    <select id="kind" name="kind" class="field">{% for k in kinds %}<option value="{{ k }}"{% if k == card.kind %} selected{% endif %}>{{ k }}</option>{% endfor %}</select>
+    <label for="room">Room</label><input id="room" name="room" class="field" maxlength="200" value="{{ card.room }}">
+    <label for="what">Plugged in</label><input id="what" name="what" class="field" maxlength="200" value="{{ card.what }}">
+    <label for="notes">Notes</label><input id="notes" name="notes" class="field" maxlength="200" value="{{ card.notes }}">
+    <label for="must_run">Must stay on</label>
+    <select id="must_run" name="must_run" class="field">
+      <option value="auto"{% if card.must_run is none %} selected{% endif %}>From its kind</option>
+      <option value="yes"{% if card.must_run == true %} selected{% endif %}>Yes</option>
+      <option value="no"{% if card.must_run == false %} selected{% endif %}>No</option>
+    </select>
+    <div class="form-actions"><button class="btn btn-primary">{{ icon("check") }}Save</button><a class="btn btn-secondary" href="/setup/{{ plug }}">{{ icon("ask") }}Edit by chat</a></div>
+  </form>
+</section>
+
+<section class="card">
+  <h2>{{ icon("home") }}Habits</h2>
+  {% for h in habits %}<span class="chip{% if t.look %} kind-{{ t.look }}{% endif %} habit">{{ h.text }} · {{ h.days | days }}, {{ h.start }} to {{ h.end }}</span>{% else %}<p class="caption">None yet. A "That's normal" tap or the chat adds one.</p>{% endfor %}
+</section>
+</div>
+{% endblock %}

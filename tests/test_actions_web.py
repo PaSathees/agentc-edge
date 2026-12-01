@@ -127,14 +127,12 @@ def test_the_devices_page_shows_state_power_and_timers(live):
     with sqlite3.connect(energy) as e:
         e.execute("INSERT INTO readings VALUES (?, 'Plug-1', 2.4, NULL)",
                   ((NOW - timedelta(minutes=1)).isoformat(),))  # fmt: skip
-    page = c.get("/setup").text
-    assert "On · " in page and "about 2 W" in page
-    assert "Timer 1: On at 06:00, every day" in page and "· yours" in page
-    assert 'Timer 9: Off at 01:30, Monday to Friday <span class="muted">(set by AgentC)' in page
-    assert (
-        f'value="{notify.token(KEY, "switch", "Plug-1")}"' in page
-        and ">Switch off</button>" in page
-    )
+    page = " ".join(c.get("/setup").text.split())
+    assert 'aria-checked="true"' in page and ">2 W<" in page
+    assert f'value="{notify.token(KEY, "switch", "Plug-1")}"' in page
+    page = " ".join(c.get("/devices/Plug-1").text.split())
+    assert "On at 06:00, every day" in page and "set by you" in page
+    assert "Off at 01:30, Monday to Friday" in page and "set by AgentC" in page
 
 
 def test_the_switch_goes_through_the_actuator_then_back_to_the_page(live):
@@ -147,7 +145,7 @@ def test_the_switch_goes_through_the_actuator_then_back_to_the_page(live):
     )
     assert not plug.relay_on  # a reload now reloads the page, not the switch
     page = c.get(r.headers["location"]).text
-    assert '<p class="card" role="status">Done: Desk 2 is off.</p>' in page
+    assert "<span>Done: Desk 2 is off.</span>" in page
     assert "Done: Desk 2 is on." in c.post("/switch/Plug-1", data={"on": "on", "tok": tok}).text
     why = [d for (d,) in db.execute("SELECT detail FROM audit WHERE action = 'write'")]
     assert all('"why": "devices"' in d for d in why) and len(why) == 2
