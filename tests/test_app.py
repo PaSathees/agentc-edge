@@ -305,9 +305,9 @@ def test_a_reload_while_answered_shows_the_answer_without_a_model_call(chat):
     store.add_turn(db, chat_id=1, site_id=1, role="owner", text="x", now=NOW)
     store.add_turn(db, chat_id=1, site_id=1, role="agent", text="Which room?", now=NOW)
     web.app.dependency_overrides[web.stepper] = lambda: None
-    assert events(c.get(f"/setup/Plug-1/reply?tok={tok}").text) == [
-        ("done", '<div class="bubble agent" data-say>Which room?</div>')
-    ]
+    ((kind, html),) = events(c.get(f"/setup/Plug-1/reply?tok={tok}").text)
+    assert kind == "done" and html.endswith('<div class="bubble agent" data-say>Which room?</div>')
+    assert "<b>Assistant</b>" in html
 
 
 @pytest.mark.parametrize(
@@ -373,7 +373,7 @@ def test_a_second_stream_joins_the_run_in_progress_and_pays_once(chat):
     run = webchat.Run()  # a reply already running for chat 1 (another tab, a reconnect)
     webchat.RUNS[1] = run
     run.put(("text", "Which "))
-    run.put(("done", ("Which room?", None)))
+    run.put(("done", (webchat.Turn("agent", "Which room?"), None)))
     run.finish()
     web.app.dependency_overrides[web.stepper] = lambda: _raises(AssertionError("paid twice"))
     try:
@@ -398,7 +398,7 @@ def test_a_quiet_run_ends_the_stream_with_a_note(monkeypatch):
     monkeypatch.setattr(webchat, "WAIT_S", 0.01)
     silent = webchat.Run().listen()
     (only,) = list(webchat.drain(silent))  # pyright: ignore[reportPrivateUsage]
-    assert only[0] == "done" and "taking too long" in only[1][0]
+    assert only[0] == "done" and "taking too long" in only[1][0].text
 
 
 def test_two_replies_at_once_is_the_most(chat, monkeypatch):

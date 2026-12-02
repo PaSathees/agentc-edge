@@ -15,6 +15,7 @@ from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta
 from sqlite3 import Connection
+from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
 from agentc import learn, readings
@@ -331,7 +332,7 @@ class Candidate:
     spot: str  # what it changes: a timer, a plug's new pair, or the device for an action
     ready: bool
     saving: str  # what_if's words, or the action's
-    draws: str = ""  # the watts behind it, in words (WhatIf.draws or idle_draws)
+    draws: str = ""  # the watts behind it, in words (WhatIf.draws or Idle.draws)
 
 
 def choose(cands: Sequence[Candidate], *, gap_wh: int, items: int = ITEMS) -> list[Candidate]:
@@ -372,22 +373,28 @@ def shortfall_wh(chosen: Sequence[Candidate], *, gap_wh: int) -> int:
     return max(gap_wh - sum(c.wh for c in chosen), 0)
 
 
-def idle_wh(energy: Connection, device: Device, plug: str, *, end: datetime) -> tuple[int, int]:
-    """Wh a month the plug drew while on but not in use, over the last DAYS days, and the
-    days it was seen. Above off (0.5 W) and below its in-use level: a device left idling."""
-    idle, span = _idle(energy, device, plug, end=end)
-    return (round(sum(idle) / 60 * 30 / span), round(span)) if span else (0, 0)
+class Idle(NamedTuple):
+    """A device left idling over the last DAYS days: on, but not in use."""
+
+    wh: int  # Wh a month it drew then
+    days: int  # the days it was seen
+    draws: str  # the watts behind it, for the owner; "" if it never idled
 
 
-def idle_draws(energy: Connection, device: Device, plug: str, *, end: datetime) -> str:
-    """The watts behind an idle saving, for the owner: "Draws about 1.4 W while idle, about
-    19 hours a day." "" if it never idled."""
-    idle, span = _idle(energy, device, plug, end=end)
-    if not idle:
-        return ""
-    hours = len(idle) / 60 / span
+def idle(energy: Connection, device: Device, plug: str, *, end: datetime) -> Idle:
+    """What the plug drew while on but not in use: above off (0.5 W) and below its in-use
+    level. One read of the readings gives the saving and its words. draws reads like "Draws
+    about 1.4 W while idle, about 19 hours a day." """
+    seen, span = _idle(energy, device, plug, end=end)
+    if not span:
+        return Idle(0, 0, "")
+    wh, days = round(sum(seen) / 60 * 30 / span), round(span)
+    if not seen:
+        return Idle(wh, days, "")
+    hours = len(seen) / 60 / span
     often = "under 1 hour" if hours < 1 else f"about {hours:.0f} hour{'s' if hours >= 1.5 else ''}"
-    return f"Draws about {watts_words(sum(idle) / len(idle))} while idle, {often} a day."
+    watts = watts_words(sum(seen) / len(seen))
+    return Idle(wh, days, f"Draws about {watts} while idle, {often} a day.")
 
 
 def _idle(energy: Connection, device: Device, plug: str, *, end: datetime

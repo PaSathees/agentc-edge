@@ -4,11 +4,16 @@ A reply runs once per chat, in its own thread, and streams to the page as Server
 Events: "step" (what it is looking at), "text" (its words as they come), "done" (the
 finished answer). A reload, a second tab or a dropped connection joins the run in
 progress instead of starting another one, so no reply is paid for twice.
+
+The three chats (this one, Ask and the plan chat) share this file's reply loop and one
+template (UI v2 S5): each answer says which agent wrote it, what it checked, and links its
+run on the Activity page.
 """
 
 import queue
 import threading
 from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from html import escape
 from sqlite3 import Connection
@@ -30,6 +35,40 @@ AT_ONCE = threading.BoundedSemaphore(2)  # model replies running at once, on the
 WAIT_S = 120  # a stream gives up after this long with no news
 TEXT_MAX = 1000  # characters in one owner message
 Event = tuple[str, Any]
+CHIPS = {"device": "device info", "power": "its power", "usual": "usual week",
+         "house_now": "whole house", "past_signals": "what happened before",
+         "cost": "what it used", "month": "the month",
+         "try_change": "tried the change"}  # fmt: skip
+PLANNERS = {"month", "try_change"}  # the Planner's tools: in Ask, the Planner joined
+
+
+@dataclass(frozen=True)
+class Turn:
+    """One message as a chat shows it."""
+
+    role: str  # owner or agent
+    text: str
+    steps: tuple[str, ...] = ()  # the tools the agent used, in order
+    run_id: str = ""  # its run; "": code wrote it
+    secs: float | None = None  # its run's model time; None: no calls saved, so no links
+
+    @property
+    def chips(self) -> list[str]:
+        """Each tool once, in words, "×2" when used twice."""
+        seen = list(dict.fromkeys(self.steps))
+        return [CHIPS.get(s, s.replace("_", " ")) + (f" ×{n}" if (n := self.steps.count(s)) > 1
+                                                     else "") for s in seen]  # fmt: skip
+
+    @property
+    def planner(self) -> bool:
+        return bool(PLANNERS & set(self.steps))
+
+
+def log(db: Connection, site: int, chat_id: int) -> list[Turn]:
+    """A chat's messages with their steps, and the time of each run that has calls."""
+    turns = store.chat_log(db, chat_id=chat_id)
+    secs = store.run_seconds(db, site_id=site, run_ids=[t.run_id for t in turns if t.run_id])
+    return [Turn(t.role, t.text, t.steps, t.run_id, secs.get(t.run_id)) for t in turns]
 
 
 class Run:
@@ -76,15 +115,16 @@ def setup_page(request: Request, plug: str, cfg: Cfg, key: Secret, now: Now,
     a draft card if there is one."""
     db, site = data
     mac = _mac(cfg, db, site, plug)
-    chat, talk = _open(cfg, db, site, plug, mac, now)
+    chat, _ = _open(cfg, db, site, plug, mac, now)
     name = config.device(cfg, plug).name
+    turns = log(db, site, chat)
     return pages.TemplateResponse(request, "chat.html", {
         **_view(cfg, db, plug, mac, chat, key), "title": f"Teach: {name}", "page": "setup",
         "back": f"/devices/{plug}", "back_label": f"Back to {name}", "animal": "assistant",
-        "heading": "Teach it something new",
+        "heading": "Teach it something new", "hint": "Tell it about this device",
         "subtitle": f"About the {name}. Saved to its card when you say so.",
         "saved": _saved(db, mac), "timers": _timers(db, mac),
-        "talk": talk, "waiting": talk[-1][0] == "owner"})  # fmt: skip
+        "turns": turns, "waiting": turns[-1].role == "owner"})  # fmt: skip
 
 
 @router.post("/setup/{plug}/say", response_class=HTMLResponse)
@@ -101,8 +141,8 @@ def say(request: Request, plug: str, text: Annotated[str, Form()], tok: Tok, cfg
         raise HTTPException(409, "Wait for the reply to your last message first.")
     store.add_turn(db, chat_id=chat, site_id=site, role="owner", text=text, now=now)
     return pages.TemplateResponse(request, "_said.html", {
-        "role": "owner", "text": text, "plug": plug, "tok": tok,
-        "base": f"/setup/{plug}"})  # fmt: skip
+        "t": Turn("owner", text), "tok": tok, "base": f"/setup/{plug}",
+        "turn_animal": "assistant"})  # fmt: skip
 
 
 @router.get("/setup/{plug}/reply")
@@ -114,19 +154,16 @@ def reply(plug: str, tok: str, cfg: Cfg, key: Secret, now: Now, model: Model,
     mac = _mac(cfg, db, site, plug)
     chat, talk = _open(cfg, db, site, plug, mac, now)
     view = _view(cfg, db, plug, mac, chat, key)
-    if talk[-1][0] == "agent":  # answered already (a reload): just show it
-        return stream(iter([("done", (talk[-1][1], view["draft"]))]), view)
-    with RUNS_LOCK:
-        run, started = RUNS.get(chat), False
-        if run is None:
-            run, started = Run(), True
-            RUNS[chat] = run
-    listen = run.listen()
-    if started:
-        draft = view["draft"]
-        args = (cfg, site, plug, chat, talk, draft, now, model, run)
-        threading.Thread(target=_answer, args=args, daemon=True).start()
-    return stream(drain(listen), view)
+    draft, run_id = view["draft"], f"setup:{chat}:{len(talk)}"
+
+    def work(t: Tools, brain: "llm.Llm", earlier: Sequence[tuple[str, str]], say: Callable[
+            [str, str], None]) -> setup.Reply:  # fmt: skip
+        return setup.reply(talk, plug, tools=t, llm=brain, run_id=run_id, draft=draft,
+                           on_event=say, earlier=earlier)  # fmt: skip
+
+    return start_reply(chat, log(db, site, chat), view, lambda run: threading.Thread(
+        target=answer_with, args=(cfg, site, chat, now, model, run, run_id, work),
+        kwargs={"tools": lambda t: t, "keep_draft": True}, daemon=True).start())  # fmt: skip
 
 
 @router.post("/setup/{plug}/save", response_class=HTMLResponse)
@@ -195,50 +232,7 @@ def _view(cfg: Config, db: Connection, plug: str, mac: str, chat: int, key: str
     draft = setup.Draft.from_json(raw, base=store.load_card(db, mac=mac)) if raw else None
     return {"plug": plug, "name": config.device(cfg, plug).name, "draft": draft,
             "tok": notify.token(key, "setup", plug), "base": f"/setup/{plug}",
-            "draft_tpl": "_draft.html"}  # fmt: skip
-
-
-def _answer(cfg: Config, site: int, plug: str, chat: int, talk: list[tuple[str, str]],
-            draft: setup.Draft | None, now: datetime, model: StepSend | None, run: Run
-            ) -> None:  # fmt: skip
-    """Run one reply in its own thread, with its own database connections. The reply and
-    its draft are saved; a failure is said, not saved, so sending again retries it."""
-    db = energy = None
-    if not AT_ONCE.acquire(blocking=False):
-        run.put(("done", ("Busy with another reply. Send it again in a moment.", None)))
-        end(chat, run)
-        return
-    try:
-        if model is None:
-            raise LookupError("No ANTHROPIC_API_KEY in .env: the setup chat needs the model.")
-        if not cfg.energy_db.exists():
-            raise LookupError("No readings yet: the logger starts them within a minute.")
-        db, energy = store.open_app(cfg.app_db), readings.connect(cfg.energy_db)
-        brain = llm.Llm(db, site, cfg.tz, cfg.tiers, cfg.budget, model)
-        found = store.chat(db, chat_id=chat)
-        r = setup.reply(talk, plug, tools=Tools(db, energy, cfg, site, now), llm=brain,
-                        run_id=f"setup:{chat}:{len(talk)}", draft=draft,
-                        on_event=lambda kind, text: run.put((kind, text)),
-                        earlier=found.reads if found else ())  # fmt: skip
-        store.add_reads(db, chat_id=chat, reads=r.reads)
-        store.add_turn(db, chat_id=chat, site_id=site, role="agent", text=r.text, now=now)
-        if r.draft:
-            store.set_draft(db, chat_id=chat, draft=r.draft.to_json())
-        run.put(("done", (r.text, r.draft)))
-    except OverBudget as err:
-        why = ("This month's model budget is used up." if "month" in str(err)
-               else "That reply hit its cost cap. Try a shorter message.")  # fmt: skip
-        run.put(("done", (why, None)))
-    except Unreachable:
-        run.put(("done", ("I can't reach the model now. Send it again later.", None)))
-    except Exception as err:  # e.g. no key, no readings yet: say it, keep the chat
-        run.put(("done", (f"Something went wrong: {err}", None)))
-    finally:
-        AT_ONCE.release()
-        for conn in (db, energy):
-            if conn is not None:
-                conn.close()
-        end(chat, run)
+            "draft_tpl": "_draft.html", "turn_animal": "assistant"}  # fmt: skip
 
 
 def end(chat: int, run: Run) -> None:
@@ -254,7 +248,10 @@ def drain(listen: "queue.Queue[Event | None]") -> Iterator[Event]:
         try:
             event = listen.get(timeout=WAIT_S)
         except queue.Empty:
-            yield ("done", ("This is taking too long. Reload the page to see the reply.", None))
+            yield (
+                "done",
+                (Turn("agent", "This is taking too long. Reload the page to see the reply."), None),
+            )
             return
         if event is None:
             return
@@ -269,10 +266,10 @@ def stream(news: Iterator[Event], view: dict[str, Any]) -> StreamingResponse:
             if kind != "done":
                 yield _event(kind, str(escape(payload)))
                 continue
-            text, draft = payload
+            turn, draft = payload
             try:
                 html = pages.get_template("_answer.html").render(
-                    {**view, "role": "agent", "text": text, "draft": draft}
+                    {**view, "t": turn, "draft": draft}
                 )
             except Exception as err:  # never end without "done": the page would reconnect
                 html = (
@@ -294,37 +291,47 @@ Work = Callable[[Any, "llm.Llm", Sequence[tuple[str, str]], Callable[[str, str],
 
 
 def answer_with(cfg: Config, site: int, chat_id: int, now: datetime, model: StepSend | None,
-                run: Run, work: Work) -> None:  # fmt: skip
-    """Run one reply of the review chat or the Assistant in its own thread, with its own
-    database connections. work(tools, llm, earlier reads, on_event) gives a talk.Reply. The
-    reply, its reads and its draft are saved; a failure is said, not saved, so sending again
-    retries it."""
+                run: Run, run_id: str, work: Work, *,
+                tools: Callable[[Tools], Any] | None = None, keep_draft: bool = False
+                ) -> None:  # fmt: skip
+    """Run one reply of any chat in its own thread, with its own database connections.
+    work(tools, llm, earlier reads, on_event) gives the agent's reply. tools: the chat's
+    tools from the base ones (the Planner's by default). keep_draft: a reply with no draft
+    keeps the one before (the setup chat's card). The reply, its steps, run, reads and draft
+    are saved; a failure is said, not saved, so sending again retries it."""
     db = energy = None
     if not AT_ONCE.acquire(blocking=False):
-        run.put(("done", ("Busy with another reply. Send it again in a moment.", None)))
+        run.put(("done", (Turn("agent", "Busy with another reply. Send it again in a moment."),
+                          None)))  # fmt: skip
         end(chat_id, run)
         return
     try:
         if model is None:
             raise LookupError("No ANTHROPIC_API_KEY in .env: the chat needs the model.")
+        if not cfg.energy_db.exists():
+            raise LookupError("No readings yet: the logger starts them within a minute.")
         db, energy = store.open_app(cfg.app_db), readings.connect(cfg.energy_db)
         brain = llm.Llm(db, site, cfg.tz, cfg.tiers, cfg.budget, model)
         found = store.chat(db, chat_id=chat_id)
-        tools = planner_tools(Tools(db, energy, cfg, site, now))
-        r = work(tools, brain, found.reads if found else (),
+        base = Tools(db, energy, cfg, site, now)
+        r = work((tools or planner_tools)(base), brain, found.reads if found else (),
                  lambda kind, text: run.put((kind, text)))  # fmt: skip
         store.add_reads(db, chat_id=chat_id, reads=r.reads)
-        store.add_turn(db, chat_id=chat_id, site_id=site, role="agent", text=r.text, now=now)
-        store.set_draft(db, chat_id=chat_id, draft=r.draft.to_json() if r.draft else None)
-        run.put(("done", (r.text, r.draft)))
+        store.add_turn(db, chat_id=chat_id, site_id=site, role="agent", text=r.text, now=now,
+                       steps=r.tools, run_id=run_id)  # fmt: skip
+        if r.draft or not keep_draft:
+            store.set_draft(db, chat_id=chat_id, draft=r.draft.to_json() if r.draft else None)
+        secs = store.run_seconds(db, site_id=site, run_ids=[run_id]).get(run_id)
+        run.put(("done", (Turn("agent", r.text, tuple(r.tools), run_id, secs), r.draft)))
     except OverBudget as err:
         why = ("This month's model budget is used up." if "month" in str(err)
                else "That reply hit its cost cap. Try a shorter message.")  # fmt: skip
-        run.put(("done", (why, None)))
+        run.put(("done", (Turn("agent", why), None)))
     except Unreachable:
-        run.put(("done", ("I can't reach the model now. Send it again later.", None)))
-    except Exception as err:  # e.g. no key: say it, keep the chat
-        run.put(("done", (f"Something went wrong: {err}", None)))
+        run.put(("done", (Turn("agent", "I can't reach the model now. Send it again later."),
+                          None)))  # fmt: skip
+    except Exception as err:  # e.g. no key, no readings yet: say it, keep the chat
+        run.put(("done", (Turn("agent", f"Something went wrong: {err}"), None)))
     finally:
         AT_ONCE.release()
         for conn in (db, energy):
@@ -340,12 +347,12 @@ def planner_tools(base: Tools) -> Any:  # noqa: ANN401
     return review.tools_for(base)
 
 
-def start_reply(chat_id: int, talk: list[tuple[str, str]], view: dict[str, Any],
+def start_reply(chat_id: int, turns: list[Turn], view: dict[str, Any],
                 begin: Callable[[Run], None]) -> StreamingResponse:  # fmt: skip
     """The reply stream for a chat: the last answer again if there is one (a reload), else
     one run per chat, joined by every stream that asks. begin(run) starts its thread."""
-    if talk[-1][0] == "agent":
-        return stream(iter([("done", (talk[-1][1], view["draft"]))]), view)
+    if turns[-1].role == "agent":
+        return stream(iter([("done", (turns[-1], view["draft"]))]), view)
     with RUNS_LOCK:
         run, started = RUNS.get(chat_id), False
         if run is None:

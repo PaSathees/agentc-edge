@@ -35,7 +35,7 @@
   <p>{{ q.text }}</p>
   <div class="actions">
     {% for c in q.choices %}<form method="post" action="{{ c.url }}"><button class="btn {{ 'btn-primary' if c.primary else 'btn-secondary' }}">{{ icon(c.icon) }}<span>{{ c.label }}</span></button></form>{% endfor %}
-    <a class="btn btn-quiet" href="/ask">{{ icon("ask") }}<span>Why?</span></a>
+    <form method="post" action="{{ q.why }}"><input type="hidden" name="tok" value="{{ ask_tok }}"><button class="btn btn-quiet">{{ icon("ask") }}<span>Why?</span></button></form>
   </div>
 </section>
 {% endfor %}

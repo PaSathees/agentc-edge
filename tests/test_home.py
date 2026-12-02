@@ -123,7 +123,7 @@ def test_a_question_card_names_its_device_agent_and_time_with_icon_buttons(clien
     assert 'role="img" aria-label="Housemate"' in page and "Housemate · 07:00" in page
     assert 'class="btn btn-primary"' in page and ">Switch off</span></button>" in page
     assert 'class="btn btn-secondary"' in page and ">Normal</span></button>" in page
-    assert 'class="btn btn-quiet" href="/ask"' in page and ">Why?</span></a>" in page
+    assert 'action="/ask/why/1"' in page and ">Why?</span></button>" in page
 
 
 def test_with_nothing_open_home_says_all_quiet_with_the_owl(client):  # noqa: F811

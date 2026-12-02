@@ -91,10 +91,12 @@ ul.plain li .button { flex: none; }
 
 /* Chats, laid out like a phone chat app: a bar on top, the talk in the middle
    (the only part that scrolls), the message box at the bottom. */
-body.chat-page .app { height: 100vh; height: 100dvh; }
-body.chat-page .page { height: 100%; }
-body.chat-page main { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 8px; }
-@media (max-width: 767.98px) { body.chat-page .tabbar { display: none; } }
+body.chat-page { height: 100vh; height: 100dvh; display: flex; flex-direction: column;
+  overflow: hidden; }
+body.chat-page .app { flex: 1; min-height: 0; }
+body.chat-page main { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding-bottom: 8px; }
+body.chat-page .tabbar { position: static; }  /* under the message bar, as on the boards */
 .topbar svg, .round svg, .icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor;
   stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .icon { display: inline-flex; align-items: center; justify-content: center; width: var(--touch);
@@ -132,10 +134,10 @@ header.topbar > .agent { flex: none; margin-right: 6px; }
 .draft:has(~ .draft) { opacity: 0.55; }  /* an older card: only the newest can be saved */
 .draft:has(~ .draft) form, .draft:has(~ .draft) .muted { display: none; }
 
-footer.say { background: var(--surface); border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+footer.msgbar { background: var(--surface); border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   padding: 8px 12px max(8px, env(safe-area-inset-bottom)); }
-footer.say form { display: flex; gap: 8px; align-items: flex-end; max-width: 720px; margin: 0 auto; }
-footer.say textarea { flex: 1; min-width: 0; font: 400 16px/22px var(--font-sans); height: var(--touch);
+footer.msgbar form { display: flex; gap: 8px; align-items: flex-end; max-width: 720px; margin: 0 auto; }
+footer.msgbar textarea { flex: 1; min-width: 0; font: 400 16px/22px var(--font-sans); height: var(--touch);
   max-height: 160px; padding: 10px 16px; resize: none; border: 1px solid var(--line-strong);
   border-radius: 22px; background: var(--ground); color: var(--ink); }
 .round { width: var(--touch); height: var(--touch); padding: 0; margin: 0; border-radius: 50%; flex: none; }
@@ -520,10 +522,38 @@ select.in { appearance: auto; }
 .done-row > .save { text-align: right; display: flex; flex-direction: column; }
 .talk-all { align-self: stretch; color: var(--green); background: var(--surface); }
 
-/* chats: the agent above its messages (plan chat now, every chat in S5) */
-.chat .by { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-muted); }
+/* chats (S5): the agent's line, a chip per tool it used, typing dots, the mic's wave */
+footer.msgbar { flex: none; }  /* never stretched: Home's .say is another thing */
+.chat .by { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px;
+  color: var(--ink-muted); }
 .chat .by b { color: var(--ink); }
-.chat .by + .bubble { margin-left: 28px; }
+.chat .by .agent { flex: none; }
+.chat .by .step:not(:empty)::before { content: "· "; }
+.chat .chips { display: flex; flex-wrap: wrap; gap: 6px; padding-left: 28px; }
+.chat .chips .chip { min-height: 32px; background: var(--surface); border: 1px solid var(--line);
+  color: var(--ink-muted); font-weight: 400; text-decoration: none; }
+.chat .chips .chip svg { width: 14px; height: 14px; color: var(--green); }
+.chat .chips .chip.run { border-color: var(--green); color: var(--green); font-weight: 600; }
+.chat .by + .bubble, .chat .chips + .bubble { margin-left: 28px; }
+.chat .reply { display: flex; flex-direction: column; gap: 10px; }
+.pending .dots { display: inline-flex; gap: 5px; padding: 7px 0; }
+.pending .dots i { display: block; flex: none; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--ink-muted); animation: ws-blink 1.2s infinite; }
+.pending .dots i:nth-child(2) { animation-delay: 0.2s; }
+.pending .dots i:nth-child(3) { animation-delay: 0.4s; }
+.pending:has([sse-swap="text"]:not(:empty)) .dots { display: none; }
+.listening-note { display: flex; align-items: center; gap: 8px; }
+.wave { display: inline-flex; align-items: center; gap: 3px; height: 16px; }
+.wave i { display: block; flex: none; width: 3px; height: 100%; border-radius: 2px;
+  background: currentColor; animation: ws-wave 0.9s ease-in-out infinite; }
+.wave i:nth-child(2) { animation-delay: 0.15s; }
+.wave i:nth-child(3) { animation-delay: 0.3s; }
+.wave i:nth-child(4) { animation-delay: 0.45s; }
+.wave i:nth-child(5) { animation-delay: 0.6s; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);
+  white-space: nowrap; }
+body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keeps the safe area */
+@keyframes ws-wave { 0%, 100% { transform: scaleY(0.3); } 50% { transform: scaleY(1); } }
 .chat .change-card { display: flex; flex-direction: column; gap: 10px; }
 .chat .change-card p { margin: 0; }
 .change-row { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line);

@@ -228,13 +228,12 @@ class PlanTools:
         at the wall when idle."""
         b = self.base
         dev = config.device(b.cfg, plug, store.learned(b.app, mac=mac))
-        wh, days = planner.idle_wh(b.energy, dev, plug, end=b.now)
+        wh, days, draws = planner.idle(b.energy, dev, plug, end=b.now)
         refused = store.refused(b.app, mac=mac, since=b.now - planner.NOT_NOW)
         if wh < ACTION_MIN_WH or days < ACTION_MIN_DAYS or action_json(ACTION) in refused:
             return None
         saving = (f"Saves about {worth(b.cfg, wh / 1000, b.now, digits=2)} a month, the power "
                   f"it drew while idle over {days} days.")  # fmt: skip
-        draws = planner.idle_draws(b.energy, dev, plug, end=b.now)
         return planner.Candidate("", plug, mac, dev.name, None, ACTION, wh, 2, f"{mac}|action",
                                  True, saving, draws)  # fmt: skip
 

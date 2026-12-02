@@ -72,3 +72,15 @@ def test_css_links_carry_a_stamp_that_changes_with_the_files(client, tmp_path): 
     before = deps.asset_stamp(tmp_path)
     (tmp_path / "a.css").write_text("a { color: red }")
     assert deps.asset_stamp(tmp_path) != before and len(before) == 10
+
+
+def test_the_chat_script_carries_the_stamp_and_scripts_change_it(client, tmp_path):  # noqa: F811
+    from agentc.web import deps  # noqa: PLC0415
+
+    c, _, _ = client
+    stamp = deps.asset_stamp(deps.WEB / "static")
+    assert f"/static/chat.js?v={stamp}" in c.get("/ask").text
+    (tmp_path / "a.js").write_text("a()")
+    before = deps.asset_stamp(tmp_path)
+    (tmp_path / "a.js").write_text("b()")
+    assert deps.asset_stamp(tmp_path) != before

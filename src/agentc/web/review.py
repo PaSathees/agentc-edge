@@ -31,11 +31,13 @@ def talk_page(request: Request, scope: str, cfg: Cfg, key: Secret, now: Now,
     """The chat about one item, or the whole plan: the talk so far and a draft if any."""
     db, site = data
     s = _scope(db, site, scope)
-    chat_id, talk = _open(cfg, db, site, s, now)
+    chat_id, _ = _open(cfg, db, site, s, now)
+    turns = chat.log(db, site, chat_id)
     return pages.TemplateResponse(request, "chat.html", {
         **_view(cfg, db, site, scope, s, chat_id, key), "title": "Talk it over",
-        "page": "plan", "talk": talk, "waiting": talk[-1][0] == "owner", "back": "/plan",
-        "back_label": "Back to the plan", "animal": "planner"})  # fmt: skip
+        "page": "plan", "turns": turns, "waiting": turns[-1].role == "owner", "back": "/plan",
+        "back_label": "Back to the plan", "animal": "planner",
+        "hint": "Ask about the plan"})  # fmt: skip
 
 
 @router.post("/plan/talk/{scope}/say", response_class=HTMLResponse)
@@ -51,7 +53,8 @@ def say(request: Request, scope: str, text: Annotated[str, Form()], tok: Tok, cf
         raise HTTPException(409, "Wait for the reply to your last message first.")
     store.add_turn(db, chat_id=chat_id, site_id=site, role="owner", text=text, now=now)
     return pages.TemplateResponse(request, "_said.html", {
-        "role": "owner", "text": text, "tok": tok, "base": f"/plan/talk/{scope}"})  # fmt: skip
+        "t": chat.Turn("owner", text), "tok": tok, "base": f"/plan/talk/{scope}",
+        "turn_animal": "planner"})  # fmt: skip
 
 
 @router.get("/plan/talk/{scope}/reply")
@@ -64,8 +67,9 @@ def reply(scope: str, tok: str, cfg: Cfg, key: Secret, now: Now, model: Model,
     chat_id, talk = _open(cfg, db, site, s, now)
     view = _view(cfg, db, site, scope, s, chat_id, key)
     args = (cfg, site, s, chat_id, talk, now, model)
-    return chat.start_reply(chat_id, talk, view, lambda run: threading.Thread(
-        target=_answer, args=(*args, run), daemon=True).start())  # fmt: skip
+    return chat.start_reply(chat_id, chat.log(db, site, chat_id), view, lambda run:
+                            threading.Thread(target=_answer, args=(*args, run),
+                                             daemon=True).start())  # fmt: skip
 
 
 @router.post("/plan/talk/{scope}/act", response_class=HTMLResponse)
@@ -215,7 +219,7 @@ def _view(cfg: Config, db: Connection, site: int, scope: str, s: review.Scope, c
 
 def _answer(cfg: Config, site: int, s: review.Scope, chat_id: int, talk: list[tuple[str, str]],
             now: datetime, model: StepSend | None, run: chat.Run) -> None:  # fmt: skip
-    chat.answer_with(cfg, site, chat_id, now, model, run, lambda t, brain, earlier, say:
-                     review.reply(talk, s, tools=t, llm=brain,
-                                  run_id=f"review:{chat_id}:{len(talk)}", on_event=say,
+    run_id = f"review:{chat_id}:{len(talk)}"
+    chat.answer_with(cfg, site, chat_id, now, model, run, run_id, lambda t, brain, earlier, say:
+                     review.reply(talk, s, tools=t, llm=brain, run_id=run_id, on_event=say,
                                   earlier=earlier))  # fmt: skip

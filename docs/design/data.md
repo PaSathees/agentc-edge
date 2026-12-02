@@ -44,6 +44,8 @@ Every table also has `site_id`.
 | `automations` | Plug, auto-off seconds, plug rules | Read with the timers |
 | `habits` | Plug, text, days, start, end, source (tap, chat, setup), ended, matched (signals it explained, schema 16) | A habit that covers a signal stops the look (FR-33) and counts one more match |
 | `plan_items` | Plan, plug, change, why, saving words, ready, was, becomes, status, reason, wh (Wh a month it saves, schema 17), draws (the watts behind it, in words) | The Plan page's fixes; LKR and kg are wh times the config rates, so the page adds up |
+| `chats` | Kind (setup, review, assistant), plug, status, draft, reads, plan and item | Setup: its plug. Assistant: the device the Ask chat is about (UI v2 S5), else none |
+| `chat_turns` | Chat, role (owner, agent), text, time, steps (the tools the agent used, schema 18), run_id (its run in `llm_calls`; empty when code wrote it) | Each answer shows "checked N things" and links its run. A Why? answer has run `event:N`: the Housemate's |
 | `questions` | Event, plug, ask or propose, text, choices, status (open, answered, expired), when it may reach the owner, the answer | Quiet hours and the daily limit set "when" (FR-36). Expires 12 h after it is due |
 | `audit` | Time, actor (code, agent, owner), action, reference, detail | Append only; the history page reads it |
 | `llm_calls` | Run, agent, model, prompt version, prompt, output, tokens, USD, latency | Trace and budget; the Activity page (UI v2 S3b-4) groups calls by run and finds AI outages (2 or more failed calls in a row) |

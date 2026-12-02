@@ -24,7 +24,8 @@ from agentc.watcher import Event
 # 7: questions.sent. 8: unused v1 tables dropped. 9: chats. 10: chats.reads. 11: plans
 # 12: plan_items.was and becomes. 13: review chats (chats.plan_id, item_id), plan_items.reason
 # 14: assistant chats. 15: groups, group_plugs. 16: habits.matched. 17: plan_items.wh, draws
-SCHEMA_VERSION = 17
+# 18: chat_turns.steps, run_id
+SCHEMA_VERSION = 18
 UNUSED = ("writes", "proposals", "placements", "rules", "weather", "goals", "factors")
 
 SCHEMA = """
@@ -176,7 +177,7 @@ CREATE TABLE IF NOT EXISTS questions (
 CREATE TABLE IF NOT EXISTS chats (
     id       INTEGER PRIMARY KEY,
     site_id  INTEGER NOT NULL REFERENCES sites(id),
-    plug_mac TEXT REFERENCES plugs(mac),  -- setup: its plug; review, assistant: NULL
+    plug_mac TEXT REFERENCES plugs(mac),  -- setup: its plug; assistant: the device it is about
     kind     TEXT NOT NULL CHECK (kind IN ('setup', 'review', 'assistant')),
     status   TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'saved', 'closed')),
     draft    TEXT,  -- JSON: what the agent proposed last (a card, or a plan change); NULL: none
@@ -192,7 +193,9 @@ CREATE TABLE IF NOT EXISTS chat_turns (
     site_id INTEGER NOT NULL REFERENCES sites(id),
     role    TEXT NOT NULL CHECK (role IN ('owner', 'agent')),
     text    TEXT NOT NULL,
-    ts_utc  TEXT NOT NULL
+    ts_utc  TEXT NOT NULL,
+    steps   TEXT NOT NULL DEFAULT '[]',  -- JSON: the tools the agent used for this answer
+    run_id  TEXT NOT NULL DEFAULT ''  -- its run in llm_calls; '': none (code wrote it)
 );
 -- The weekly Planner's plan (ADR-010): a few items, each one change to one plug's timers
 CREATE TABLE IF NOT EXISTS plans (
@@ -281,6 +284,8 @@ def connect(path: str | Path) -> sqlite3.Connection:
         db.execute("ALTER TABLE habits ADD COLUMN matched INTEGER NOT NULL DEFAULT 0")  # 16
     if not {"wh", "draws"} <= set(_columns(db, "plan_items")):
         _add_wh(db)  # 17
+    if not {"steps", "run_id"} <= set(_columns(db, "chat_turns")):
+        _add_steps(db)  # 18
     db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     return db
 
@@ -932,11 +937,13 @@ def open_assistant(db: sqlite3.Connection, *, site_id: int, now: datetime) -> in
 
 
 def add_turn(db: sqlite3.Connection, *, chat_id: int, site_id: int, role: str, text: str,
-             now: datetime) -> int:  # fmt: skip
+             now: datetime, steps: Sequence[str] = (), run_id: str = "") -> int:  # fmt: skip
+    """One message. An agent's answer keeps the tools it used and its run."""
     with db:
         at = now.astimezone(UTC).isoformat()
-        cur = db.execute("INSERT INTO chat_turns (chat_id, site_id, role, text, ts_utc)"
-                         " VALUES (?, ?, ?, ?, ?)", (chat_id, site_id, role, text, at))  # fmt: skip
+        row = (chat_id, site_id, role, text, at, json.dumps(list(steps)), run_id)
+        cur = db.execute("INSERT INTO chat_turns (chat_id, site_id, role, text, ts_utc, steps,"
+                         " run_id) VALUES (?, ?, ?, ?, ?, ?, ?)", row)  # fmt: skip
     return cur.lastrowid or 0
 
 
@@ -944,6 +951,40 @@ def turns(db: sqlite3.Connection, *, chat_id: int) -> list[tuple[int, str, str]]
     """A chat's messages as (id, role, text), oldest first."""
     sql = "SELECT id, role, text FROM chat_turns WHERE chat_id = ? ORDER BY id"
     return [tuple(r) for r in db.execute(sql, (chat_id,))]  # type: ignore[misc]
+
+
+@dataclass(frozen=True)
+class ChatTurn:
+    """One message as the page shows it."""
+
+    role: str  # owner or agent
+    text: str
+    steps: tuple[str, ...] = ()  # the tools the agent used, in order
+    run_id: str = ""  # its run on the Activity page; "": none
+
+
+def chat_log(db: sqlite3.Connection, *, chat_id: int) -> list[ChatTurn]:
+    """A chat's messages with their steps and runs, oldest first."""
+    sql = "SELECT role, text, steps, run_id FROM chat_turns WHERE chat_id = ? ORDER BY id"
+    return [ChatTurn(role, text, tuple(json.loads(steps)), run_id)
+            for role, text, steps, run_id in db.execute(sql, (chat_id,))]  # fmt: skip
+
+
+def run_seconds(db: sqlite3.Connection, *, site_id: int, run_ids: Sequence[str]
+                ) -> dict[str, float]:  # fmt: skip
+    """Each run's model time in seconds, the sum of its calls; a run with no calls is left out."""
+    if not run_ids:
+        return {}
+    marks = ", ".join("?" * len(run_ids))  # a chat holds far fewer than SQLite's 999
+    sql = f"""SELECT run_id, SUM(latency_ms) FROM llm_calls WHERE site_id = ?
+               AND run_id IN ({marks}) GROUP BY run_id"""
+    return {run: round(ms / 1000, 1) for run, ms in db.execute(sql, (site_id, *run_ids))}
+
+
+def set_focus(db: sqlite3.Connection, *, chat_id: int, mac: str | None) -> None:
+    """The device an Ask chat is about; None: any device."""
+    with db:
+        db.execute("UPDATE chats SET plug_mac = ? WHERE id = ?", (mac, chat_id))
 
 
 def set_draft(db: sqlite3.Connection, *, chat_id: int, draft: dict[str, Any] | None) -> None:
@@ -1122,6 +1163,22 @@ def _add_wh(db: sqlite3.Connection) -> None:
                     db.execute("UPDATE plan_items SET wh = ? WHERE id = ?", (wh, item))
         if "draws" not in have:
             db.execute("ALTER TABLE plan_items ADD COLUMN draws TEXT NOT NULL DEFAULT ''")
+        db.commit()
+    except BaseException:  # pragma: no cover (a disk or lock error mid-way)
+        db.rollback()
+        raise
+
+
+def _add_steps(db: sqlite3.Connection) -> None:
+    """Schema 18: each message's steps and run, empty for older ones. One locked step, as
+    in _add_wh."""
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        have = _columns(db, "chat_turns")
+        if "steps" not in have:
+            db.execute("ALTER TABLE chat_turns ADD COLUMN steps TEXT NOT NULL DEFAULT '[]'")
+        if "run_id" not in have:
+            db.execute("ALTER TABLE chat_turns ADD COLUMN run_id TEXT NOT NULL DEFAULT ''")
         db.commit()
     except BaseException:  # pragma: no cover (a disk or lock error mid-way)
         db.rollback()

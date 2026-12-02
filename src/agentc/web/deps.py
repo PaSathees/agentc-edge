@@ -36,10 +36,10 @@ pages.env.filters["runs_always"] = house.runs_always  # the owner's word, else i
 
 
 def asset_stamp(static: Path) -> str:
-    """A short stamp of the CSS files' contents, put on their links (?v=) so a phone
-    fetches them again after a deploy instead of showing the old look from its cache."""
+    """A short stamp of the CSS and script files' contents, put on their links (?v=) so a
+    phone fetches them again after a deploy instead of keeping the old ones in its cache."""
     digest = hashlib.sha256()
-    for f in sorted(static.glob("*.css")):
+    for f in sorted([*static.glob("*.css"), *static.glob("*.js")]):
         digest.update(f.read_bytes())
     return digest.hexdigest()[:10]
 

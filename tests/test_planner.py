@@ -281,7 +281,7 @@ def test_an_older_app_db_gets_wh_from_the_saving_words(tmp_path):
     db.execute("PRAGMA user_version = 16")
     db.close()
     db = store.connect(tmp_path / "app.db")
-    assert db.execute("PRAGMA user_version").fetchone()[0] == store.SCHEMA_VERSION == 17
+    assert db.execute("PRAGMA user_version").fetchone()[0] == store.SCHEMA_VERSION == 18
     db.close()  # the numbers must be saved, not only seen on the connection that made them
     items = store.plan_items(store.open_app(tmp_path / "app.db"), plan_id=1)
     assert [(i.wh, i.draws) for i in items] == [(950, ""), (-60, ""), (None, "")]
@@ -382,11 +382,17 @@ def test_idle_power_counts_only_on_but_not_in_use(tmp_path):
         rows.append((at.astimezone(UTC).isoformat(), "Plug-9", 0.0 if 1 <= h < 6 else
                      30.0 if 19 <= h < 22 else 5.0, None))  # fmt: skip
     db.executemany("INSERT INTO readings VALUES (?, ?, ?, ?)", rows)
-    wh, days = planner.idle_wh(db, BOX, "Plug-9", end=END)
-    assert (wh, days) == (2400, 14)  # 16 h a day at 5 W: 80 Wh a day, so 2400 Wh in 30
+    got = planner.idle(db, BOX, "Plug-9", end=END)
+    assert (got.wh, got.days) == (2400, 14)  # 16 h a day at 5 W: 80 Wh a day, so 2400 Wh in 30
     empty = sqlite3.connect(tmp_path / "none.db")
     empty.execute("CREATE TABLE readings (ts_utc, plug, power_w, error)")
-    assert planner.idle_wh(empty, BOX, "Plug-9", end=END) == (0, 0)
+    assert planner.idle(empty, BOX, "Plug-9", end=END) == planner.Idle(0, 0, "")
+    off = sqlite3.connect(tmp_path / "off.db")
+    off.execute("CREATE TABLE readings (ts_utc, plug, power_w, error)")
+    off.executemany("INSERT INTO readings VALUES (?, ?, ?, ?)", [
+        ((start + timedelta(minutes=n)).astimezone(UTC).isoformat(), "Plug-9", 0.0, None)
+        for n in range(14 * 24 * 60)])  # fmt: skip
+    assert planner.idle(off, BOX, "Plug-9", end=END) == planner.Idle(0, 14, "")  # never idled
 
 
 def test_idle_power_says_its_watts_and_hours_a_day(tmp_path):
@@ -397,17 +403,17 @@ def test_idle_power_says_its_watts_and_hours_a_day(tmp_path):
              0.0 if 1 <= (start + timedelta(minutes=n)).hour < 6 else 1.4, None)
             for n in range(14 * 24 * 60)]  # fmt: skip
     db.executemany("INSERT INTO readings VALUES (?, ?, ?, ?)", rows)
-    assert planner.idle_draws(db, BOX, "Plug-9", end=END) == (
+    assert planner.idle(db, BOX, "Plug-9", end=END).draws == (
         "Draws about 1.4 W while idle, about 19 hours a day.")  # fmt: skip
     empty = sqlite3.connect(tmp_path / "none.db")
     empty.execute("CREATE TABLE readings (ts_utc, plug, power_w, error)")
-    assert planner.idle_draws(empty, BOX, "Plug-9", end=END) == ""
+    assert planner.idle(empty, BOX, "Plug-9", end=END).draws == ""
     few = sqlite3.connect(tmp_path / "few.db")
     few.execute("CREATE TABLE readings (ts_utc, plug, power_w, error)")
     few.executemany("INSERT INTO readings VALUES (?, ?, ?, ?)", [
         ((start + timedelta(minutes=n)).astimezone(UTC).isoformat(), "Plug-9", w, None)
         for n, w in enumerate([1.4] * 10 + [0.0] * 3000)])  # fmt: skip
-    assert planner.idle_draws(few, BOX, "Plug-9", end=END).endswith("under 1 hour a day.")
+    assert planner.idle(few, BOX, "Plug-9", end=END).draws.endswith("under 1 hour a day.")
 
 
 def test_numbers_too_large_for_the_solver_raise():

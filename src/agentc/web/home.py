@@ -60,7 +60,7 @@ def home(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db) -> HTMLRes
         "month": month and {**bar(month), "line": month.text(tz=cfg.tz), "state": month.state},
         "plan_open": plan.open_count(db, site)[0], "shadow": store.shadow(db, site_id=site),
         "down": down and since(down, now, zone), "stale": logger, "stale_plugs": plugs,
-        "today": today(cfg, now, zone)})  # fmt: skip
+        "today": today(cfg, now, zone), "ask_tok": notify.token(key, "ask")})  # fmt: skip
 
 
 def note_rows(db: Connection, devices: dict[str, dict[str, str]], site: int, now: datetime,
@@ -78,7 +78,7 @@ def question(q: Question, devices: dict[str, dict[str, str]], key: str, zone: Zo
                 "icon": DOES_ICON.get(c.does, "check"), "primary": c.does == "switch_off_now"}
                for n, c in enumerate(q.decision.choices, 1)]  # fmt: skip
     return {**devices.get(q.plug_mac, SITE), "text": q.decision.text, "at": hm(q.send_at, zone),
-            "choices": choices}  # fmt: skip
+            "choices": choices, "why": f"/ask/why/{q.id}"}  # fmt: skip
 
 
 def look(cfg: Config, plug: str, card: Any) -> dict[str, str]:

@@ -7,7 +7,7 @@ from datetime import timedelta
 
 import pytest
 
-from agentc import cli, evals, jobs, llm, notify, planner, planner_agent, store
+from agentc import cli, evals, jobs, llm, notify, planner, planner_agent, readings, store
 from agentc.house import Card
 from agentc.llm import Llm
 from agentc.owner import Choice, Decision
@@ -271,7 +271,7 @@ def test_a_write_device_with_no_timer_change_gets_the_wall_switch(monkeypatch):
         timers_on=False,
         now=evals.SUNDAY,
     )  # its timers do not fire: no change
-    monkeypatch.setattr(planner, "idle_wh", lambda *a, **k: (5000, 14))  # noqa: ARG005
+    monkeypatch.setattr(planner, "idle", lambda *a, **k: planner.Idle(5000, 14, ""))  # noqa: ARG005
     t = planner_agent.PlanTools(tools, planner_agent.week_start(evals.SUNDAY, tz=evals.TZ))
     tv = [c.change for c in t.candidates() if c.device == "LG TV"]
     assert tv == [None]  # an action, for the owner
@@ -297,8 +297,18 @@ def test_an_action_said_not_now_to_or_seen_too_short_is_not_offered(monkeypatch)
                            True, "", "", 0, "")])  # fmt: skip
     store.decide_item(tools.app, item_id=1, status="not_now", now=evals.SUNDAY)
     assert t._action(evals.PRINTER[0], mac) is None  # pyright: ignore[reportPrivateUsage]
-    monkeypatch.setattr(planner, "idle_wh", lambda *a, **k: (5000, 6))  # noqa: ARG005
+    monkeypatch.setattr(planner, "idle", lambda *a, **k: planner.Idle(5000, 6, ""))  # noqa: ARG005
     assert t._action(evals.DESK[0], evals.DESK[1]) is None  # pyright: ignore[reportPrivateUsage]
+
+
+def test_an_action_reads_its_14_days_of_readings_once(monkeypatch):
+    _, tools = evals.plan_case(REACH, evals.settings())
+    t = planner_agent.PlanTools(tools, planner_agent.week_start(evals.SUNDAY, tz=evals.TZ))
+    reads = []
+    real = readings.power
+    monkeypatch.setattr(readings, "power", lambda *a, **k: reads.append(1) or real(*a, **k))
+    t._action(evals.DESK[0], evals.DESK[1])  # pyright: ignore[reportPrivateUsage]
+    assert len(reads) == 1
 
 
 def test_no_pair_where_every_night_off_cut_use(monkeypatch):

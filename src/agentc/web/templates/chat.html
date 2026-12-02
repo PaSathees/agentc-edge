@@ -7,6 +7,7 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
   {% if animal is defined %}{{ agent(animal, 36) }}{% endif %}
   <div class="who"><b>{{ heading | default(name) }}</b><span class="muted">{{ subtitle }}</span></div>
+  {% if clear %}<a class="icon" href="{{ clear }}" aria-label="Ask about any device">{{ icon("x") }}</a>{% endif %}
   <button type="button" class="icon" id="speak" aria-pressed="false" aria-label="Read replies aloud" hidden>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="on" d="M16 9a4 4 0 010 6M18.5 6.5a7.5 7.5 0 010 11"/></svg></button>
   <details class="menu">
@@ -20,8 +21,8 @@
 </header>
 {% endblock %}
 {% block main %}
-<div class="chat" id="chat">
-  {% for role, text in talk %}{% include "_turn.html" %}
+<div class="chat" id="chat" role="log" aria-live="polite">
+  {% for t in turns %}{% include "_turn.html" %}
   {% if loop.first and saved is defined and saved %}<section class="card saved"><b>Saved now</b>{% with card = saved %}{% include "_card.html" %}{% endwith %}
   <p class="muted">{% if timers %}Timers on the plug:<br>{{ timers | join("<br>"|safe) }}{% else %}No timers on the plug.{% endif %}</p></section>{% endif %}
   {% endfor %}
@@ -30,17 +31,17 @@
 </div>
 {% endblock %}
 {% block foot %}
-<footer class="say">
-  <p class="listening-note" id="heard" hidden>Listening. Pauses are fine. Tap stop when done.</p>
+<footer class="msgbar">
+  <p class="listening-note" id="heard" hidden><span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Listening. Pauses are fine. Tap stop when done.</p>
   <form hx-post="{{ base }}/say" hx-target="#chat" hx-swap="beforeend"
         hx-on::after-request="if (event.detail.successful) this.reset()">
     <input type="hidden" name="tok" value="{{ tok }}">
     <button type="button" class="round" id="mic" aria-label="Talk" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect class="mic-i" x="9" y="3" width="6" height="11" rx="3"/><path class="mic-i" d="M5 11a7 7 0 0014 0M12 18v3"/><rect class="stop" x="7" y="7" width="10" height="10" rx="2"/></svg></button>
-    <textarea name="text" rows="1" maxlength="1000" placeholder="Type a message" aria-label="Message" required></textarea>
+    <textarea name="text" rows="1" maxlength="1000" placeholder="{{ hint }}" aria-label="Message" required></textarea>
     <button class="round primary" aria-label="Send">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
   </form>
 </footer>
-<script src="/static/chat.js" defer></script>
+<script src="/static/chat.js?v={{ v }}" defer></script>
 {% endblock %}
