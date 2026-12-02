@@ -263,7 +263,7 @@ def test_an_app_db_at_schema_18_gains_the_trace_tables(tmp_path):
     db.execute("PRAGMA user_version = 18")
     db.close()
     db = store.connect(path)
-    assert db.execute("PRAGMA user_version").fetchone() == (19,)
+    assert db.execute("PRAGMA user_version").fetchone() == (20,)
     store.add_site(db, name="home", tz="Asia/Colombo")
     assert add(db, "event:1", NOW) == 1
 

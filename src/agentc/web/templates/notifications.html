@@ -1,20 +1,41 @@
 {% extends "base.html" %}
 {% from "_agent.html" import agent %}
-{#- A simple list for now (S3b-1); the full page comes in S6b -#}
+{#- Notifications (Min-Notify, S6b): every notice, Today and Earlier, newest first. A dot marks
+    unread; the bell counts the same rows. An open question has its choices right here. -#}
+{% macro rows(items) -%}
+<div class="card notices">
+  {% for n in items %}<div class="notice{% if n.look %} kind-{{ n.look }}{% endif %}">
+    {% if n.unread %}<span class="dot" aria-label="Unread"></span>{% else %}<span class="dot-gap"></span>{% endif %}
+    {% if n.icon %}<span class="ic">{{ icon(n.icon) }}<span class="agent-badge">{{ agent(n.agent, 15) }}</span></span>{% else %}<span class="ic who">{{ agent(n.agent, 36) }}</span>{% endif %}
+    <span class="main">
+      <a class="ttl" href="{{ n.href }}"><b>{{ n.title }}</b></a>
+      <span class="caption">{{ n.text }}</span>
+      <span class="caption when">{{ n.at }} ·{% if n.via == "sent to phone" %}{{ icon("phone", "i i-xs") }}{% endif %} {{ n.via }}</span>
+      {% if n.choices %}<span class="actions">{% for c in n.choices %}<form method="post" action="{{ c.url }}"><button class="btn {{ 'btn-primary' if c.primary else 'btn-secondary' }}">{{ icon(c.icon) }}<span>{{ c.label }}</span></button></form>{% endfor %}</span>{% endif %}
+      {% if n.picked %}<span class="caption">{{ n.picked }}</span>{% endif %}
+    </span>
+  </div><!--/notice-->{% endfor %}
+</div>
+{%- endmacro %}
 {% block main %}
-<h1>Notifications</h1>
-{% if questions %}
-<h2 class="grp">Waiting for you</h2>
-<div class="notes">
-  {% for q in questions %}<a class="note {% if q.look %}kind-{{ q.look }}{% endif %}" href="/"><span class="ic">{{ icon(q.icon) }}<span class="agent-badge">{{ agent("housemate", 15) }}</span></span><span class="main">{{ q.text }}</span><span class="caption">{{ q.at }}</span></a>{% endfor %}
-</div>
+<div class="notify">
+<a class="back" href="/">‹ Home</a>
+<div class="title-row"><h1>Notifications</h1>{% if unread %}<form method="post" action="/notifications/read"><input type="hidden" name="tok" value="{{ tok }}"><button class="btn btn-quiet">Mark all read</button></form>{% endif %}</div>
+<nav class="filters" aria-label="Show">
+  {% for k, label in filters.items() %}<a class="filter" href="/notifications?show={{ k }}"{% if k == show %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+{% if today %}
+{% set new = today | selectattr("unread") | list | length %}
+<p class="grp">Today{% if new %} · {{ new }} new{% endif %}</p>
+{{ rows(today) }}
 {% endif %}
-<h2 class="grp">Notes</h2>
-{% if notes %}
-<div class="notes">
-  {% for n in notes %}<div class="note {% if n.look %}kind-{{ n.look }}{% endif %}"><span class="ic">{{ icon(n.icon) }}<span class="agent-badge">{{ agent(n.agent, 15) }}</span></span><span class="main">{{ n.text }}</span><span class="caption">{{ n.at }}</span></div>{% endfor %}
-</div>
-{% else %}
-<div class="card empty"><span class="caption">No notes yet today.</span></div>
+{% if earlier %}
+<p class="grp">Earlier</p>
+{{ rows(earlier) }}
 {% endif %}
+{% if not today and not earlier %}
+<div class="card empty"><span class="caption">Nothing here yet.</span></div>
+{% endif %}
+<p class="caption">Every phone push also shows here. Opening it on your phone marks it read here too. Which kinds reach your phone: <a href="/settings">Settings</a>.</p>
+</div>
 {% endblock %}

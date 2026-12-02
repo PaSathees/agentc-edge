@@ -281,7 +281,7 @@ def test_an_older_app_db_gets_wh_from_the_saving_words(tmp_path):
     db.execute("PRAGMA user_version = 16")
     db.close()
     db = store.connect(tmp_path / "app.db")
-    assert db.execute("PRAGMA user_version").fetchone()[0] == store.SCHEMA_VERSION == 19
+    assert db.execute("PRAGMA user_version").fetchone()[0] == store.SCHEMA_VERSION == 20
     db.close()  # the numbers must be saved, not only seen on the connection that made them
     items = store.plan_items(store.open_app(tmp_path / "app.db"), plan_id=1)
     assert [(i.wh, i.draws) for i in items] == [(950, ""), (-60, ""), (None, "")]

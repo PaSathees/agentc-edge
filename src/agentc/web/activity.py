@@ -21,11 +21,11 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from agentc import evals, notify, readings, store, trace, words
+from agentc import evals, jobs, notify, readings, store, trace, words
 from agentc.config import Config
 from agentc.web import home, login
 from agentc.web.chat import CHIPS
-from agentc.web.deps import SEEN, Cfg, Db, Now, Secret, Shell, Tok, pages, unread
+from agentc.web.deps import Cfg, Db, Now, Secret, Shell, Tok, pages
 
 router = APIRouter()
 
@@ -33,7 +33,7 @@ Period = Literal["today", "week", "month"]
 PERIODS: dict[str, str] = {"today": "Today", "week": "Week", "month": "Month"}
 LOOKBACK = timedelta(days=1)  # read calls this much before the period: an outage may span it
 HUB_LOOKBACK = timedelta(days=31)  # a hub outage this old may still be going
-HUB_OUTAGES = ("no_contact", "logger_stopped")  # one plug offline stays on Devices
+HUB_OUTAGES = tuple(jobs.OUTAGES)  # one plug offline stays on Devices
 LIST_MAX = 100  # the run list shows this many, newest first
 ASK_MAX = 60  # a question as a run's title is cut after this many letters
 ANIMAL = {"housemate": "housemate", "planner": "planner", "review": "planner",
@@ -438,7 +438,7 @@ def outage_page(request: Request, key: str, cfg: Cfg, now: Now, data: Db) -> HTM
 
 def _names(cfg: Config, db: Connection, site: int) -> dict[str, str]:
     """Each plug's device name by its mac."""
-    return {mac: look["name"] for mac, look in _devices(cfg, db, site).items()}
+    return {mac: look["name"] for mac, look in home.looks(cfg, db, site).items()}
 
 
 def _keep(run: Run, show: str, actions: dict[str, str]) -> bool:
@@ -708,25 +708,3 @@ def _by_agent(act: Activity, actions: dict[str, str]) -> list[dict[str, Any]]:
         rows.append({"animal": animal, "name": NAME[animal], "usd": usd, "cost": money(usd),
                      "line": " · ".join(parts)})  # fmt: skip
     return sorted(rows, key=lambda r: -r["usd"])
-
-
-@router.get("/notifications", response_class=HTMLResponse, dependencies=[login.Owner, Shell])
-def notifications(request: Request, cfg: Cfg, now: Now, data: Db) -> HTMLResponse:
-    """The questions that wait for the owner and the last day's notes; opening this page
-    marks the notes as seen, so the bell counts only what comes after."""
-    db, site = data
-    zone, devices = ZoneInfo(cfg.tz), _devices(cfg, db, site)
-    waiting = [q for q in store.questions(db, site_id=site, status="open") if q.send_at <= now]
-    store.set_setting(db, site_id=site, key=SEEN, value=now.isoformat())
-    request.state.bell = unread(db, site, now)  # seen now: the bell shows only what waits
-    return pages.TemplateResponse(request, "notifications.html", {
-        "title": "Notifications", "page": "notifications",
-        "questions": [{**devices.get(q.plug_mac, home.SITE), "text": q.decision.text,
-                       "at": home.hm(q.send_at, zone)} for q in waiting],
-        "notes": home.note_rows(db, devices, site, now, zone)})  # fmt: skip
-
-
-def _devices(cfg: Config, db: Connection, site: int) -> dict[str, dict[str, str]]:
-    """Each plug's look by its mac: name, kind colour and icon."""
-    macs = store.plug_macs(db, site_id=site)
-    return {mac: home.look(cfg, plug, store.load_card(db, mac=mac)) for plug, mac in macs.items()}

@@ -447,7 +447,10 @@ def test_the_weekly_plan_is_saved_and_sent_with_a_link():
     )
     assert m is not None and phone.got == [m] and m.quiet
     assert (m.title, m.text) == ("This week's plan: 3 changes", "A quiet week.")
-    assert m.buttons == (notify.Button("Open the plan", "https://hub/plan", post=False),)
+    (nid,) = store.notice_ids(tools.app, site_id=1, refs=["plan:2026-11-16"])
+    opens = notify.read_url("https://hub", "k", [nid])  # marks the plan's notice read
+    assert m.buttons == (notify.Button("Open the plan", opens, post=False),)
+    assert (m.agent, m.click) == ("planner", opens)
     assert store.has_plan(tools.app, site_id=1, week="2026-11-16")
     assert not jobs._plan_due(tools.app, 1, EVENING, evals.TZ)  # pyright: ignore[reportPrivateUsage]
 

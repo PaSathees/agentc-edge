@@ -30,21 +30,19 @@ def test_five_tabs_on_every_page_with_the_current_one_marked(client, path, here)
     assert page.count(f'href="{here}" aria-current="page"') == 2
 
 
-def test_the_bell_counts_waiting_questions_and_unseen_notes(client):  # noqa: F811
+def test_the_bell_counts_the_unread_notices(client):  # noqa: F811
     c, _, _ = client
     page = " ".join(c.get("/plan").text.split())  # on every page, not only Home
     assert 'class="bell" href="/notifications" aria-label="Notifications, 2 unread"' in page
     assert '<span class="count num">2</span>' in page  # 1 question + 1 note
-    c.get("/notifications")  # seen: the note no longer counts; the question still waits
-    page = c.get("/").text
-    assert 'aria-label="Notifications, 1 unread"' in page
+    c.get("/notifications")  # opening the list reads nothing (S6b)
+    assert 'aria-label="Notifications, 2 unread"' in c.get("/").text
 
 
 def test_with_nothing_unread_the_bell_has_no_count(client):  # noqa: F811
     c, db, _ = client
-    db.execute("UPDATE questions SET status = 'answered'")
+    db.execute("UPDATE notices SET read = at")
     db.commit()
-    c.get("/notifications")
     page = c.get("/").text
     assert 'aria-label="Notifications"' in page and 'class="count' not in page
 
@@ -55,7 +53,7 @@ def test_the_notifications_page_lists_what_waits_and_the_notes(client):  # noqa:
     assert "<title>Notifications · Wattsitter</title>" in page
     assert "Desk 2 is still on. Switch it off?" in page and "Desk 1 ran &lt;late&gt;." in page
     assert 'class="bell" href="/notifications" aria-current="page"' in page
-    assert 'aria-label="Notifications, 1 unread"' in page  # the note is seen now
+    assert 'aria-label="Notifications, 2 unread"' in page  # nothing is read by opening it
     assert 'class="tab" href="/" aria-current' not in page  # no tab is current here
 
 

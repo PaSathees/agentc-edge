@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from agentc import actuator, config, goal, jobs, notify, readings, store
+from agentc import actuator, config, goal, jobs, notify, prefs, readings, store
 from agentc.config import Config
 from agentc.owner import Question
 from agentc.web import login, plan
@@ -59,6 +59,7 @@ def home(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db) -> HTMLRes
         "undo": undo_rows(db, cfg, key, site, since=now - actuator.UNDO_FOR),
         "month": month and {**bar(month), "line": month.text(tz=cfg.tz), "state": month.state},
         "plan_open": plan.open_count(db, site)[0], "shadow": store.shadow(db, site_id=site),
+        "until": prefs.shadow_until(db, site_id=site),
         "down": down and since(down, now, zone), "stale": logger, "stale_plugs": plugs,
         "today": today(cfg, now, zone), "ask_tok": notify.token(key, "ask")})  # fmt: skip
 
@@ -79,6 +80,12 @@ def question(q: Question, devices: dict[str, dict[str, str]], key: str, zone: Zo
                for n, c in enumerate(q.decision.choices, 1)]  # fmt: skip
     return {**devices.get(q.plug_mac, SITE), "text": q.decision.text, "at": hm(q.send_at, zone),
             "choices": choices, "why": f"/ask/why/{q.id}"}  # fmt: skip
+
+
+def looks(cfg: Config, db: Connection, site: int) -> dict[str, dict[str, str]]:
+    """Each plug's look by its mac: name, kind colour and icon."""
+    macs = store.plug_macs(db, site_id=site)
+    return {mac: look(cfg, plug, store.load_card(db, mac=mac)) for plug, mac in macs.items()}
 
 
 def look(cfg: Config, plug: str, card: Any) -> dict[str, str]:

@@ -51,7 +51,8 @@ Every table also has `site_id`.
 | `llm_calls` | Run, agent, model, prompt version, prompt, output, tokens, USD, latency | Trace and budget; the Activity page (UI v2 S3b-4) groups calls by run and finds AI outages (2 or more failed calls in a row) |
 | `traces` | Run id, agent, cause (what started it), outcome, repeats (the run a skipped run repeats), time, ms (schema 19) | One row a run try (ADR-012); the run page's chips and time. Deleted after `[llm] trace_days` (30) |
 | `steps` | Trace, order, kind (trigger, model, tool, check, send, skip), name, start in ms from the run's start, ms, call_id (its `llm_calls` row), status (ok, error, blocked), short input and output | The run page's step bars. Short = addresses and secrets hidden, cut at 400 characters |
-| `settings` | When each job last ran | Key and value |
+| `notices` | Time it reaches the owner, kind (ask, alert, plan, note), agent (its animal), device, title, text, link, ref (question:N, audit:N, plan:WEEK, outage:KEY; one a site), phone ("" not yet, sent, app), read (schema 20) | The bell and the Notifications page (S6b). A question and a note write theirs in the same transaction; answered, expired or closed questions are read. Deleted after `[llm] trace_days` |
+| `settings` | When each job last ran; the owner's settings: quiet hours (`quiet`), push kinds (`push:ask`, `push:alert`, `push:note`), watch-only end day (`shadow_until`), monthly goal (`goal_kg`) | Key and value. None of the owner's settings can widen access (ADR-011) |
 | `groups` | Name, position | The owner's groups on Devices (UI v2 S3b-2). The first open makes them from the cards' rooms, then Other |
 | `group_plugs` | Plug (key), group, position | One row a plug, so a device is in one group only |
 

@@ -5,7 +5,7 @@ timer check, learning or the heartbeat.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from sqlite3 import Connection
 from zoneinfo import ZoneInfo
@@ -23,6 +23,7 @@ from agentc import (
     notify,
     owner,
     planner_agent,
+    prefs,
     readings,
     store,
     timers,
@@ -54,6 +55,8 @@ PLAN_TRIES = 3  # runs for one week's plan at most, paid or not
 SUMMARY_AT = time(21, 0)  # the day's notes, in one quiet message
 NOTES_SINCE = timedelta(days=1)  # the summary and the inbox show notes this recent
 PROFILE_DAYS = timedelta(days=28)  # the usual week is built from this many days
+OUTAGES = {"no_contact": "Lost contact with the plugs", "logger_stopped": "The logger stopped"}
+OUTAGE_PUSH = timedelta(hours=1)  # an outage noticed later than this stays in the app
 
 
 @dataclass(frozen=True)
@@ -85,8 +88,12 @@ def run_due(
         if llm:
             looked = _safely(app, site_id, now, "look_pass", lambda: look_pass(
                 app, energy, cfg, llm, site_id=site_id, now=now)) or []  # fmt: skip
+        sent += _safely(app, site_id, now, "outage_pass", lambda: outage_pass(
+            app, sender, site_id=site_id, now=now, tz=cfg.tz)) or []  # fmt: skip
+        _safely(app, site_id, now, "shadow", lambda: shadow_pass(app, site_id=site_id, now=now,
+                                                                 tz=cfg.tz))  # fmt: skip
         if sender:  # a broken send leaves every question in the inbox
-            sent = _safely(app, site_id, now, "send_pass", lambda: send_pass(
+            sent += _safely(app, site_id, now, "send_pass", lambda: send_pass(
                 app, energy, cfg, sender, site_id=site_id, now=now)) or []  # fmt: skip
         store.set_last_run(app, site_id=site_id, job="watch", at=now)
     if sender and _summary_due(app, site_id, now, cfg.tz):
@@ -190,19 +197,26 @@ def plan_pass(
             s.done("kept on the Plan tab" if saved else "not kept", error=saved is None)
         n = len(p.items)
         trace.outcome(f"{n} change{'s' if n != 1 else ''}" if saved else "no plan")
-        if saved is None or not p.items or sender is None:
+        if saved is None or not p.items:
             return None
-        m = Message(f"This week's plan: {n} change{'s' if n != 1 else ''}", p.summary,
-                    (notify.Button("Open the plan", f"{sender.base_url}/plan", post=False),),
-                    quiet=True)  # fmt: skip
+        title = f"This week's plan: {n} change{'s' if n != 1 else ''}"
+        nid = store.add_notice(app, site_id=site_id, at=now, kind="plan", agent="planner",
+                               ref=f"plan:{week}", title=title, text=p.summary,
+                               link="/plan")  # fmt: skip
+        if sender is None or nid is None:
+            return None
+        opens = notify.read_url(sender.base_url, sender.secret, [nid])
+        m = Message(title, p.summary, (notify.Button("Open the plan", opens, post=False),),
+                    quiet=True, agent="planner")  # fmt: skip
         try:
             with trace.step("send", "phone message", m.title) as s:
-                sender.publish(m)
-                s.done("sent")
+                sent = deliver(app, sender, site_id=site_id, notice_id=nid, kind="plan",
+                               message=m, now=now, tz=cfg.tz)  # fmt: skip
+                s.done("sent" if sent else "kept in the app: plan pushes are off")
         except NotSent as err:  # the plan is saved: the Plan tab and the inbox show it
             _broken(app, site_id, now, "not_sent", err)
             return None
-        return m
+        return sent
 
 
 def _due(app: Connection, site_id: int, job: str, every: timedelta, now: datetime) -> bool:
@@ -319,9 +333,9 @@ def _ask(
     eid, e, plug, mac = signal
     local = now.astimezone(ZoneInfo(cfg.tz))
     with trace.step("check", "night rule") as s:
-        due = owner.send_at(
-            local, _watts(energy, plug, e, now), night_wake_w=device.policy.night_wake_w
-        )
+        due = owner.send_at(local, _watts(energy, plug, e, now),
+                            night_wake_w=device.policy.night_wake_w,
+                            hours=prefs.quiet_hours(app, site_id=site_id))  # fmt: skip
         s.done("reaches you now" if due == local else f"waits until {due:%a %H:%M}")
     with trace.step("check", "daily limit") as s:
         held = _held(app, site_id, mac, device.name, due, cfg.policy)
@@ -388,16 +402,19 @@ def send_pass(
 
     A night question whose device is off by morning is dropped: nothing to ask. If
     ntfy fails, the rest stay unsent and go on the next pass; the inbox has them all.
+    With Needs you off in Settings they are kept in the app only, and never sent later.
     """
     plugs = {mac: name for name, mac in store.plug_macs(app, site_id=site_id).items()}
+    due = store.due_questions(app, site_id=site_id, now=now)
+    hours, link = prefs.quiet_hours(app, site_id=site_id), _reader(app, sender, site_id)
     out: list[tuple[Message, list[int]]] = []
     nights: list[tuple[owner.Question, str, float | None]] = []
-    for q in store.due_questions(app, site_id=site_id, now=now):
+    for q in due:
         plug = plugs[q.plug_mac]
         device = config.device(cfg, plug, store.learned(app, mac=q.plug_mac))
-        if not owner.held_for_morning(q, tz=cfg.tz):
-            out.append((notify.single(q, device.name, hub=sender.base_url, secret=sender.secret),
-                        [q.id]))  # fmt: skip
+        if not owner.held_for_morning(q, tz=cfg.tz, hours=hours):
+            out.append((notify.single(q, device.name, hub=sender.base_url, secret=sender.secret,
+                                      click=link([q.id])), [q.id]))  # fmt: skip
             continue
         w = _now_w(energy, plug, now)
         if w is not None and w < device.policy.on_w:
@@ -408,11 +425,18 @@ def send_pass(
         nights.append((q, device.name, w))
     if len(nights) == 1:
         q, name, _ = nights[0]
-        out.append((notify.single(q, name, hub=sender.base_url, secret=sender.secret), [q.id]))
+        out.append((notify.single(q, name, hub=sender.base_url, secret=sender.secret,
+                                  click=link([q.id])), [q.id]))  # fmt: skip
     elif nights:
-        day = now.astimezone(ZoneInfo(cfg.tz)).date()
-        m = notify.night(nights, day=day, hub=sender.base_url, secret=sender.secret)
-        out.append((m, [q.id for q, _, _ in nights]))
+        day, ids = now.astimezone(ZoneInfo(cfg.tz)).date(), [q.id for q, _, _ in nights]
+        m = notify.night(nights, day=day, hub=sender.base_url, secret=sender.secret,
+                         click=link(ids))  # fmt: skip
+        out.append((m, ids))
+    if not prefs.push_on(app, site_id=site_id, kind="ask"):
+        ids = [i for _, qids in out for i in qids]
+        store.mark_sent(app, question_ids=ids, now=now)  # handled: kept in the app only
+        store.set_phone(app, ids=_question_notices(app, site_id, ids), phone="app")
+        return []
     sent = []
     for m, ids in out:
         try:
@@ -421,19 +445,115 @@ def send_pass(
             _broken(app, site_id, now, "not_sent", err)
             break
         store.mark_sent(app, question_ids=ids, now=now)
+        store.set_phone(app, ids=_question_notices(app, site_id, ids), phone="sent")
         sent.append(m)
     return sent
 
 
+def _question_notices(app: Connection, site_id: int, question_ids: list[int]) -> list[int]:
+    return store.notice_ids(app, site_id=site_id, refs=[f"question:{q}" for q in question_ids])
+
+
+def _reader(app: Connection, sender: Sender, site_id: int) -> Callable[[list[int]], str]:
+    """The read link of some questions' notices, for their push."""
+    return lambda qids: notify.read_url(sender.base_url, sender.secret,
+                                        _question_notices(app, site_id, qids))  # fmt: skip
+
+
+def deliver(
+    app: Connection, sender: Sender, *, site_id: int, notice_id: int, kind: str, message: Message,
+    now: datetime, tz: str,
+) -> Message | None:  # fmt: skip
+    """Send one notice's message, as the owner set pushes up in Settings: with its read link,
+    and without sound in quiet hours. None: this kind is kept in the app. NotSent goes up to
+    the caller and the notice waits."""
+    if not prefs.push_on(app, site_id=site_id, kind=kind):
+        store.set_phone(app, ids=[notice_id], phone="app")
+        return None
+    hush = prefs.quiet_hours(app, site_id=site_id).holds(now.astimezone(ZoneInfo(tz)).time())
+    m = replace(message, click=notify.read_url(sender.base_url, sender.secret, [notice_id]),
+                quiet=message.quiet or hush)  # fmt: skip
+    sender.publish(m)
+    store.set_phone(app, ids=[notice_id], phone="sent")
+    return m
+
+
+def outage_pass(app: Connection, sender: Sender | None, *, site_id: int, now: datetime,
+                tz: str) -> list[Message]:  # fmt: skip
+    """An outage as a notice, once: the AI out of reach (2 failed calls in a row), lost
+    contact or the logger stopped. Each new one goes to the phone, unless it was noticed
+    more than OUTAGE_PUSH after it was known (an AI outage: at its second failed call)."""
+    zone = ZoneInfo(tz)
+    down = store.ai_down(app, site_id=site_id)
+    if down and down[2] >= now - NOTES_SINCE:  # an old one, pruned, is not noticed again
+        cid, since, known = down
+        store.add_notice(app, site_id=site_id, at=known, kind="alert", agent="hub",
+                         ref=f"outage:ai-{cid}", title="AI out of reach",
+                         text=f"Since {since.astimezone(zone):%H:%M}. Alerts wait, none are lost."
+                         " Timers still run.", link=f"/activity/outages/ai-{cid}")  # fmt: skip
+    for eid, e in store.events_since(app, site_id=site_id, kinds=tuple(OUTAGES),
+                                     since=now - NOTES_SINCE):  # fmt: skip
+        store.add_notice(app, site_id=site_id, at=e.start, kind="alert", agent="hub",
+                         ref=f"outage:event-{eid}", title=OUTAGES[e.kind],
+                         text=f"Since {e.start.astimezone(zone):%H:%M}. No new readings:"
+                         " check the hub and its Wi-Fi.",
+                         link=f"/activity/outages/event-{eid}")  # fmt: skip
+    if sender is None:
+        return []
+    sent = []
+    for n in store.pending_notices(app, site_id=site_id, kinds=("alert",)):
+        if n.at < now - OUTAGE_PUSH:
+            store.set_phone(app, ids=[n.id], phone="app")
+            continue
+        try:
+            m = deliver(app, sender, site_id=site_id, notice_id=n.id, kind="alert",
+                        message=Message(n.title, n.text, agent="hub"), now=now, tz=tz)  # fmt: skip
+        except NotSent as err:  # it waits for the next pass
+            _broken(app, site_id, now, "not_sent", err)
+            break
+        sent += [m] if m else []
+    return sent
+
+
+def shadow_pass(app: Connection, *, site_id: int, now: datetime, tz: str) -> None:
+    """Watch-only mode ends on the day the owner set, at local midnight. Only with a login
+    set, as turning it off by hand needs one (ADR-011); else it stays on and says why."""
+    until = prefs.shadow_until(app, site_id=site_id)
+    if until is None or now.astimezone(ZoneInfo(tz)).date() < until:
+        return
+    prefs.set_shadow_until(app, site_id=site_id, day=None)
+    if not store.shadow(app, site_id=site_id):
+        return
+    if any(config.logins()):
+        store.set_shadow(app, site_id=site_id, on=False, now=now)
+        text = "Watch-only mode ended. A tap on Off now switches a device."
+    else:
+        text = ("Watch-only mode stays on: no login is set. Set one in .env, then turn it off"
+                " in Settings.")  # fmt: skip
+    store.add_audit(app, site_id=site_id, at=now, actor="code", action="note", ref="settings",
+                    detail={"text": text})  # fmt: skip
+
+
 def summary_pass(app: Connection, sender: Sender, *, site_id: int, now: datetime
                  ) -> Message | None:  # fmt: skip
-    """The last day's notes in one quiet message. None if there were none."""
+    """The last day's notes in one quiet message, if Notes is on in Settings. None if
+    there were none, or it is off (they stay in the app)."""
+    since = now - NOTES_SINCE
     notes = [d["text"] for d in store.audit_since(app, site_id=site_id, action="note",
-                                                   since=now - NOTES_SINCE)]  # fmt: skip
+                                                   since=since)]  # fmt: skip
+    waiting = store.pending_notices(app, site_id=site_id, kinds=("note",))
+    old = [n.id for n in waiting if n.at < since]
+    recent = [n.id for n in waiting if n.at >= since]
+    store.set_phone(app, ids=old, phone="app")  # too old for this summary
     if not notes:
         return None
-    m = notify.summary(notes)
+    if not prefs.push_on(app, site_id=site_id, kind="note"):
+        store.set_phone(app, ids=recent, phone="app")
+        return None
+    m = notify.summary(notes, click=notify.read_url(sender.base_url, sender.secret, recent)
+                       if recent else "")  # fmt: skip
     sender.publish(m)
+    store.set_phone(app, ids=recent, phone="sent")
     return m
 
 
@@ -488,9 +608,9 @@ def answer(app: Connection, cfg: Config, *, site_id: int, question_id: int, choi
 def answer_night(app: Connection, cfg: Config, *, site_id: int, night: date, does: str,
                  now: datetime) -> str:  # fmt: skip
     """One tap for the night's questions: each open one that offers `does` gets it."""
-    zone, done = ZoneInfo(cfg.tz), []
+    zone, done, hours = ZoneInfo(cfg.tz), [], prefs.quiet_hours(app, site_id=site_id)
     for q in store.questions(app, site_id=site_id, status="open"):
-        if not (owner.held_for_morning(q, tz=cfg.tz)
+        if not (owner.held_for_morning(q, tz=cfg.tz, hours=hours)
                 and q.send_at.astimezone(zone).date() == night):  # fmt: skip
             continue
         n = next((n for n, c in enumerate(q.decision.choices, 1) if c.does == does), None)
@@ -515,9 +635,11 @@ def _failed(app: Connection, site_id: int, eid: int, err: Exception, now: dateti
 
 
 def prune_pass(app: Connection, cfg: Config, *, site_id: int, now: datetime) -> int:
-    """Daily: run steps older than trace_days go (ADR-012). Model calls stay: the budget
-    reads them."""
-    return store.prune_traces(app, site_id=site_id, before=now - timedelta(days=cfg.trace_days))
+    """Daily: run steps and notices older than trace_days go (ADR-012). Model calls stay: the
+    budget reads them. How many runs went."""
+    before = now - timedelta(days=cfg.trace_days)
+    store.prune_notices(app, site_id=site_id, before=before)
+    return store.prune_traces(app, site_id=site_id, before=before)
 
 
 def change_check(

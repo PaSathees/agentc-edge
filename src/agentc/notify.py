@@ -3,6 +3,9 @@
 FR-31: questions reach the phone. A message has at most 3 buttons. A button makes the phone
 POST to the hub (on the home network, or over Tailscale) with a token signed by the
 secret, so only a real button (or the inbox) can answer. Code builds every message.
+
+Each message shows its agent's animal (ntfy's "icon": a PNG the phone fetches from the hub)
+and opens a signed read link when tapped ("click"), so the app knows it was read (S6b).
 """
 
 import hashlib
@@ -12,6 +15,7 @@ import urllib.request
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
+from pathlib import Path
 from typing import Protocol
 
 from agentc.config import Owner
@@ -19,6 +23,8 @@ from agentc.owner import Question
 
 MAX_BUTTONS = 3  # ntfy's limit
 NIGHT = {"switch_off_now": "Switch all off", "save_habit": "All normal"}  # one tap for the night
+READ_MAX = 20  # a read link names at most this many notices; more open the list
+ICONS = Path(__file__).parent / "web" / "static" / "agents"  # {agent}.png, served at /static
 
 
 class NotSent(Exception):
@@ -38,6 +44,8 @@ class Message:
     text: str
     buttons: tuple[Button, ...] = ()
     quiet: bool = False  # no sound: a summary, not a question
+    agent: str = ""  # housemate, planner or hub: its animal is the push's icon
+    click: str = ""  # opened by a tap on the push: a read link (read_url)
 
 
 class Publish(Protocol):
@@ -67,16 +75,35 @@ def night_url(hub: str, secret: str, night: date, does: str) -> str:
     return f"{hub}/night/{night}/{does}/{token(secret, night, does)}"
 
 
-def single(q: Question, device: str, *, hub: str, secret: str) -> Message:
+def read_url(hub: str, secret: str, ids: Sequence[int]) -> str:
+    """Opening it marks these notices read, then shows the item (GET: a link, not a tap).
+    Over READ_MAX: just the list."""
+    if len(ids) > READ_MAX:
+        return f"{hub}/notifications"
+    joined = ",".join(str(i) for i in ids)
+    return f"{hub}/n/{joined}/{token(secret, 'read', joined)}"
+
+
+def icon_url(owner: Owner, agent: str) -> str | None:
+    """The agent's animal as the phone reaches it on the hub; None if there is no such PNG,
+    so the push goes without one."""
+    if not agent or not (ICONS / f"{agent}.png").is_file():
+        return None
+    return f"{owner.inbox_url}/static/agents/{agent}.png"
+
+
+def single(q: Question, device: str, *, hub: str, secret: str, click: str = "") -> Message:
     """One question, with its own choices as buttons."""
     buttons = tuple(Button(c.label, answer_url(hub, secret, q.id, n))
                     for n, c in enumerate(q.decision.choices, 1))  # fmt: skip
-    return Message(device, q.decision.text, buttons[:MAX_BUTTONS])
+    return Message(device, q.decision.text, buttons[:MAX_BUTTONS], agent="housemate",
+                   click=click)  # fmt: skip
 
 
 def night(
-    items: Sequence[tuple[Question, str, float | None]], *, day: date, hub: str, secret: str
-) -> Message:
+    items: Sequence[tuple[Question, str, float | None]], *, day: date, hub: str, secret: str,
+    click: str = "",
+) -> Message:  # fmt: skip
     """The night's questions in one message (FM-07): one line a device, one tap for all.
 
     items: (question, device, watts now). "Switch all off" and "All normal" act on every
@@ -87,23 +114,24 @@ def night(
     offered = {c.does for q, _, _ in items for c in q.decision.choices}
     buttons = [Button(label, night_url(hub, secret, day, does))
                for does, label in NIGHT.items() if does in offered]  # fmt: skip
-    buttons.append(Button("Open inbox", f"{hub}/", post=False))
+    buttons.append(Button("Open", click or f"{hub}/notifications", post=False))
     n = len(items)
-    return Message(f"{n} devices stayed on last night", "\n".join(lines), tuple(buttons))
+    return Message(f"{n} devices stayed on last night", "\n".join(lines), tuple(buttons),
+                   agent="housemate", click=click)  # fmt: skip
 
 
 def ping(*, hub: str, secret: str, at: str) -> Message:
     """A test message for setting up the phone: a link, and a tap the hub answers."""
     return Message("AgentC test", f"Sent {at}. Tap the button: the hub should answer.",
                    (Button("Tap test", f"{hub}/ping/{token(secret, 'ping')}"),
-                    Button("Open inbox", f"{hub}/", post=False)))  # fmt: skip
+                    Button("Open inbox", f"{hub}/", post=False)), agent="hub")  # fmt: skip
 
 
-def summary(notes: Sequence[str]) -> Message:
+def summary(notes: Sequence[str], click: str = "") -> Message:
     """The day's notes in one quiet message."""
     n = len(notes)
     return Message(f"Today: {n} note{'s' if n > 1 else ''}", "\n".join(f"- {x}" for x in notes),
-                   quiet=True)  # fmt: skip
+                   quiet=True, agent="housemate", click=click)  # fmt: skip
 
 
 def topic(owner: Owner, secret: str) -> str:
@@ -125,6 +153,10 @@ def ntfy(owner: Owner, secret: str, *, timeout_s: float = 10.0) -> Publish:
         ]
         body = {"topic": name, "title": m.title, "message": m.text,
                 "priority": 2 if m.quiet else 3, "actions": actions}  # fmt: skip
+        if icon := icon_url(owner, m.agent):
+            body["icon"] = icon
+        if m.click:
+            body["click"] = m.click
         req = urllib.request.Request(owner.ntfy_url, data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})  # fmt: skip
         try:

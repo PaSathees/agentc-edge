@@ -13,7 +13,7 @@ import anthropic
 from fastapi import Depends, Form, HTTPException, Request
 from fastapi.templating import Jinja2Templates
 
-from agentc import config, house, jobs, limits, llm, notify, store
+from agentc import config, house, limits, llm, notify, store
 from agentc.config import Config
 from agentc.devices.base import Plug, days_words
 from agentc.devices.tasmota import TasmotaPlug
@@ -22,7 +22,7 @@ from agentc.notify import Publish
 from agentc.web import icons
 
 WEB = Path(__file__).parent
-SEEN = "notifications_seen"  # setting: when the owner last opened the bell
+STARTED = datetime.now(UTC)  # when this web app started: Settings shows how long it is up
 
 
 def _shell(request: Request) -> dict[str, int | None]:
@@ -114,19 +114,11 @@ Tok = Annotated[str, Form()]
 Connect = Annotated[Callable[[str], Plug], Depends(connect)]
 
 
-def unread(db: Connection, site: int, now: datetime) -> int:
-    """The bell's count: questions due and still open, and the notes of the last day that
-    came after the owner last opened the bell."""
-    due = sum(q.send_at <= now for q in store.questions(db, site_id=site, status="open"))
-    since = now - jobs.NOTES_SINCE
-    if seen := store.setting(db, site_id=site, key=SEEN):
-        since = max(since, datetime.fromisoformat(seen))
-    return due + len(store.notes_since(db, site_id=site, since=since))
-
-
 def bell(request: Request, data: Db, now: Now) -> None:
-    """Count what the bell shows, for the shell (see _shell)."""
-    request.state.bell = unread(*data, now)
+    """The bell's count, for the shell (see _shell): the unread notices due by now, the same
+    rows that have a dot on the Notifications page."""
+    db, site = data
+    request.state.bell = store.unread_notices(db, site_id=site, now=now)
 
 
 Shell = Depends(bell)  # on every page that has the tabs

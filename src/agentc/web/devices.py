@@ -21,7 +21,18 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from agentc import actuator, agent_tools, calc, config, house, limits, notify, readings, store
+from agentc import (
+    actuator,
+    agent_tools,
+    calc,
+    config,
+    house,
+    limits,
+    notify,
+    prefs,
+    readings,
+    store,
+)
 from agentc.config import Config
 from agentc.devices.base import Plug, PlugError, Timer, describe
 from agentc.web import home
@@ -213,6 +224,7 @@ def shadow(on: Field, tok: Tok, key: Secret, now: Now, ways: Ways, data: Db) -> 
                             " AGENTC_TAILSCALE_USER.")  # fmt: skip
     db, site = data
     store.set_shadow(db, site_id=site, on=on == "on", now=now)
+    prefs.set_shadow_until(db, site_id=site, day=None)  # an end date belongs to one stretch
     return RedirectResponse("/settings", status_code=303)
 
 

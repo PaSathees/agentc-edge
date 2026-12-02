@@ -8,13 +8,16 @@
 `limited` gives the config with every device at the lower of the two. It is applied where
 the config meets app.db: each web request, each jobs pass, and the CLI. So the agent, the
 Planner, the Assistant and the Actuator all see the same, lowered access.
+
+It also puts in the monthly goal the owner set in Settings (S6b), over config's [goal]. A goal
+widens nothing: it needs [carbon] in config, and only changes what counts as on track.
 """
 
 from dataclasses import replace
 from sqlite3 import Connection
 
-from agentc import config, store
-from agentc.config import ACCESS, Config
+from agentc import config, prefs, store
+from agentc.config import ACCESS, Config, Goal
 
 
 def lower(a: str, b: str) -> str:
@@ -23,7 +26,10 @@ def lower(a: str, b: str) -> str:
 
 
 def limited(cfg: Config, db: Connection, site_id: int) -> Config:
-    """The config with each device's access lowered to the owner's limit in the app."""
+    """The config with each device's access lowered to the owner's limit in the app, and the
+    owner's monthly goal from the app."""
+    if (kg := prefs.goal_kg(db, site_id=site_id)) and cfg.factor:
+        cfg = replace(cfg, goal=replace(cfg.goal, month_kg=kg) if cfg.goal else Goal(kg))
     found = store.access_limits(db, site_id=site_id)
     if not found:
         return cfg

@@ -9,7 +9,7 @@ import re
 import sqlite3
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -24,8 +24,8 @@ from agentc.watcher import Event
 # 7: questions.sent. 8: unused v1 tables dropped. 9: chats. 10: chats.reads. 11: plans
 # 12: plan_items.was and becomes. 13: review chats (chats.plan_id, item_id), plan_items.reason
 # 14: assistant chats. 15: groups, group_plugs. 16: habits.matched. 17: plan_items.wh, draws
-# 18: chat_turns.steps, run_id. 19: traces, steps
-SCHEMA_VERSION = 19
+# 18: chat_turns.steps, run_id. 19: traces, steps. 20: notices
+SCHEMA_VERSION = 20
 UNUSED = ("writes", "proposals", "placements", "rules", "weather", "goals", "factors")
 
 SCHEMA = """
@@ -267,6 +267,22 @@ CREATE TABLE IF NOT EXISTS steps (
     output   TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (trace_id, seq)
 );
+-- Each thing Wattsitter told the owner (UI v2 S6b): the bell and the Notifications page
+CREATE TABLE IF NOT EXISTS notices (
+    id       INTEGER PRIMARY KEY,
+    site_id  INTEGER NOT NULL REFERENCES sites(id),
+    at       TEXT NOT NULL,  -- when it reaches the owner (UTC); a question's send_at
+    kind     TEXT NOT NULL CHECK (kind IN ('ask', 'alert', 'plan', 'note')),
+    agent    TEXT NOT NULL,  -- housemate, planner or hub: the animal shown
+    plug_mac TEXT,  -- the device it is about; NULL for the whole home
+    title    TEXT NOT NULL DEFAULT '',  -- '': the device's name
+    text     TEXT NOT NULL,
+    link     TEXT NOT NULL DEFAULT '',  -- the page it opens
+    ref      TEXT NOT NULL,  -- question:N, audit:N, plan:WEEK, outage:KEY
+    phone    TEXT NOT NULL DEFAULT '' CHECK (phone IN ('', 'sent', 'app')),  -- '': not yet
+    read     TEXT,  -- when the owner read it (UTC)
+    UNIQUE (site_id, ref)
+);
 -- Shadow mode, pause, caps; key-value
 CREATE TABLE IF NOT EXISTS settings (
     site_id INTEGER NOT NULL REFERENCES sites(id),
@@ -298,6 +314,8 @@ def connect(path: str | Path) -> sqlite3.Connection:
     if _old_chats(db):  # before 14: a CHECK can change only by a new table
         _rebuild_chats(db)
     db.executescript(SCHEMA)
+    if 0 < version < 20:  # noqa: PLR2004
+        _copy_notices(db)  # 20; the version goes up only after it, so a failed copy runs again
     if "tries" not in [col[1] for col in db.execute("PRAGMA table_info(events)")]:
         db.execute("ALTER TABLE events ADD COLUMN tries INTEGER NOT NULL DEFAULT 0")  # before 3
     if "sent" not in [col[1] for col in db.execute("PRAGMA table_info(questions)")]:
@@ -488,13 +506,15 @@ def add_audit(
     detail: dict[str, str],
 ) -> int:  # fmt: skip
     """Add a line to the history of changes, e.g. why a draft was blocked. Never edited.
-    Returns its id."""
+    Returns its id. A note is also a notice for the owner, written with it."""
     with db:
         cur = db.execute(
             "INSERT INTO audit (site_id, ts_utc, actor, action, ref, detail)"
             " VALUES (?, ?, ?, ?, ?, ?)",
             (site_id, at.astimezone(UTC).isoformat(), actor, action, ref, json.dumps(detail)),
         )
+        if action == "note":
+            _note_notice(db, site_id, cur.lastrowid or 0, at, actor, ref, detail.get("text", ""))
     return cur.lastrowid or 0
 
 
@@ -528,15 +548,24 @@ def llm_usd(
 
 
 def ai_down_since(db: sqlite3.Connection, *, site_id: int) -> datetime | None:
-    """When the model calls started failing: the first failed call after the newest one that
-    worked, once at least two failed in a row (one timeout is not an outage). None while the
+    """When the model calls started failing (see ai_down)."""
+    down = ai_down(db, site_id=site_id)
+    return down[1] if down else None
+
+
+def ai_down(db: sqlite3.Connection, *, site_id: int) -> tuple[int, datetime, datetime] | None:
+    """The first failed call after the newest one that worked, its time, and the time of the
+    second failure (when it became an outage: one timeout is not one). None while the
     newest call worked, or before any call."""
-    sql = """SELECT CASE WHEN COUNT(*) >= 2 THEN MIN(ts_utc) END FROM llm_calls
+    sql = """SELECT id, ts_utc FROM llm_calls
              WHERE site_id = ? AND output IS NULL
              AND ts_utc > COALESCE((SELECT MAX(ts_utc) FROM llm_calls
-                                    WHERE site_id = ? AND output IS NOT NULL), '')"""
-    (ts,) = db.execute(sql, (site_id, site_id)).fetchone()
-    return datetime.fromisoformat(ts) if ts else None
+                                    WHERE site_id = ? AND output IS NOT NULL), '')
+             ORDER BY ts_utc, id LIMIT 2"""
+    rows = db.execute(sql, (site_id, site_id)).fetchall()
+    if len(rows) < 2:  # noqa: PLR2004
+        return None
+    return rows[0][0], datetime.fromisoformat(rows[0][1]), datetime.fromisoformat(rows[1][1])
 
 
 CallRow = tuple[int, str, str, str, int | None, int | None, float | None, int, str, bool]
@@ -768,6 +797,8 @@ def add_question(
             (site_id, event_id, mac, decision.action, decision.text, choices,
              send_at.astimezone(UTC).isoformat(), now.astimezone(UTC).isoformat()),
         )  # fmt: skip
+        _add_notice(db, site_id, send_at, "ask", "housemate", f"question:{cur.lastrowid}",
+                    decision.text, mac=mac, link=f"/activity/runs/event:{event_id}")  # fmt: skip
     return cur.lastrowid or 0
 
 
@@ -804,6 +835,8 @@ def answer_question(
         cur = db.execute("UPDATE questions SET status = 'answered', answer = ?, answered = ?"
                          " WHERE id = ? AND status = 'open'",
                          (answer, now.astimezone(UTC).isoformat(), question_id))  # fmt: skip
+        if cur.rowcount == 1:
+            _read_questions(db, now, "id = ?", (question_id,))
     return cur.rowcount == 1
 
 
@@ -812,14 +845,20 @@ def ask_again(db: sqlite3.Connection, *, question_id: int, at: datetime) -> None
     with db:
         db.execute("UPDATE questions SET status = 'open', send_at = ?, sent = NULL WHERE id = ?",
                    (at.astimezone(UTC).isoformat(), question_id))  # fmt: skip
+        db.execute("""UPDATE notices SET at = ?, read = NULL, phone = '' WHERE ref = ?
+                      AND site_id = (SELECT site_id FROM questions WHERE id = ?)""",
+                   (at.astimezone(UTC).isoformat(), f"question:{question_id}",
+                    question_id))  # fmt: skip
 
 
 def expire_questions(db: sqlite3.Connection, *, site_id: int, before: datetime) -> int:
-    """Open questions due before `before` are stale: expire them. How many."""
+    """Open questions due before `before` are stale: expire them, and read their notices.
+    How many."""
+    stale = "site_id = ? AND status = 'open' AND send_at < ?"
+    args = (site_id, before.astimezone(UTC).isoformat())
     with db:
-        cur = db.execute("UPDATE questions SET status = 'expired' WHERE site_id = ?"
-                         " AND status = 'open' AND send_at < ?",
-                         (site_id, before.astimezone(UTC).isoformat()))  # fmt: skip
+        _read_questions(db, before, stale, args)
+        cur = db.execute(f"UPDATE questions SET status = 'expired' WHERE {stale}", args)
     return cur.rowcount
 
 
@@ -845,8 +884,12 @@ def mark_sent(db: sqlite3.Connection, *, question_ids: list[int], now: datetime)
 def close_question(db: sqlite3.Connection, *, question_id: int) -> None:
     """Expire one open question: it no longer needs an answer (e.g. off by morning)."""
     with db:
-        db.execute("UPDATE questions SET status = 'expired' WHERE id = ? AND status = 'open'",
-                   (question_id,))  # fmt: skip
+        cur = db.execute("UPDATE questions SET status = 'expired' WHERE id = ? AND status = 'open'",
+                         (question_id,))  # fmt: skip
+        if cur.rowcount:
+            row = db.execute("SELECT send_at FROM questions WHERE id = ?", (question_id,))
+            _read_questions(db, datetime.fromisoformat(row.fetchone()[0]), "id = ?",
+                            (question_id,))  # fmt: skip
 
 
 def audit_since(
@@ -1407,6 +1450,167 @@ def set_setting(db: sqlite3.Connection, *, site_id: int, key: str, value: str) -
         db.execute("INSERT INTO settings (site_id, key, value) VALUES (?, ?, ?)"
                    " ON CONFLICT (site_id, key) DO UPDATE SET value = excluded.value",
                    (site_id, key, value))  # fmt: skip
+
+
+# notices (UI v2 S6b): each thing told to the owner, read in the app or from the phone
+
+
+@dataclass(frozen=True)
+class Notice:
+    id: int
+    at: datetime
+    kind: str  # ask, alert, plan or note
+    agent: str  # housemate, planner or hub
+    mac: str | None
+    title: str  # "": the device's name
+    text: str
+    link: str
+    ref: str
+    phone: str  # "": not decided yet; "sent"; "app": kept in the app only
+    read: datetime | None
+
+
+NOTICE = "SELECT id, at, kind, agent, plug_mac, title, text, link, ref, phone, read FROM notices"
+NOTE_LINKS = {"site": "/plan", "settings": "/settings"}  # a whole-home note opens this page
+
+
+def add_notice(
+    db: sqlite3.Connection, *, site_id: int, at: datetime, kind: str, agent: str, ref: str,
+    text: str, title: str = "", mac: str | None = None, link: str = "",
+) -> int | None:  # fmt: skip
+    """Keep a notice; its id. None: this ref has one already."""
+    with db:
+        return _add_notice(db, site_id, at, kind, agent, ref, text, title=title, mac=mac,
+                           link=link)  # fmt: skip
+
+
+def _add_notice(
+    db: sqlite3.Connection, site_id: int, at: datetime, kind: str, agent: str, ref: str,
+    text: str, *, title: str = "", mac: str | None = None, link: str = "", read: str | None = None,
+) -> int | None:  # fmt: skip
+    row = db.execute(
+        "INSERT OR IGNORE INTO notices (site_id, at, kind, agent, plug_mac, title, text, link,"
+        " ref, read) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+        (site_id, at.astimezone(UTC).isoformat(), kind, agent, mac, title, text, link, ref, read),
+    ).fetchone()  # fmt: skip
+    return row[0] if row else None
+
+
+def _note_notice(db: sqlite3.Connection, site_id: int, audit_id: int, at: datetime, actor: str,
+                 ref: str, text: str, read: str | None = None) -> None:  # fmt: skip
+    """A note as a notice: the housemate's opens its run, a plug's its device, the rest
+    their page. Its device comes from its event or its plug."""
+    kind, _, key = ref.partition(":")
+    mac, link = None, NOTE_LINKS.get(ref, "")
+    if kind == "event":
+        row = db.execute("SELECT plug_mac FROM events WHERE id = ?", (key,)).fetchone()
+        mac, link = row and row[0], f"/activity/runs/{ref}"
+    elif kind == "plug":
+        row = db.execute("SELECT mac FROM plugs WHERE name = ? AND site_id = ?",
+                         (key, site_id)).fetchone()  # fmt: skip
+        mac, link = row and row[0], f"/devices/{key}"
+    _add_notice(db, site_id, at, "note", "housemate" if actor == "agent" else "hub",
+                f"audit:{audit_id}", text, mac=mac, link=link, read=read)  # fmt: skip
+
+
+def _read_questions(db: sqlite3.Connection, at: datetime, where: str, args: Sequence[Any]
+                    ) -> None:  # fmt: skip
+    """Read the notices of the questions that match `where`: they need no answer now."""
+    db.execute(f"""UPDATE notices SET read = ? WHERE read IS NULL AND ref IN
+                   (SELECT 'question:' || id FROM questions WHERE {where})""",
+               (at.astimezone(UTC).isoformat(), *args))  # fmt: skip
+
+
+def _copy_notices(db: sqlite3.Connection) -> None:
+    """Schema 20: the open questions and the last day's notes become notices; notes from
+    before the owner last opened the bell are read already."""
+    now = datetime.now(UTC)
+    with db:
+        for site_id, qid, eid, mac, text, send_at in db.execute(
+            "SELECT site_id, id, event_id, plug_mac, text, send_at FROM questions"
+            " WHERE status = 'open'"
+        ).fetchall():  # fmt: skip
+            _add_notice(db, site_id, datetime.fromisoformat(send_at), "ask", "housemate",
+                        f"question:{qid}", text, mac=mac,
+                        link=f"/activity/runs/event:{eid}")  # fmt: skip
+        for aid, site_id, ts, actor, ref, text, seen in db.execute(
+            """SELECT a.id, a.site_id, a.ts_utc, a.actor, a.ref, json_extract(a.detail, '$.text'),
+                      s.value FROM audit a
+               LEFT JOIN settings s ON s.site_id = a.site_id AND s.key = 'notifications_seen'
+               WHERE a.action = 'note' AND a.ts_utc >= ?""",
+            ((now - timedelta(days=1)).isoformat(),),
+        ).fetchall():  # fmt: skip
+            read = seen if seen and seen >= ts else None
+            _note_notice(db, site_id, aid, datetime.fromisoformat(ts), actor, ref, text or "",
+                         read)  # fmt: skip
+
+
+def notices(db: sqlite3.Connection, *, site_id: int, now: datetime, kind: str | None = None,
+            limit: int = 200) -> list[Notice]:  # fmt: skip
+    """Notices due by now, newest first: all, or one kind."""
+    sql = f"""{NOTICE} WHERE site_id = ? AND at <= ? AND kind = COALESCE(?, kind)
+              ORDER BY at DESC, id DESC LIMIT ?"""
+    return [_notice(row) for row in db.execute(sql, (site_id, now.astimezone(UTC).isoformat(),
+                                                      kind, limit))]  # fmt: skip
+
+
+def _notice(row: tuple[Any, ...]) -> Notice:
+    nid, at, kind, agent, mac, title, text, link, ref, phone, read = row
+    return Notice(nid, datetime.fromisoformat(at), kind, agent, mac, title, text, link, ref,
+                  phone, datetime.fromisoformat(read) if read else None)  # fmt: skip
+
+
+def unread_notices(db: sqlite3.Connection, *, site_id: int, now: datetime) -> int:
+    """The bell: notices due by now that the owner has not read."""
+    sql = "SELECT COUNT(*) FROM notices WHERE site_id = ? AND at <= ? AND read IS NULL"
+    return db.execute(sql, (site_id, now.astimezone(UTC).isoformat())).fetchone()[0]
+
+
+def read_notices(db: sqlite3.Connection, *, site_id: int, now: datetime,
+                 ids: Sequence[int] | None = None) -> int:  # fmt: skip
+    """Mark these notices read (None: every one due by now); how many were unread."""
+    sql = "UPDATE notices SET read = ? WHERE site_id = ? AND read IS NULL AND at <= ?"
+    args: list[Any] = [now.astimezone(UTC).isoformat(), site_id, now.astimezone(UTC).isoformat()]
+    if ids is not None and not ids:
+        return 0
+    if ids is not None:
+        sql += f" AND id IN ({', '.join('?' * len(ids))})"
+        args += ids
+    with db:
+        return db.execute(sql, args).rowcount
+
+
+def notice_ids(db: sqlite3.Connection, *, site_id: int, refs: Sequence[str]) -> list[int]:
+    """The ids of the notices with these refs, in id order."""
+    if not refs:
+        return []
+    sql = f"SELECT id FROM notices WHERE site_id = ? AND ref IN ({', '.join('?' * len(refs))})"
+    return sorted(i for (i,) in db.execute(sql, (site_id, *refs)))
+
+
+def notices_by_id(db: sqlite3.Connection, *, site_id: int, ids: Sequence[int]) -> list[Notice]:
+    sql = f"{NOTICE} WHERE site_id = ? AND id IN ({', '.join('?' * len(ids))}) ORDER BY id"
+    return [_notice(row) for row in db.execute(sql, (site_id, *ids))]
+
+
+def pending_notices(db: sqlite3.Connection, *, site_id: int, kinds: Sequence[str]
+                    ) -> list[Notice]:  # fmt: skip
+    """Notices of these kinds not yet sent to the phone or kept in the app, oldest first."""
+    sql = f"""{NOTICE} WHERE site_id = ? AND phone = '' AND kind IN ({", ".join("?" * len(kinds))})
+              ORDER BY at, id"""
+    return [_notice(row) for row in db.execute(sql, (site_id, *kinds))]
+
+
+def set_phone(db: sqlite3.Connection, *, ids: Sequence[int], phone: str) -> None:
+    """Sent to the phone ("sent"), or kept in the app only ("app")."""
+    with db:
+        db.executemany("UPDATE notices SET phone = ? WHERE id = ?", [(phone, i) for i in ids])
+
+
+def prune_notices(db: sqlite3.Connection, *, site_id: int, before: datetime) -> int:
+    with db:
+        return db.execute("DELETE FROM notices WHERE site_id = ? AND at < ?",
+                          (site_id, before.astimezone(UTC).isoformat())).rowcount  # fmt: skip
 
 
 # groups on the Devices page (UI v2 S3b-2): the owner's names and order

@@ -589,3 +589,48 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 .change-row .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .change-row .save { color: var(--green); }
 .change-card .btn { width: auto; min-height: 40px; }
+
+/* Notifications (Min-Notify, S6b): a white card of rows; a dot for unread; the device icon
+   with the agent's animal as its badge, or the animal alone for the whole home. */
+.notify { display: flex; flex-direction: column; gap: 12px; }
+.notify .back { margin: 0; min-height: 32px; display: flex; align-items: center; font-size: 14px;
+  font-weight: 600; color: var(--green); text-decoration: none; }
+.notify .title-row { align-items: center; padding-right: 52px; }  /* the bell sits top right */
+.notify .title-row form, .notify .title-row .btn { margin: 0; }
+.notify .grp { margin: 4px 0 0 !important; }
+.notify > .caption { margin: 0; color: var(--ink-muted); }
+.notices { display: flex; flex-direction: column; gap: 0; margin: 0; padding: 0 16px 0 10px;
+  border-radius: 20px; }
+.notice { display: flex; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); }
+.notice:first-child { border-top: 0; }
+.notice .dot, .notice .dot-gap { flex: none; width: 8px; height: 8px; margin-top: 14px;
+  border-radius: 50%; }
+.notice .dot { background: var(--green); }
+.notice .ic { position: relative; flex: none; width: 36px; height: 36px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center; color: var(--kind, var(--ink-muted));
+  background: var(--kind-tint, var(--surface-sunk)); }
+.notice .ic.who { background: none; }
+.notice .agent-badge { position: absolute; right: -5px; bottom: -5px; display: flex;
+  padding: 1.5px; border-radius: 7px; background: var(--surface); }
+.notice .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.notice .ttl { color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+.notice .ttl b { font-weight: 600; }
+.notice .main > .caption { color: var(--ink-muted); overflow-wrap: anywhere; }
+.notice .when { display: inline-flex; align-items: center; gap: 3px; }
+.notice .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.notice .actions form { margin: 0; }
+.notice .actions .btn { margin: 0; min-height: 40px; padding: 0 14px; }
+
+/* Settings (Min-Settings, S6b): forms as rows; inputs sized to their value */
+.settings .said { margin: 0; padding: 12px 16px; border-radius: 16px; }
+.settings .input { font: 400 16px/22px var(--font-sans); min-height: 40px; padding: 6px 10px;
+  border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface);
+  color: var(--ink); }
+.settings .input.kg { width: 6.5em; }
+.settings .times { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.settings .row.set { flex-wrap: wrap; }
+.settings .row.set > .btn { margin: 0; }
+.settings .row.set.wide { padding: 12px 0; row-gap: 8px; }
+.settings .row.set.wide > .main { flex-basis: 100%; }
+.settings .row.set.wide > .times, .settings .row.set.wide > .input { flex: 1; }
+.settings label.main { font-weight: 400; }

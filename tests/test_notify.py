@@ -41,17 +41,17 @@ def test_the_night_is_one_message_with_one_tap_for_all():  # FM-07
                      hub=HUB, secret=KEY)  # fmt: skip
     assert m.title == "2 devices stayed on last night"
     assert m.text == "Desk 1: about 12 W now\nDesk 2: about 5 W now"
-    assert [b.label for b in m.buttons] == ["Switch all off", "All normal", "Open inbox"]
+    assert [b.label for b in m.buttons] == ["Switch all off", "All normal", "Open"]
     tok = notify.token(KEY, date(2026, 11, 2), "save_habit")
     assert m.buttons[1].url == f"{HUB}/night/2026-11-02/save_habit/{tok}"
-    assert m.buttons[2] == Button("Open inbox", f"{HUB}/", post=False)
+    assert m.buttons[2] == Button("Open", f"{HUB}/notifications", post=False)
 
 
 def test_a_night_button_is_offered_only_if_some_question_has_it():
     later = Decision("ask", "Off?", (Choice("Later", "remind_later"), Choice("No", "nothing")))
     m = notify.night([(q(1, later), "Desk 1", 3.0), (q(2, later), "Desk 2", 4.0)],
                      day=date(2026, 11, 2), hub=HUB, secret=KEY)  # fmt: skip
-    assert [b.label for b in m.buttons] == ["Open inbox"]
+    assert [b.label for b in m.buttons] == ["Open"]
 
 
 @pytest.mark.parametrize(
