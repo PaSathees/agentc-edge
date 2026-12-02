@@ -15,7 +15,7 @@ from datetime import datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from agentc import config, goal, planner, store
+from agentc import config, goal, planner, store, trace
 from agentc.agent import system_word, tool
 from agentc.agent_tools import Tools, used_kwh, worth
 from agentc.checks import made_up
@@ -128,10 +128,15 @@ class PlanTools:
 
     def run(self, name: str, args: dict[str, Any]) -> str:
         own = {"week_notes": self.week_notes}
-        try:
-            out = own[name](**args) if name in own else self.base.run(name, args)
-        except (TypeError, ValueError) as err:
-            out = f"Error: {err}"
+        if name not in own:
+            out = self.base.run(name, args)  # a tool step there
+        else:
+            with trace.step("tool", name, args) as s:
+                try:
+                    out = own[name](**args)
+                except (TypeError, ValueError) as err:
+                    out = f"Error: {err}"
+                s.done(out, error=out.startswith("Error:"))
         self.facts.append(out)
         return out
 
@@ -330,7 +335,11 @@ def decide(t: PlanTools) -> Choice:
     end = (first + timedelta(days=32)).replace(day=1)
     share = (end - b.now) / timedelta(days=30)  # of a month, left this month (never 0)
     rate = round(gap_wh / share)
-    chosen = planner.choose(t.candidates(), gap_wh=rate)
+    with trace.step("tool", "CP-SAT solver", f"gap {rate} Wh a month") as s:
+        found = t.candidates()
+        chosen = planner.choose(found, gap_wh=rate)
+        s.done(f"{len(found)} candidates; chose {len(chosen)}: "
+               + (", ".join(c.id for c in chosen) or "none"))  # fmt: skip
     last = f"{end - timedelta(days=1):%d %b}"
     shortfall = shortfall_text(b.cfg, b.now, chosen, rate=rate, share=share, last=last)
     month = status.text(tz=b.cfg.tz) if status else "No monthly goal is set."
@@ -375,7 +384,9 @@ def plan(tools: Tools, *, llm: Llm, run_id: str) -> Plan:
                 used.append(c["name"])
                 results.append(_result(c, out, out.startswith("Error:")))
                 continue
-            got, why = _check(c["input"], t, choice)
+            with trace.step("check", "fact check", c["input"]) as s:
+                got, why = _check(c["input"], t, choice)
+                s.blocked("; ".join(why))
             tries += 1
             if not why or tries >= TRIES or step == MAX_STEPS - 1:  # no step left to fix it
                 return replace(got, tools=tuple(used))

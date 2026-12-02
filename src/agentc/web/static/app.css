@@ -469,6 +469,33 @@ select.in { appearance: auto; }
   max-height: 360px; overflow-y: auto; }
 .step-card summary { cursor: pointer; min-height: var(--touch); display: flex; align-items: center;
   font-size: 14px; font-weight: 600; color: var(--green); }
+/* S6 step bars: one row a step, its bar placed by start and length; colour by kind */
+.steps { gap: 2px; padding: 10px 8px; }
+.step-row { display: flex; align-items: center; gap: 10px; min-height: var(--touch); padding: 0 8px;
+  border-radius: var(--radius-sm); color: var(--ink); text-decoration: none; font-size: 14px; }
+.step-row[aria-current="true"] { background: var(--surface-sunk); }
+.step-row .step-name { width: 118px; flex: none; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; }
+.step-row.sub .step-name { padding-left: 16px; }
+.step-row .track { position: relative; flex: 1; height: 12px; border-radius: 6px;
+  background: var(--surface-sunk); }
+.step-row[aria-current="true"] .track { background: var(--surface); }
+.step-row .bar { position: absolute; top: 0; bottom: 0; min-width: 4px; border-radius: 6px; }
+.step-row .took { width: 56px; flex: none; text-align: right; }
+.bar.model, .key.model { background: var(--trace-model); }
+.bar.tool, .key.tool { background: repeating-linear-gradient(135deg, var(--trace-tool) 0 4px,
+  var(--kind-desk-tint) 4px 7px); }
+.bar.check, .key.check { background: var(--trace-check); }
+.bar.trigger, .bar.send, .bar.skip, .key.edge { background: var(--trace-edge); }
+.bar.error { outline: 2px solid var(--danger); outline-offset: 1px; }
+.legend { display: flex; flex-wrap: wrap; gap: 12px; padding: 8px 8px 4px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
+.step-card .why { margin: 0; }
+.trace .case { margin: 0; }
+.toast-line { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 14px;
+  border-radius: var(--radius-md); background: var(--green-tint); color: var(--green);
+  font-weight: 600; }
 .timeline-list .row { min-height: 48px; }
 .timeline-list .at { width: 72px; flex: none; }
 .timeline-list a { color: var(--green); }

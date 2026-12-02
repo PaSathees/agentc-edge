@@ -26,6 +26,7 @@ from agentc import (
     readings,
     store,
     timers,
+    trace,
     watcher,
     words,
 )
@@ -112,6 +113,8 @@ def run_due(
             app, energy, cfg, site_id=site_id, now=now))  # fmt: skip
         events += _safely(app, site_id, now, "change", lambda: change_check(
             app, energy, cfg, site_id=site_id, now=now)) or []  # fmt: skip
+        _safely(app, site_id, now, "prune", lambda: prune_pass(app, cfg, site_id=site_id,
+                                                              now=now))  # fmt: skip
         store.set_last_run(app, site_id=site_id, job="learn", at=now)
     return events, looked, sent
 
@@ -168,27 +171,38 @@ def plan_pass(
     With items, one quiet message with a link to the Plan tab; an empty plan sends nothing.
     At a budget cap or with the model out of reach, it waits PLAN_RETRY."""
     week = planner_agent.plan_week(now, tz=cfg.tz)
+    tries = _plan_tries(app, site_id, week)
+    drift = store.has_event(app, site_id=site_id, kind="goal_drift",
+                            since=planner_agent.week_start(now, tz=cfg.tz))  # fmt: skip
+    cause = "retry" if tries else "goal drift" if drift else "Sunday 18:00"
     store.set_last_run(app, site_id=site_id, job="plan", at=now)  # one try, paid or not
-    store.set_setting(app, site_id=site_id, key=f"plan_tries:{week}",
-                      value=str(_plan_tries(app, site_id, week) + 1))  # fmt: skip
+    store.set_setting(app, site_id=site_id, key=f"plan_tries:{week}", value=str(tries + 1))
     tools = agent_tools.Tools(app, energy, cfg, site_id, now)
-    try:
-        p = planner_agent.plan(tools, llm=llm, run_id=f"plan:{week}")
-    except (OverBudget, Unreachable):
-        return None
-    saved = planner_agent.save(app, p, site_id=site_id, cfg=cfg, now=now)
-    if saved is None or not p.items or sender is None:
-        return None
-    n = len(p.items)
-    m = Message(f"This week's plan: {n} change{'s' if n != 1 else ''}", p.summary,
-                (notify.Button("Open the plan", f"{sender.base_url}/plan", post=False),),
-                quiet=True)  # fmt: skip
-    try:
-        sender.publish(m)
-    except NotSent as err:  # the plan is saved: the Plan tab and the inbox show it
-        _broken(app, site_id, now, "not_sent", err)
-        return None
-    return m
+    with trace.run(app, site_id=site_id, run_id=f"plan:{week}", agent="planner", cause=cause,
+                   now=now):  # fmt: skip
+        try:
+            p = planner_agent.plan(tools, llm=llm, run_id=f"plan:{week}")
+        except (OverBudget, Unreachable) as err:
+            trace.outcome(trace.STOPPED.get(type(err).__name__, "failed"))
+            return None
+        with trace.step("send", "save plan") as s:
+            saved = planner_agent.save(app, p, site_id=site_id, cfg=cfg, now=now)
+            s.done("kept on the Plan tab" if saved else "not kept", error=saved is None)
+        n = len(p.items)
+        trace.outcome(f"{n} change{'s' if n != 1 else ''}" if saved else "no plan")
+        if saved is None or not p.items or sender is None:
+            return None
+        m = Message(f"This week's plan: {n} change{'s' if n != 1 else ''}", p.summary,
+                    (notify.Button("Open the plan", f"{sender.base_url}/plan", post=False),),
+                    quiet=True)  # fmt: skip
+        try:
+            with trace.step("send", "phone message", m.title) as s:
+                sender.publish(m)
+                s.done("sent")
+        except NotSent as err:  # the plan is saved: the Plan tab and the inbox show it
+            _broken(app, site_id, now, "not_sent", err)
+            return None
+        return m
 
 
 def _due(app: Connection, site_id: int, job: str, every: timedelta, now: datetime) -> bool:
@@ -257,62 +271,101 @@ def _look(
 ) -> Outcome:  # fmt: skip
     mac, zone, ref = e.plug_mac or "", ZoneInfo(cfg.tz), f"event:{eid}"
     device = config.device(cfg, plug, store.learned(app, mac=mac))
-    skip, signal, habit = _skip(app, site_id, mac, e, device.policy, zone)
-    if skip:
-        store.add_audit(app, site_id=site_id, at=now, actor="code", action="skipped", ref=ref,
-                        detail={"why": skip})  # fmt: skip
-        return Outcome(eid, device.name, None, skip, looked=False, habit_id=habit)
-    signal = words.event_words(e, {mac: device.name}, tz=cfg.tz) + signal
-    tools = agent_tools.Tools(app, energy, cfg, site_id, now)
-    look = agent.look(signal, plug, tools=tools, llm=llm, run_id=ref)
-    if (d := look.decision) is None:
-        why = f"no decision: {look.blocked}"
-        store.add_audit(app, site_id=site_id, at=now, actor="agent", action="dropped", ref=ref,
-                        detail={"why": why, "tools": ", ".join(look.tools)})  # fmt: skip
-        return Outcome(eid, device.name, None, why)
-    why, qid = "", None
-    if d.action == "ask":  # the housemate no longer proposes (ADR-010)
-        local = now.astimezone(zone)
+    said = words.event_words(e, {mac: device.name}, tz=cfg.tz)
+    with trace.run(app, site_id=site_id, run_id=ref, agent="housemate", cause=e.kind,
+                   signal=said, now=now):  # fmt: skip
+        with trace.step("check", "seen before?") as s:
+            skip, signal, habit, earlier = _skip(app, site_id, mac, e, device.policy, zone)
+            s.blocked(skip)
+        if skip:
+            trace.note("skip", "skipped", output=skip, status="blocked")
+            trace.outcome("skipped", repeats=earlier)
+            store.add_audit(app, site_id=site_id, at=now, actor="code", action="skipped",
+                            ref=ref, detail={"why": skip})  # fmt: skip
+            return Outcome(eid, device.name, None, skip, looked=False, habit_id=habit)
+        tools = agent_tools.Tools(app, energy, cfg, site_id, now)
+        look = agent.look(said + signal, plug, tools=tools, llm=llm, run_id=ref)
+        if (d := look.decision) is None:
+            why = f"no decision: {look.blocked}"
+            trace.outcome("no decision")
+            detail = {"why": why, "tools": ", ".join(look.tools)}
+            store.add_audit(app, site_id=site_id, at=now, actor="agent", action="dropped",
+                            ref=ref, detail=detail)  # fmt: skip
+            return Outcome(eid, device.name, None, why)
+        why, qid = "", None
+        trace.outcome(DONE[d.action])
+        if d.action == "ask":  # the housemate no longer proposes (ADR-010)
+            d, why, qid = _ask(app, energy, cfg, site_id, (eid, e, plug, mac), device, d, now)
+            if d is None:  # another run asked about it first
+                return Outcome(eid, device.name, None, why)
+        if d.action == "note":
+            trace.note("send", "note", output=d.text)
+        detail = {"text": d.text, "why": why, "tools": ", ".join(look.tools)}
+        store.add_audit(app, site_id=site_id, at=now, actor="agent", action=d.action, ref=ref,
+                        detail=detail)  # fmt: skip
+        return Outcome(eid, device.name, d, why, question_id=qid)
+
+
+DONE = {"ask": "asked you", "note": "noted", "ignore": "ignored"}  # a run's outcome
+
+
+def _ask(
+    app: Connection, energy: Connection, cfg: Config, site_id: int,
+    signal: tuple[int, Event, str, str], device: config.Device, d: Decision, now: datetime,
+) -> tuple[Decision | None, str, int | None]:  # fmt: skip
+    """Where a question goes: (the decision kept, why, the question's id). The night rule
+    may hold it for the morning; the day's limits turn it into a note. None: another run
+    asked about it first."""
+    eid, e, plug, mac = signal
+    local = now.astimezone(ZoneInfo(cfg.tz))
+    with trace.step("check", "night rule") as s:
         due = owner.send_at(
             local, _watts(energy, plug, e, now), night_wake_w=device.policy.night_wake_w
         )
-        if held := _held(app, site_id, mac, device.name, due, cfg.policy):
-            d, why = Decision("note", d.text), held  # nothing is lost: it is in the summary
-        else:
-            qid = store.add_question(app, site_id=site_id, event_id=eid, mac=mac, decision=d,
-                                     send_at=due, now=now)  # fmt: skip
-            if qid is None:  # another run asked about it first
-                return Outcome(eid, device.name, None, "handled by another run")
-            why = "reaches you now" if due == local else f"reaches you at {due:%a %H:%M}"
-    detail = {"text": d.text, "why": why, "tools": ", ".join(look.tools)}
-    store.add_audit(app, site_id=site_id, at=now, actor="agent", action=d.action, ref=ref,
-                    detail=detail)  # fmt: skip
-    return Outcome(eid, device.name, d, why, question_id=qid)
+        s.done("reaches you now" if due == local else f"waits until {due:%a %H:%M}")
+    with trace.step("check", "daily limit") as s:
+        held = _held(app, site_id, mac, device.name, due, cfg.policy)
+        s.blocked(held)
+    if held:
+        trace.outcome("held by daily limit")
+        return Decision("note", d.text), held, None  # nothing is lost: it is in the summary
+    qid = store.add_question(app, site_id=site_id, event_id=eid, mac=mac, decision=d,
+                             send_at=due, now=now)  # fmt: skip
+    if qid is None:
+        trace.outcome("handled by another run")
+        return None, "handled by another run", None
+    why = "reaches you now" if due == local else f"reaches you at {due:%a %H:%M}"
+    trace.note("send", "question", output=why)
+    if due != local:
+        trace.outcome("held by night rule")
+    return d, why, qid
 
 
 def _skip(
     app: Connection, site_id: int, mac: str, e: Event, policy: Policy, zone: ZoneInfo
-) -> tuple[str, str, int | None]:  # fmt: skip
-    """(why code skips this signal, or "", what to add to its words for the agent, and the
-    habit that explains it, if one does)."""
+) -> tuple[str, str, int | None, str]:  # fmt: skip
+    """(why code skips this signal, or "", what to add to its words for the agent, the
+    habit that explains it, if one does, and the earlier run it repeats, or "")."""
     if e.kind in ("left_on", "unusual_use"):
         local = e.start.astimezone(zone)
         habits = store.habits(app, mac=mac)
         if found := next(((hid, h) for hid, h in habits if house.covers(h, local)), None):
-            return f"habit: {found[1].text}", "", found[0]  # counted when the event is done
+            return f"habit: {found[1].text}", "", found[0], ""  # counted when the event is done
     if e.kind != "automation_drift":
-        return "", "", None
+        return "", "", None, ""
     recent = store.recent_events(app, site_id=site_id, mac=mac, kind=e.kind,
                                  since=e.start - PATTERN)  # fmt: skip
     same = [
-        (s, x) for _, s, x in recent if x.facts["slot"] == e.facts["slot"] and x.start <= e.start
+        (i, s, x) for i, s, x in recent if x.facts["slot"] == e.facts["slot"] and x.start <= e.start
     ]
-    days = len({x.start.astimezone(zone).date() for _, x in same})
-    if any(s == "done" for s, _ in same):
-        return f"grouped: timer {e.facts['slot']} was looked at in the last 7 days", "", None
+    days = len({x.start.astimezone(zone).date() for _, _, x in same})
+    if done := [i for i, s, _ in same if s == "done"]:
+        why = f"grouped: timer {e.facts['slot']} was looked at in the last 7 days"
+        return why, "", None, f"event:{done[-1]}"
     if days < policy.drift_days:
-        return f"waiting: timer {e.facts['slot']} drifted on {days} of the last 7 days", "", None
-    return "", f". The same timer did this on {days} of the last 7 days", None
+        why = f"waiting: timer {e.facts['slot']} drifted on {days} of the last 7 days"
+        return why, "", None, ""
+    return "", f". The same timer did this on {days} of the last 7 days", None, ""
 
 
 def _watts(energy: Connection, plug: str, e: Event, now: datetime) -> float:
@@ -459,6 +512,12 @@ def _failed(app: Connection, site_id: int, eid: int, err: Exception, now: dateti
     if store.event_failed(app, event_id=eid, limit=MAX_TRIES):
         store.add_audit(app, site_id=site_id, at=now, actor="code", action="event_parked",
                         ref=ref, detail={"tries": str(MAX_TRIES)})  # fmt: skip
+
+
+def prune_pass(app: Connection, cfg: Config, *, site_id: int, now: datetime) -> int:
+    """Daily: run steps older than trace_days go (ADR-012). Model calls stay: the budget
+    reads them."""
+    return store.prune_traces(app, site_id=site_id, before=now - timedelta(days=cfg.trace_days))
 
 
 def change_check(

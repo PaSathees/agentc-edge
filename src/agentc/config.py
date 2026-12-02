@@ -54,6 +54,7 @@ TIERS = {
 BUDGET = Budget(month_usd=3.0, run_usd=0.05, plan_usd=0.25)
 ACCESS = ("none", "advice", "write")  # never changed; proposals only; written after approval
 SLOTS = tuple(range(9, 17))  # timers the system may use; 1 to 8 stay the owner's
+TRACE_DAYS = 30  # run steps kept (S6); [llm] trace_days
 
 
 @dataclass(frozen=True)
@@ -142,6 +143,7 @@ class Config:
     energy_db: Path
     owner: Owner | None = None  # None: no AGENTC_HUB, so no messages; questions wait in the inbox
     goal: Goal | None = None  # None: no monthly goal set
+    trace_days: int = TRACE_DAYS  # run steps are kept this many days (ADR-012)
 
 
 def load(path: str | Path) -> Config:
@@ -188,6 +190,7 @@ def load(path: str | Path) -> Config:
         energy_db=data / paths.get("energy_db", "energy.db"),
         owner=owner(),
         goal=_goal(raw.get("goal"), carbon is not None, path),
+        trace_days=int(llm.get("trace_days", TRACE_DAYS)),
     )
 
 

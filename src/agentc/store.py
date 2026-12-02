@@ -24,8 +24,8 @@ from agentc.watcher import Event
 # 7: questions.sent. 8: unused v1 tables dropped. 9: chats. 10: chats.reads. 11: plans
 # 12: plan_items.was and becomes. 13: review chats (chats.plan_id, item_id), plan_items.reason
 # 14: assistant chats. 15: groups, group_plugs. 16: habits.matched. 17: plan_items.wh, draws
-# 18: chat_turns.steps, run_id
-SCHEMA_VERSION = 18
+# 18: chat_turns.steps, run_id. 19: traces, steps
+SCHEMA_VERSION = 19
 UNUSED = ("writes", "proposals", "placements", "rules", "weather", "goals", "factors")
 
 SCHEMA = """
@@ -237,6 +237,35 @@ CREATE TABLE IF NOT EXISTS group_plugs (
     plug_mac TEXT PRIMARY KEY REFERENCES plugs(mac),
     group_id INTEGER NOT NULL REFERENCES groups(id),
     pos      INTEGER NOT NULL
+);
+-- One try of an agent run: what started it, what came of it, how long (S6, ADR-012)
+CREATE TABLE IF NOT EXISTS traces (
+    id      INTEGER PRIMARY KEY,
+    site_id INTEGER NOT NULL REFERENCES sites(id),
+    run_id  TEXT NOT NULL,
+    agent   TEXT NOT NULL,
+    cause   TEXT NOT NULL,
+    outcome TEXT NOT NULL DEFAULT '',
+    repeats TEXT NOT NULL DEFAULT '',
+    ts_utc  TEXT NOT NULL,
+    ms      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS traces_run ON traces (site_id, run_id);
+CREATE INDEX IF NOT EXISTS traces_time ON traces (site_id, ts_utc);
+-- Its steps in order; a model step links its llm_calls row (tokens and cost live there)
+CREATE TABLE IF NOT EXISTS steps (
+    trace_id INTEGER NOT NULL REFERENCES traces(id) ON DELETE CASCADE,
+    seq      INTEGER NOT NULL,
+    kind     TEXT NOT NULL
+             CHECK (kind IN ('trigger', 'model', 'tool', 'check', 'send', 'skip')),
+    name     TEXT NOT NULL,
+    at_ms    INTEGER NOT NULL,
+    ms       INTEGER NOT NULL,
+    call_id  INTEGER,
+    status   TEXT NOT NULL CHECK (status IN ('ok', 'error', 'blocked')),
+    given    TEXT NOT NULL DEFAULT '',
+    output   TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (trace_id, seq)
 );
 -- Shadow mode, pause, caps; key-value
 CREATE TABLE IF NOT EXISTS settings (
@@ -979,6 +1008,91 @@ def run_seconds(db: sqlite3.Connection, *, site_id: int, run_ids: Sequence[str]
     sql = f"""SELECT run_id, SUM(latency_ms) FROM llm_calls WHERE site_id = ?
                AND run_id IN ({marks}) GROUP BY run_id"""
     return {run: round(ms / 1000, 1) for run, ms in db.execute(sql, (site_id, *run_ids))}
+
+
+@dataclass(frozen=True)
+class StepRow:
+    """One step of a run (ADR-012). at_ms: from the run's start. call_id: its llm_calls row,
+    for a model step. given and output: short, with addresses and secrets hidden."""
+
+    seq: int
+    kind: str  # trigger, model, tool, check, send or skip
+    name: str
+    at_ms: int
+    ms: int
+    call_id: int | None
+    status: str  # ok, error or blocked
+    given: str
+    output: str
+
+
+@dataclass(frozen=True)
+class TraceRow:
+    """One try of a run, with its steps (empty when listed without them)."""
+
+    id: int
+    run_id: str
+    agent: str
+    cause: str
+    outcome: str
+    repeats: str  # the run a skipped run repeats; "" if none
+    at: datetime
+    ms: int
+    steps: tuple[StepRow, ...] = ()
+
+
+TRACE_FIELDS = "id, run_id, agent, cause, outcome, repeats, ts_utc, ms"
+STEP_FIELDS = "seq, kind, name, at_ms, ms, call_id, status, given, output"
+
+
+def add_trace(
+    db: sqlite3.Connection, *, site_id: int, run_id: str, agent: str, cause: str, outcome: str,
+    repeats: str, at: datetime, ms: int, steps: Sequence[StepRow],
+) -> int:  # fmt: skip
+    """Keep one run try and all its steps, in one transaction; return its id."""
+    with db:
+        (tid,) = db.execute(
+            "INSERT INTO traces (site_id, run_id, agent, cause, outcome, repeats, ts_utc, ms)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+            (site_id, run_id, agent, cause, outcome, repeats, at.astimezone(UTC).isoformat(), ms),
+        ).fetchone()
+        db.executemany(
+            f"INSERT INTO steps (trace_id, {STEP_FIELDS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [(tid, *(getattr(s, f) for f in STEP_FIELDS.split(", "))) for s in steps],
+        )
+    return tid
+
+
+def _trace(row: tuple[Any, ...], steps: tuple[StepRow, ...] = ()) -> TraceRow:
+    tid, run, agent, cause, outcome, repeats, ts, ms = row
+    return TraceRow(tid, run, agent, cause, outcome, repeats, datetime.fromisoformat(ts), ms, steps)
+
+
+def run_traces(db: sqlite3.Connection, *, site_id: int, run_id: str) -> list[TraceRow]:
+    """Every try of one run, oldest first, each with its steps in order."""
+    sql = f"SELECT {TRACE_FIELDS} FROM traces WHERE site_id = ? AND run_id = ? ORDER BY ts_utc, id"
+    found = []
+    for row in db.execute(sql, (site_id, run_id)).fetchall():
+        rows = db.execute(f"SELECT {STEP_FIELDS} FROM steps WHERE trace_id = ? ORDER BY seq",
+                          (row[0],))  # fmt: skip
+        found.append(_trace(row, tuple(StepRow(*s) for s in rows)))
+    return found
+
+
+def traces_since(db: sqlite3.Connection, *, site_id: int, since: datetime) -> list[TraceRow]:
+    """Run tries since a time, oldest first, without their steps (the Activity list)."""
+    sql = f"""SELECT {TRACE_FIELDS} FROM traces WHERE site_id = ? AND ts_utc >= ?
+              ORDER BY ts_utc, id"""
+    return [_trace(r) for r in db.execute(sql, (site_id, since.astimezone(UTC).isoformat()))]
+
+
+def prune_traces(db: sqlite3.Connection, *, site_id: int, before: datetime) -> int:
+    """Delete the run tries older than `before`, with their steps; return how many."""
+    old = "SELECT id FROM traces WHERE site_id = ? AND ts_utc < ?"
+    args = (site_id, before.astimezone(UTC).isoformat())
+    with db:
+        db.execute(f"DELETE FROM steps WHERE trace_id IN ({old})", args)
+        return db.execute("DELETE FROM traces WHERE site_id = ? AND ts_utc < ?", args).rowcount
 
 
 def set_focus(db: sqlite3.Connection, *, chat_id: int, mac: str | None) -> None:

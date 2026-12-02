@@ -1,17 +1,8 @@
 {% extends "base.html" %}
 {% from "_agent.html" import agent %}
-{#- One run (Minimal, S3b-4): what is stored now, each AI call with its numbers, the new input
-    and the output. The step bars and "Save as test case" come with full traces in S6. -#}
-{% block main %}
-<div class="activity trace">
-<a class="back" href="/activity">‹ Activity</a>
-<header class="trace-head"><span class="who-ic">{{ agent(animal, 40) }}</span><div class="head-text"><h1>{{ title }}</h1><span class="caption">{{ who }} · {{ at }} · run {{ run.run_id }}</span></div><span class="chip{% if chip[1] %} {{ chip[1] }}{% endif %}">{{ chip[0] }}</span></header>
-<div class="chips">{% for m in models %}<span class="chip">{{ m }}</span>{% endfor %}</div>
-<div class="grid4">
-  {% for label, value in grid %}<div class="card stat"><span class="caption">{{ label }}</span><b class="num">{{ value }}</b></div>{% endfor %}
-</div>
-{% for s in steps %}
-<p class="grp">AI step {{ loop.index }}</p>
+{#- One run (Minimal, S3b-4, S6): chips, the four numbers, the steps as bars (colour by kind)
+    and the chosen step. A run from before S6 has no steps: each AI call as before. -#}
+{% macro ai_card(s) -%}
 <section class="card step-card">
   {% if s.ok %}
   <span class="caption">{{ s.model }} · {{ "{:,}".format(s.tin) }} in · {{ "{:,}".format(s.tout) }} out · {{ s.took }} · {{ s.usd }}</span>
@@ -24,6 +15,48 @@
   <pre class="code">{{ s.output }}</pre>{% endif %}
   <details><summary>Whole prompt</summary><pre class="code">{{ s.prompt }}</pre></details>
 </section>
+{%- endmacro %}
+{% block main %}
+<div class="activity trace">
+<a class="back" href="/activity">‹ Activity</a>
+<header class="trace-head"><span class="who-ic">{{ agent(animal, 40) }}</span><div class="head-text"><h1>{{ title }}</h1><span class="caption">{{ who }} · {{ at }} · run {{ run.run_id }}</span></div><span class="chip{% if chip[1] %} {{ chip[1] }}{% endif %}">{{ chip[0] }}</span></header>
+<div class="chips">{% for m in (chips if bars else models) %}<span class="chip">{{ m }}</span>{% endfor %}</div>
+<div class="grid4">
+  {% for label, value in grid %}<div class="card stat"><span class="caption">{{ label }}</span><b class="num">{{ value }}</b></div>{% endfor %}
+</div>
+{% if saved %}<p class="toast-line" role="status">{{ icon("check") }}Saved as test case {{ saved }}</p>{% endif %}
+{% if bars %}
+<nav class="card steps" aria-label="Steps">
+  {% for b in bars %}<a class="step-row{% if b.sub %} sub{% endif %}" href="?step={{ b.seq }}"{% if b.seq == pick.seq %} aria-current="true"{% endif %}><span class="step-name">{{ b.name }}</span><span class="track"><span class="bar {{ b.kind }}{% if b.step.status != 'ok' %} {{ b.step.status }}{% endif %}" style="left: {{ b.left }}; width: {{ b.width }}"></span></span><span class="caption mono took">{{ b.took }}</span></a>
+  {% endfor %}
+  <div class="legend caption"><span><i class="key model"></i>AI</span><span><i class="key tool"></i>tool</span><span><i class="key check"></i>check</span><span><i class="key edge"></i>alert or message</span></div>
+</nav>
+{% if tries > 1 %}<p class="caption">Tried {{ tries }} times; the newest try is shown.</p>{% endif %}
+{% if stop %}
+<p class="grp">Why it stopped</p>
+<section class="card step-card">
+  <p class="why">{{ stop.output }}</p>
+  {% if repeats %}<a href="/activity/runs/{{ repeats | urlencode }}">Open the run it repeats ›</a>{% endif %}
+</section>
+{% elif pick.ai %}
+<p class="grp">{{ pick.name }}</p>
+{{ ai_card(pick.ai) }}
+{% else %}
+<p class="grp">{{ pick.name }}</p>
+<section class="card step-card">
+  <span class="caption">{{ kind_words[pick.kind] }} · {{ pick.took }}{% if pick.step.status != "ok" %} · {{ pick.step.status }}{% endif %}</span>
+  {% if pick.step.given %}<span class="label">Input</span>
+  <pre class="code">{{ pick.step.given }}</pre>{% endif %}
+  {% if pick.step.output %}<span class="label">Output</span>
+  <pre class="code">{{ pick.step.output }}</pre>{% endif %}
+</section>
+{% endif %}
+{% else %}
+{% for s in steps %}
+<p class="grp">AI step {{ loop.index }}</p>
+{{ ai_card(s) }}
 {% endfor %}
+{% endif %}
+{% if tok %}<form class="case" method="post" action="/activity/runs/{{ run.run_id | urlencode }}/save"><input type="hidden" name="tok" value="{{ tok }}"><button class="btn btn-primary">{{ icon("check") }}Save as test case</button></form>{% endif %}
 </div>
 {% endblock %}

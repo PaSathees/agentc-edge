@@ -22,7 +22,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 
-from agentc import config, llm, notify, readings, setup, store
+from agentc import config, llm, notify, readings, setup, store, trace
 from agentc.agent_tools import Tools
 from agentc.config import Config
 from agentc.devices.base import describe
@@ -104,6 +104,8 @@ class Run:
             return q
 
 
+AGENT = {"ask": "assistant", "review": "review", "setup": "setup"}  # a run's agent, by run_id
+CAUSE = {"ask": "your question"}  # what starts a chat reply; else "your message"
 RUNS: dict[int, Run] = {}  # chat id -> its reply in progress
 RUNS_LOCK = threading.Lock()
 
@@ -314,11 +316,17 @@ def answer_with(cfg: Config, site: int, chat_id: int, now: datetime, model: Step
         brain = llm.Llm(db, site, cfg.tz, cfg.tiers, cfg.budget, model)
         found = store.chat(db, chat_id=chat_id)
         base = Tools(db, energy, cfg, site, now)
-        r = work((tools or planner_tools)(base), brain, found.reads if found else (),
-                 lambda kind, text: run.put((kind, text)))  # fmt: skip
-        store.add_reads(db, chat_id=chat_id, reads=r.reads)
-        store.add_turn(db, chat_id=chat_id, site_id=site, role="agent", text=r.text, now=now,
-                       steps=r.tools, run_id=run_id)  # fmt: skip
+        kind, said = run_id.partition(":")[0], store.turns(db, chat_id=chat_id)
+        with trace.run(db, site_id=site, run_id=run_id, agent=AGENT.get(kind, kind),
+                       cause=CAUSE.get(kind, "your message"), now=now,
+                       signal=said[-1][2] if said else "") as t:  # fmt: skip
+            r = work((tools or planner_tools)(base), brain, found.reads if found else (),
+                     lambda kind, text: run.put((kind, text)))  # fmt: skip
+            store.add_reads(db, chat_id=chat_id, reads=r.reads)
+            store.add_turn(db, chat_id=chat_id, site_id=site, role="agent", text=r.text,
+                           now=now, steps=r.tools, run_id=run_id)  # fmt: skip
+            trace.note("send", "reply", output=r.text)
+            t.outcome = "drafted a change" if r.draft else "answered"
         if r.draft or not keep_draft:
             store.set_draft(db, chat_id=chat_id, draft=r.draft.to_json() if r.draft else None)
         secs = store.run_seconds(db, site_id=site, run_ids=[run_id]).get(run_id)

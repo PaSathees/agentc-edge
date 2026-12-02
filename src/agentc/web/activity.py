@@ -1,10 +1,11 @@
-"""Activity (Phase 7 S3b-4): what the agents did and what it cost, so the owner can check
-them. Built only from what is already stored: the model calls (llm_calls) and the events.
-Step by step traces come in S6. Also the simple Notifications list (S3b-1; full page S6b).
+"""Activity (Phase 7 S3b-4, S6): what the agents did and what it cost, so the owner can
+check them. Built from the model calls (llm_calls), the run traces and their steps (S6,
+ADR-012) and the events. Also the simple Notifications list (S3b-1; full page S6b).
 
-A run is every call with the same run_id; it belongs to the day of its first call. An
-outage is a time the hub could not do its work: the AI offline (2 or more failed calls in a
-row, like the Home banner), lost contact with the plugs, or the logger stopped."""
+A run is every call and trace with the same run_id; it belongs to the day it started. A run
+from before S6 has calls only. An outage is a time the hub could not do its work: the AI
+offline (2 or more failed calls in a row, like the Home banner), lost contact with the
+plugs, or the logger stopped."""
 
 import json
 import math
@@ -14,15 +15,17 @@ from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 from sqlite3 import Connection
 from typing import Any, Literal
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
-from agentc import readings, store, words
+from agentc import evals, notify, readings, store, trace, words
 from agentc.config import Config
 from agentc.web import home, login
-from agentc.web.deps import SEEN, Cfg, Db, Now, Shell, pages, unread
+from agentc.web.chat import CHIPS
+from agentc.web.deps import SEEN, Cfg, Db, Now, Secret, Shell, Tok, pages, unread
 
 router = APIRouter()
 
@@ -48,6 +51,23 @@ TITLE = {"left_on": "{name} still on at {at}", "unusual_use": "{name} on at an u
          "automation_drift": "{name}: a timer did nothing", "override": "{name} on after its timer",
          "change_point": "{name}: a new device?", "goal_drift": "Heading over the goal",
          "timer_mismatch": "{name}: timers changed on the plug"}  # fmt: skip
+CAUSE = {
+    "left_on": "left on",
+    "unusual_use": "unusual use",
+    "automation_drift": "timer did nothing",
+    "override": "on after its timer",
+    "change_point": "a new device?",
+}  # what started a Housemate run, in words
+STEP = {
+    "trigger": "start",
+    "model": "AI step",
+    "tool": "tool",
+    "check": "check",
+    "send": "message",
+    "skip": "stop",
+}  # a step's kind in words
+WAITING = "waiting for the AI"  # a run's outcome when an AI outage stopped it
+SAVED = "saved_cases.json"  # Save as test case writes here, next to app.db
 RUN_TITLE = {
     "event": "Housemate run",
     "plan": "Weekly plan",
@@ -74,17 +94,22 @@ class Call:
 
 @dataclass
 class Run:
-    """Every call of one run, oldest first."""
+    """Every call and trace of one run, oldest first. A run from before S6 has no trace; a
+    skipped one has no calls."""
 
     run_id: str
     calls: list[Call] = field(default_factory=list[Call])
+    traces: list[store.TraceRow] = field(default_factory=list[store.TraceRow])
 
     @property
     def start(self) -> datetime:
-        return self.calls[0].at
+        return min([*(c.at for c in self.calls[:1]), *(t.at for t in self.traces[:1])])
 
     @property
-    def ms(self) -> int:  # the calls' times added up; tool time is not stored until S6
+    def ms(self) -> int:
+        """Its traces' own time, tools and all; before S6, its calls' times added up."""
+        if self.traces:
+            return sum(t.ms for t in self.traces)
         return sum(c.ms for c in self.calls)
 
     @property
@@ -104,8 +129,12 @@ class Run:
         return not all(c.ok for c in self.calls)
 
     @property
+    def agent(self) -> str:
+        return self.calls[0].agent if self.calls else self.traces[0].agent
+
+    @property
     def animal(self) -> str:
-        return ANIMAL.get(self.calls[0].agent, "hub")
+        return ANIMAL.get(self.agent, "hub")
 
     @property
     def models(self) -> list[str]:
@@ -147,6 +176,9 @@ def load(db: Connection, site: int, start: datetime, now: datetime,
     runs: dict[str, Run] = {}
     for c in every:
         runs.setdefault(c.run_id, Run(c.run_id)).calls.append(c)
+    for tr in store.traces_since(db, site_id=site, since=start - LOOKBACK):
+        if tr.at <= now:
+            runs.setdefault(tr.run_id, Run(tr.run_id)).traces.append(tr)
     outages = ai_outages(every) + _hub_outages(db, site, start - HUB_LOOKBACK, energy)
     return Activity(
         calls=[c for c in every if c.at >= start],
@@ -294,26 +326,57 @@ def activity(request: Request, cfg: Cfg, now: Now, data: Db, period: Period = "t
 
 @router.get("/activity/runs/{run_id:path}", response_class=HTMLResponse,
             dependencies=[login.Owner, Shell])  # fmt: skip
-def run_page(request: Request, run_id: str, cfg: Cfg, now: Now, data: Db) -> HTMLResponse:
-    """One run: its numbers, then each call with its new input and its output."""
+def run_page(request: Request, run_id: str, cfg: Cfg, now: Now, data: Db, key: Secret,
+             step: int = 0, saved: int = 0) -> HTMLResponse:  # fmt: skip
+    """One run: its chips and numbers, its steps as bars and the chosen one (?step=N); a run
+    from before S6 shows each AI call with its new input and its output."""
     db, site = data
     found = store.run_calls(db, site_id=site, run_id=run_id)
-    if not found:
+    traces = store.run_traces(db, site_id=site, run_id=run_id)
+    if not found and not traces:
         raise HTTPException(404, "No such run.")
-    zone, run = ZoneInfo(cfg.tz), Run(run_id, [_call(row) for row, _, _ in found])
+    zone = ZoneInfo(cfg.tz)
+    run = Run(run_id, [_call(row) for row, _, _ in found], traces)
     actions = store.last_actions(db, site_id=site, refs=[run_id])
     title = _titles(db, site, [run], _names(cfg, db, site), zone)[run_id]
-    steps = [{"model": short_model(c.model), "tin": c.tokens_in, "tout": c.tokens_out,
-              "took": took(c.ms), "usd": money(c.usd), "ok": c.ok,
-              "input": _new_input(prompt), "output": _output(output), "prompt": _pretty(prompt)}
-             for c, (_, prompt, output) in zip(run.calls, found, strict=True)]  # fmt: skip
-    return pages.TemplateResponse(request, "activity_run.html", {
+    calls = {c.id: _ai_step(c, prompt, output) for c, (_, prompt, output) in
+             zip(run.calls, found, strict=True)}  # fmt: skip
+    chip = _chip(run, actions)
+    last = traces[-1] if traces else None
+    view: dict[str, Any] = {
         "title": title, "page": "activity", "run": run, "animal": run.animal,
-        "who": NAME[run.animal], "at": home.since(run.start, now, zone),
-        "chip": _chip(run, actions), "models": list(dict.fromkeys(c.model for c in run.calls)),
+        "who": NAME[run.animal], "at": home.since(run.start, now, zone), "chip": chip,
+        "models": list(dict.fromkeys(c.model for c in run.calls)), "steps": list(calls.values()),
         "grid": [("time", took(run.ms)), ("AI calls", str(len(run.calls))),
                  ("tokens", short(run.tokens_in + run.tokens_out)), ("cost", money(run.usd))],
-        "steps": steps})  # fmt: skip
+        "saved": f"RUN-{run_id}" if saved else "",
+        "tok": notify.token(key, "case", run_id) if found and not run.failed else ""}  # fmt: skip
+    if last is not None:
+        view |= _step_bars(last, calls, step, len(traces))
+        view["chips"] = [
+            *(short_model(m) for m in view["models"]),
+            f"trigger: {_cause(last.cause)}",
+            *([last.outcome] if last.outcome and last.outcome != chip[0] else []),
+        ]
+    return pages.TemplateResponse(request, "activity_run.html", view)
+
+
+@router.post("/activity/runs/{run_id:path}/save", dependencies=[login.Owner])
+def save_case(run_id: str, tok: Tok, cfg: Cfg, key: Secret, data: Db) -> RedirectResponse:
+    """Keep this run as a test case (S6): its replies in the recorded evals' shape."""
+    if not notify.valid(key, tok, "case", run_id):
+        raise HTTPException(403, "Not a form from this hub")
+    db, site = data
+    run = Run(run_id, [_call(r) for r, _, _ in store.run_calls(db, site_id=site, run_id=run_id)])
+    try:
+        expect = _chip(run, store.last_actions(db, site_id=site, refs=[run_id]))[0]
+        evals.save_case(db, site_id=site, run_id=run_id, expect=expect,
+                        path=cfg.app_db.parent / SAVED)  # fmt: skip
+    except (LookupError, IndexError):
+        raise HTTPException(404, "No run with answers to keep.") from None
+    except ValueError:  # saved_cases.json is not JSON: left as it is for the owner to fix
+        raise HTTPException(409, f"{SAVED} could not be read.") from None
+    return RedirectResponse(f"/activity/runs/{quote(run_id, safe='')}?saved=1", status_code=303)
 
 
 @router.get("/activity/outages/{key}", response_class=HTMLResponse,
@@ -325,17 +388,34 @@ def outage_page(request: Request, key: str, cfg: Cfg, now: Now, data: Db) -> HTM
     kind, _, ref = key.partition("-")
     if not ref.isdigit():
         raise HTTPException(404, "No such outage.")
-    steps: list[dict[str, str]] = []
+    steps: list[dict[str, Any]] = []
     if kind == "ai":
         since = store.llm_call_at(db, site_id=site, call_id=int(ref))
         calls = [_call(row) for row in store.llm_calls(db, site_id=site, since=since or now)]
         out = next((o for o in ai_outages(calls) if o.key == key), None)
         if out is None:
             raise HTTPException(404, "No such outage.")
-        failed = [c for c in calls if not c.ok and out.start <= c.at < (out.end or now)]
-        titles = _titles(db, site, [Run(c.run_id, [c]) for c in failed], names, zone)
-        steps += [{"at": home.since(c.at, now, zone), "text": "AI call failed",
-                   "run": titles[c.run_id], "href": c.run_id} for c in failed]  # fmt: skip
+        end = out.end or now
+        failed = [c for c in calls if not c.ok and out.start <= c.at < end]
+        waited = [tr for tr in store.traces_since(db, site_id=site, since=out.start - LOOKBACK)
+                  if tr.outcome == WAITING and tr.at < end
+                  and tr.at + timedelta(milliseconds=tr.ms) >= out.start]  # fmt: skip
+        titles = _titles(db, site, [Run(c.run_id, [c]) for c in failed]
+                         + [Run(tr.run_id, traces=[tr]) for tr in waited], names, zone)  # fmt: skip
+        steps += [
+            {
+                "at": home.since(c.at, now, zone),
+                "text": "AI call failed",
+                "run": titles[c.run_id],
+                "href": c.run_id,
+                "when": c.at,
+            }
+            for c in failed
+        ]
+        steps += [{"at": home.since(tr.at, now, zone), "text": "Alert waited",
+                   "run": titles[tr.run_id], "href": tr.run_id, "when": tr.at}
+                  for tr in waited]  # fmt: skip
+        steps.sort(key=lambda s: s["when"])
         back = "AI back"
     else:
         e = store.events_by_id(db, site_id=site, ids=[int(ref)]).get(int(ref))
@@ -373,8 +453,11 @@ def _keep(run: Run, show: str, actions: dict[str, str]) -> bool:
 
 def _chip(run: Run, actions: dict[str, str]) -> tuple[str, str]:
     """The status chip: its words and its look (bad, warn or plain)."""
-    if not run.calls[-1].ok:
+    if run.calls and not run.calls[-1].ok:
         return "failed", "bad"
+    if not run.calls:  # stopped before any AI call: skipped, or over budget
+        outcome = run.traces[-1].outcome or "done"
+        return outcome, "warn" if outcome == WAITING else ""
     if run.animal == "housemate":
         action = actions.get(run.run_id)
         return CHIP.get(action, (action, "")) if action else ("done", "")
@@ -388,7 +471,7 @@ def _titles(db: Connection, site: int, runs: list[Run], names: dict[str, str], z
     ids = {r.run_id: int(ref) for r in runs
            if (p := r.run_id.partition(":"))[0] == "event" and (ref := p[2]).isdigit()}  # fmt: skip
     events = store.events_by_id(db, site_id=site, ids=list(ids.values()))
-    asks = [r.calls[0].id for r in runs if r.run_id.startswith("ask:")]
+    asks = [r.calls[0].id for r in runs if r.run_id.startswith("ask:") and r.calls]
     prompts = store.llm_prompts(db, call_ids=asks)
     titles: dict[str, str] = {}
     for r in runs:
@@ -399,7 +482,7 @@ def _titles(db: Connection, site: int, runs: list[Run], names: dict[str, str], z
             at = home.hm(e.start, zone)
             titles[r.run_id] = words_.format(name=names.get(e.plug_mac or "", "Home"), at=at)
         elif kind == "ask":
-            titles[r.run_id] = _question(prompts.get(r.calls[0].id, ""))
+            titles[r.run_id] = _question(prompts.get(r.calls[0].id, "") if r.calls else "")
         else:
             titles[r.run_id] = RUN_TITLE.get(kind, r.run_id)
     return titles
@@ -425,7 +508,7 @@ def _question(prompt: str) -> str:
     for m in reversed(_messages(prompt)):
         if isinstance(m, dict) and m.get("role") == "user":
             content = m.get("content", "")
-            said = content if isinstance(content, str) else _blocks(content, only_text=True)
+            said = content if isinstance(content, str) else trace.text_of(content, only_text=True)
             if said:
                 return f"“{said[:ASK_MAX]}…”" if len(said) > ASK_MAX else f"“{said}”"
     return "Question"
@@ -435,12 +518,12 @@ def _new_input(prompt: str) -> str:
     """What is new in this step: the last message of the conversation."""
     messages = _messages(prompt)
     last = messages[-1] if messages else None
-    return _blocks(last.get("content", "")) if isinstance(last, dict) else "(nothing new)"
+    return trace.text_of(last.get("content", "")) if isinstance(last, dict) else "(nothing new)"
 
 
 def _output(output: str | None) -> str | None:
     """The reply's words and tool calls; None when the call failed."""
-    return None if output is None else _blocks(_load(output)) or "(no text)"
+    return None if output is None else trace.text_of(_load(output)) or "(no text)"
 
 
 def _pretty(prompt: str) -> str:
@@ -449,36 +532,63 @@ def _pretty(prompt: str) -> str:
     return data if isinstance(data, str) else json.dumps(data, indent=2, ensure_ascii=False)
 
 
-def _blocks(content: Any, only_text: bool = False) -> str:
-    """Content blocks as plain text: words, tool calls and tool results; thinking left out.
-    Anything else shows as its JSON."""
-    if isinstance(content, str):
-        return content
-    if not isinstance(content, list):
-        return json.dumps(content, ensure_ascii=False)
-    out: list[str] = []
-    for b in content:
-        kind = b.get("type") if isinstance(b, dict) else None
-        if kind == "text":
-            out.append(str(b.get("text", "")))
-        elif only_text or kind == "thinking":
-            continue
-        elif kind == "tool_use":
-            out.append(f"{b.get('name', '?')} {json.dumps(b.get('input', {}), ensure_ascii=False)}")
-        elif kind == "tool_result":
-            body = b.get("content", "")
-            out.append("[tool result] " + (body if isinstance(body, str) else json.dumps(body)))
-        else:
-            out.append(json.dumps(b, ensure_ascii=False))
-    return "\n".join(out)
+def _ai_step(c: Call, prompt: str, output: str | None) -> dict[str, Any]:
+    """One AI call as the page shows it: numbers, the new input, the output, the prompt."""
+    return {"model": short_model(c.model), "tin": c.tokens_in, "tout": c.tokens_out,
+            "took": took(c.ms), "usd": money(c.usd), "ok": c.ok, "input": _new_input(prompt),
+            "output": _output(output), "prompt": _pretty(prompt)}  # fmt: skip
+
+
+def _step_bars(tr: store.TraceRow, calls: dict[int, dict[str, Any]], chosen: int, tries: int
+          ) -> dict[str, Any]:  # fmt: skip
+    """The newest try's steps as bars, placed by start and length in % of the run, and the
+    chosen step (?step=N): the first AI step by default, else the first step."""
+    span, n = max(tr.ms, 1), 0
+    rows = []
+    for s in tr.steps:
+        n += s.kind == "model"
+        if s.kind == "model":
+            name = f"AI step {n}"
+        else:  # tools as the chat chips say them; the trigger as its chip
+            plain = s.name.replace("_", " ")
+            name = _cause(s.name) if s.kind == "trigger" else CHIPS.get(s.name, plain)
+        rows.append({"seq": s.seq, "kind": s.kind, "name": name, "sub": s.kind == "tool",
+                     "left": _pct(s.at_ms, span), "width": _pct(s.ms, span), "took": took(s.ms),
+                     "step": s, "ai": calls.get(s.call_id or -1)})  # fmt: skip
+    if not rows:  # no steps kept: the page shows the AI calls as before S6
+        return {"bars": [], "pick": None, "stop": None, "repeats": "", "tries": tries,
+                "kind_words": STEP}  # fmt: skip
+    pick = next((r for r in rows if r["seq"] == chosen), None) or next(
+        (r for r in rows if r["kind"] == "model"), rows[0])  # fmt: skip
+    stop = next((s for s in tr.steps if s.kind == "skip"), None)
+    return {"bars": rows, "pick": pick, "stop": stop, "repeats": tr.repeats, "tries": tries,
+            "kind_words": STEP}  # fmt: skip
+
+
+def _cause(cause: str) -> str:
+    """What started a run, in words: "left_on" reads "left on"."""
+    return CAUSE.get(cause, cause.replace("_", " "))
+
+
+def _pct(ms: int, span: int) -> str:
+    """A share of the run as CSS, e.g. 68.8%."""
+    return f"{min(100.0, ms / span * 100):.1f}".removesuffix(".0") + "%"
 
 
 def _run_row(run: Run, title: str, actions: dict[str, str]) -> dict[str, Any]:
     """A run as a row. A run that failed and then worked says how many calls failed."""
     chip, look = _chip(run, actions)
     bad = sum(not c.ok for c in run.calls)
-    parts = [" + ".join(run.models), tokens(run.tokens_in + run.tokens_out), took(run.ms),
-             money(run.usd), *([f"{bad} failed"] if bad and run.calls[-1].ok else [])]  # fmt: skip
+    if not run.calls:
+        parts = ["no AI call", took(run.ms)]
+    else:
+        parts = [
+            " + ".join(run.models),
+            tokens(run.tokens_in + run.tokens_out),
+            took(run.ms),
+            money(run.usd),
+            *([f"{bad} failed"] if bad and run.calls[-1].ok else []),
+        ]
     return {"at": run.start, "kind": "run", "href": run.run_id, "animal": run.animal,
             "title": title, "line": " · ".join(parts), "chip": chip, "look": look}  # fmt: skip
 
