@@ -99,6 +99,9 @@ class Draft:
     saving: str  # what_if's words; "" for keep
     reason: str = ""  # keep: the owner's reason
     used: int = 0  # days the change would have got in the way, of the 14 replayed
+    wh: int | None = None  # Wh a month the change saves (net); None for keep
+    after: str = ""  # the timer after the change, in words
+    draws: str = ""  # the watts behind the saving, in words
 
     @property
     def ready(self) -> bool:
@@ -227,8 +230,10 @@ def parse(raw: dict[str, Any], t: PlanTools, scope: Scope) -> Draft:
     if action == "change" and not planner.ready(r):
         raise ValueError("it would have got in the way on some days: use anyway, after the"
                          " owner agrees, or find another time")  # fmt: skip
-    return Draft(action, item.id, plug, name, change, in_words(t, plug, change), r.text(),
-                 used=r.used_days)  # fmt: skip
+    before, after = timer_words(t, plug, change)
+    return Draft(action, item.id, plug, name, change, f"{before} to {after}", r.text(),
+                 used=r.used_days, wh=round(r.net_kwh * 1000), after=after,
+                 draws=r.draws())  # fmt: skip
 
 
 def _change(raw: dict[str, Any], t: PlanTools, scope: Scope, item: store.PlanItem | None = None
@@ -298,9 +303,14 @@ def checked(t: PlanTools, plug: str, change: planner.Change) -> tuple[planner.Wh
     return r, (bad or "").split(": ", 1)[-1]
 
 
-def in_words(t: PlanTools, plug: str, change: planner.Change) -> str:
+def timer_words(t: PlanTools, plug: str, change: planner.Change) -> tuple[str, str]:
+    """The plug's timer now and after the change, in the owner's words."""
     mac = store.plug_mac(t.base.app, name=plug) or ""
-    before, after = planner.before_after(change, store.load_timers(t.base.app, mac=mac))
+    return planner.before_after(change, store.load_timers(t.base.app, mac=mac))
+
+
+def in_words(t: PlanTools, plug: str, change: planner.Change) -> str:
+    before, after = timer_words(t, plug, change)
     return f"{before} to {after}"
 
 

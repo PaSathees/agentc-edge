@@ -124,6 +124,25 @@ def month_tou_lkr(counter: list[tuple[datetime, float]], tariff: TimeOfUse, *, t
     return tariff.fixed + sum(used)
 
 
+def block_rate(month_kwh: float, tariff: tuple[Schedule, ...], *, levy: float = 0.0) -> float:
+    """LKR for one more kWh in a month of month_kwh: the rate of the band it falls in, levy
+    in. Not the fixed charges or the move to the next schedule: those would price one kWh
+    as a new bill (at 61 kWh, over LKR 1,000)."""
+    schedule = next((s for s in tariff if s.up_to is None or month_kwh <= s.up_to), tariff[-1])
+    band = next((b for b in schedule.bands if b.up_to is None or month_kwh <= b.up_to),
+                schedule.bands[-1])  # fmt: skip
+    return band.rate / (1 - levy)
+
+
+def tou_mean_rate(tariff: TimeOfUse, *, levy: float = 0.0) -> float:
+    """LKR per kWh over a day under time of use: each rate for the hours it runs, levy in."""
+    periods = sorted(tariff.periods, key=lambda p: p.start)
+    starts = [int(p.start[:2]) * 60 + int(p.start[3:]) for p in periods]
+    ends = [*starts[1:], starts[0] + 24 * 60]  # the last runs round to the first
+    day = sum(p.rate * (end - start) for p, start, end in zip(periods, starts, ends, strict=True))
+    return day / (24 * 60) / (1 - levy)
+
+
 def saving_lkr(
     month_kwh: float, saved_kwh: float, tariff: tuple[Schedule, ...], *, levy: float = 0.0
 ) -> float:

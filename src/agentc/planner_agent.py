@@ -93,6 +93,8 @@ class Item:
     after: str
     ready: bool = True  # False: it would have cut real use, so only to talk over
     action: str = ""  # the action, for an item the owner does
+    wh: int | None = None  # Wh a month it saves (net)
+    draws: str = ""  # the watts behind the saving, in words
 
     def change_json(self) -> str:
         """How the item is stored: the timer change, or the action."""
@@ -232,8 +234,9 @@ class PlanTools:
             return None
         saving = (f"Saves about {worth(b.cfg, wh / 1000, b.now, digits=2)} a month, the power "
                   f"it drew while idle over {days} days.")  # fmt: skip
+        draws = planner.idle_draws(b.energy, dev, plug, end=b.now)
         return planner.Candidate("", plug, mac, dev.name, None, ACTION, wh, 2, f"{mac}|action",
-                                 True, saving)  # fmt: skip
+                                 True, saving, draws)  # fmt: skip
 
     def _timers(self, mac: str) -> list[Any]:
         return [t for t in store.load_timers(self.base.app, mac=mac)
@@ -256,7 +259,7 @@ class PlanTools:
         cost = r.used_days + (1 if c.kind == "add_pair" else 0)
         name = config.device(self.base.cfg, plug).name
         return planner.Candidate("", plug, mac, name, c, "", round(r.net_kwh * 1000), cost, spot,
-                                 planner.ready(r), r.text())  # fmt: skip
+                                 planner.ready(r), r.text(), r.draws())  # fmt: skip
 
     def result(self, plug: str, mac: str, c: planner.Change) -> planner.WhatIf:
         b = self.base
@@ -443,10 +446,10 @@ def _bad(text: Any, names: list[str], facts: str) -> str:  # noqa: ANN401 (the m
 def _item(c: planner.Candidate, why: str, t: PlanTools) -> Item:
     if c.change is None:
         return Item(c.plug, c.mac, None, why or f"{c.device} idles when you are not using it.",
-                    c.saving, "", c.action, c.ready, c.action)  # fmt: skip
+                    c.saving, "", c.action, c.ready, c.action, c.wh, c.draws)  # fmt: skip
     before, after = planner.before_after(c.change, store.load_timers(t.base.app, mac=c.mac))
     return Item(c.plug, c.mac, c.change, why or f"{c.device}: {before} to {after}.", c.saving,
-                before, after, c.ready)  # fmt: skip
+                before, after, c.ready, wh=c.wh, draws=c.draws)  # fmt: skip
 
 
 def _list(raw: Any, why: list[str], name: str) -> list[Any]:  # noqa: ANN401 (the model's JSON)
@@ -480,7 +483,7 @@ def save(app: Any, plan_: Plan, *, site_id: int, cfg: Config, now: datetime) -> 
     if not plan_.done:
         return None
     week = plan_week(now, tz=cfg.tz)
-    items = [(i.mac, i.change_json(), i.why, i.saving, i.ready, i.before, i.after)
+    items = [(i.mac, i.change_json(), i.why, i.saving, i.ready, i.before, i.after, i.wh, i.draws)
              for i in plan_.items]  # fmt: skip
     return store.add_plan(app, site_id=site_id, week=week, summary=plan_.summary, items=items,
                           now=now)  # fmt: skip

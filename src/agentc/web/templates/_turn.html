@@ -1,1 +1,5 @@
+{%- from "_agent.html" import agent -%}
+{#- One message. A chat whose view sets turn_animal shows that agent above its messages
+    (the plan chat now; every chat in S5). -#}
+{% if role == "agent" and turn_animal is defined and turn_animal %}<div class="by">{{ agent(turn_animal, 22) }}<b>{{ turn_animal | capitalize }}</b></div>{% endif %}
 <div class="bubble {{ role }}"{% if role == "agent" %} data-say{% endif %}>{{ text }}</div>

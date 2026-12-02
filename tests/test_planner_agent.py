@@ -239,6 +239,9 @@ def test_the_plan_is_saved_once_a_week_with_its_actions():
     assert planner_agent.save(tools.app, p, site_id=1, cfg=cfg, now=evals.SUNDAY) is None
     first = store.plan_items(tools.app, plan_id=1)[0]
     assert json.loads(first.change) == {"kind": "action", "do": planner_agent.ACTION}
+    assert [(i.wh, i.draws) for i in store.plan_items(tools.app, plan_id=1)] == [
+        (i.wh, i.draws) for i in p.items]  # fmt: skip
+    assert first.wh and first.wh > 0 and first.draws.startswith("Draws about")
     later = evals.SUNDAY + timedelta(days=7)
     assert planner_agent.save(tools.app, replace(p, done=False), site_id=1, cfg=cfg,
                               now=later) is None  # fmt: skip
@@ -291,7 +294,7 @@ def test_an_action_said_not_now_to_or_seen_too_short_is_not_offered(monkeypatch)
     mac = evals.PRINTER[1]
     store.add_plan(tools.app, site_id=1, week="2026-11-02", summary="s", now=evals.SUNDAY,
                    items=[(mac, planner_agent.action_json(planner_agent.ACTION), "w", "s",
-                           True, "", "")])  # fmt: skip
+                           True, "", "", 0, "")])  # fmt: skip
     store.decide_item(tools.app, item_id=1, status="not_now", now=evals.SUNDAY)
     assert t._action(evals.PRINTER[0], mac) is None  # pyright: ignore[reportPrivateUsage]
     monkeypatch.setattr(planner, "idle_wh", lambda *a, **k: (5000, 6))  # noqa: ARG005
@@ -324,7 +327,7 @@ def test_week_notes_hold_notes_answers_and_not_nows():
     store.answer_question(app, question_id=1, answer=1, now=week + timedelta(days=2))
     store.add_plan(app, site_id=1, week="2026-11-02", summary="s", now=week,
                    items=[(mac, planner.Change("remove_timer", slot=2).to_json(), "w", "s",
-                           True, "", "")])  # fmt: skip
+                           True, "", "", 0, "")])  # fmt: skip
     store.decide_item(app, item_id=1, status="not_now", now=week)
     text = planner_agent.PlanTools(tools, week).week_notes()
     assert text == ("Note: The box idled all morning.\n"

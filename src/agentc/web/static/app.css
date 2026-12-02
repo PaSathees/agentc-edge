@@ -470,3 +470,65 @@ select.in { appearance: auto; }
 .timeline-list .row { min-height: 48px; }
 .timeline-list .at { width: 72px; flex: none; }
 .timeline-list a { color: var(--green); }
+
+/* Plan (Minimal, S4): the month against the goal, the fixes, what was done */
+.plan { display: flex; flex-direction: column; gap: 14px; }
+.plan h1 { margin: 0; }
+.plan .title-row { padding-right: 52px; }  /* the bell sits top right */
+.plan .card { display: flex; flex-direction: column; gap: 10px; margin: 0; border-radius: 20px; }
+.plan .card p { margin: 0; }
+.plan .caption { color: var(--ink-muted); }
+.planner { display: inline-flex; align-items: center; gap: 6px; }
+.summary-line { margin: 0; }
+.bars { position: relative; display: flex; flex-direction: column; gap: 10px; }
+.bar-row { display: flex; align-items: center; gap: 10px; }
+.bar-row > .caption { width: 78px; flex: none; }
+.bar-row > b { width: 40px; text-align: right; }
+.bar-row .track { flex: 1; height: 12px; border-radius: 6px; background: var(--surface-sunk);
+  position: relative; }
+.bar-row .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; }
+.fill.as-is { background: var(--warn-strong); }
+.fill.with-all { background: var(--green); }
+.bars .mark { position: absolute; top: -6px; bottom: -6px; border-left: 2px dashed var(--ink);
+  left: calc(88px + (100% - 138px) * var(--at) / 100); }
+.month .table { display: grid; grid-template-columns: auto repeat(var(--cols), auto);
+  justify-content: space-between; gap: 6px 10px; font-size: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+.month .table > * { text-align: right; white-space: nowrap; }
+@media (max-width: 400px) { .month .table { font-size: 13px; gap: 6px 8px; } }
+.month .table > .name { text-align: left; }
+.month .table .save { color: var(--green); }
+.month .table .head.save { font-weight: 600; }
+.month .key { display: flex; flex-wrap: wrap; gap: 4px 14px; border-top: 1px solid var(--line);
+  padding-top: 8px; }
+.goal-key { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+.goal-key line { stroke: var(--ink); stroke-width: 2; stroke-dasharray: 3 2; }
+.fix-head { display: flex; align-items: center; gap: 12px; }
+.fix-head .ic, .done-row .ic { width: 40px; height: 40px; border-radius: 12px; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--kind-tint, var(--surface-sunk)); color: var(--kind, var(--ink-muted)); }
+.fix-head .main, .done-row .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.fix-head .main .caption { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.fix-head .i.on { color: var(--green); }
+.fix-head .save { text-align: right; display: flex; flex-direction: column; }
+.fix-head .save b { color: var(--green); font-size: 18px; line-height: 24px; }
+.fix-head .save .caption { white-space: nowrap; }
+.plan .actions, .change-card .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.plan .actions form, .plan .done-row form, .change-card form { margin: 0; }
+.plan .btn, .change-card .btn { margin: 0; }
+.plan .card.done-row { flex-direction: row; align-items: center; gap: 12px; padding: 12px 16px; }
+.done-row .ic { width: 36px; height: 36px; }
+.done-row > .save { text-align: right; display: flex; flex-direction: column; }
+.talk-all { align-self: stretch; color: var(--green); background: var(--surface); }
+
+/* chats: the agent above its messages (plan chat now, every chat in S5) */
+.chat .by { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-muted); }
+.chat .by b { color: var(--ink); }
+.chat .by + .bubble { margin-left: 28px; }
+.chat .change-card { display: flex; flex-direction: column; gap: 10px; }
+.chat .change-card p { margin: 0; }
+.change-row { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line);
+  border-radius: 14px; padding: 10px 12px; }
+.change-row > .i { color: var(--green); }
+.change-row .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.change-row .save { color: var(--green); }
+.change-card .btn { width: auto; min-height: 40px; }

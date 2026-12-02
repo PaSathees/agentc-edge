@@ -470,12 +470,12 @@ def review_case(cfg: Config) -> tuple[Config, planner_agent.PlanTools]:
     store.add_plan(tools.app, site_id=1, week="2026-11-09", summary="Three changes.",
                    now=SUNDAY, items=[
         (BOX[1], BOX_MOVE.to_json(), "Nobody uses it before 09:30.", "Saves about 0.08 kWh.",
-         True, "On at 06:00, every day", "On at 09:30, every day"),
+         True, "On at 06:00, every day", "On at 09:30, every day", 80, ""),
         (TV[1], TV_MOVE.to_json(), "It idles late.", "Saves about 0.06 kWh. In use in the new"
          " off time on 3 of 14 days.", False, "Off at 01:00, every day",
-         "Off at 23:30, every day"),
+         "Off at 23:30, every day", 60, ""),
         (PRINTER[1], planner_agent.action_json(planner_agent.ACTION), "It idles.",
-         "Saves about 3.55 kWh.", True, "", planner_agent.ACTION)])  # fmt: skip
+         "Saves about 3.55 kWh.", True, "", planner_agent.ACTION, 3550, "")])  # fmt: skip
     return pcfg, review.tools_for(tools)
 
 

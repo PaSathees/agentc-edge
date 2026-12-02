@@ -1,4 +1,4 @@
-"""The Plan tab (5b5): the week's plan, with Do it, Done and Not now on each item.
+"""The Plan tab (5b5, Minimal look S4): the week's plan, with Do it, Done and Not now.
 
 Do it sends a timer change through the Actuator, with all its checks; Done marks an action
 the owner does by hand; Not now keeps a change away for 30 days. An item that cut real use
@@ -9,8 +9,11 @@ anywhere else cannot put its own words on the page.
 """
 
 import json
+import math
+import re
 import threading
-from datetime import datetime
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 from sqlite3 import Connection
 from typing import Any
 from urllib.parse import quote
@@ -21,6 +24,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from agentc import actuator, config, goal, jobs, notify, planner, store
 from agentc.config import Config
+from agentc.web import home
 from agentc.web.deps import Cfg, Connect, Db, Now, Secret, Shell, Tok, pages
 from agentc.web.login import Owner
 
@@ -43,12 +47,6 @@ def month_status(db: Connection, cfg: Config, site: int, now: datetime) -> goal.
     return month
 
 
-def month_line(db: Connection, cfg: Config, site: int, now: datetime) -> tuple[str, str]:
-    """month_status as one line and its state; ("", "") without one."""
-    month = month_status(db, cfg, site, now)
-    return (month.text(tz=cfg.tz), month.state) if month else ("", "")
-
-
 def open_count(db: Connection, site: int) -> tuple[int, int]:
     """The newest plan's open items, and all its items: for the inbox line."""
     latest = store.latest_plan(db, site_id=site)
@@ -59,25 +57,175 @@ def open_count(db: Connection, site: int) -> tuple[int, int]:
 @router.get("/plan", response_class=HTMLResponse, dependencies=[Shell])
 def plan_page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, said: str = "",
               sig: str = "") -> HTMLResponse:  # fmt: skip
-    """The newest plan, each item with its buttons, and the timer changes that can still be
-    put back."""
+    """The newest plan (Minimal, S4): the month against the goal in kWh, LKR and kg, each
+    open fix with its saving, the watts behind it and its buttons, then what was done."""
     db, site = data
     zone = ZoneInfo(cfg.tz)
-    names = {mac: config.device(cfg, plug).name
-             for plug, mac in store.plug_macs(db, site_id=site).items()}  # fmt: skip
+    r = config.rates(cfg)
+    looks = _looks(cfg, db, site)
     latest = store.latest_plan(db, site_id=site)
-    items = [_row(i, names, key) for i in store.plan_items(db, plan_id=latest[0])] if latest else []
-    undo = [{"name": config.device(cfg, plug).name, "what": _what(detail),
-             "until": f"{(at + actuator.UNDO_FOR).astimezone(zone):%a %d %b %H:%M}",
-             "url": f"/plan/undo/{wid}", "tok": notify.token(key, "plan_undo", wid)}
-            for wid, plug, detail, at in _undoable(db, site, now)]  # fmt: skip
-    goal, state = month_line(db, cfg, site, now)
-    made = f"{datetime.fromisoformat(latest[3]).astimezone(zone):%a %d %b %H:%M}" if latest else ""
+    items = store.plan_items(db, plan_id=latest[0]) if latest else []
+    fixes = [_fix(i, looks, key, r) for i in items if i.status == "open"]
+    undo = {wid: {"name": config.device(cfg, plug).name, "what": _what(detail),
+                  "until": f"{(at + actuator.UNDO_FOR).astimezone(zone):%a %d %b %H:%M}",
+                  "url": f"/plan/undo/{wid}", "tok": notify.token(key, "plan_undo", wid),
+                  "item": _item_of(detail)}
+            for wid, plug, detail, at in _undoable(db, site, now)}  # fmt: skip
+    by_item = {u["item"]: wid for wid, u in undo.items() if u["item"] is not None}
+    earlier = [{**_fix(i, looks, key, r), "undo": undo.pop(by_item[i.id], None)
+                if i.id in by_item else None,  # the fix and its undo are one row
+                "when": f"done {datetime.fromisoformat(i.decided).astimezone(zone):%d %b}"}
+               for i in store.done_items(db, site_id=site)]  # fmt: skip
+    month = month_status(db, cfg, site, now) if latest and r.kg is not None else None
+    made = ""
+    if latest:
+        at = datetime.fromisoformat(latest[3]).astimezone(zone)
+        made = f"{at:%A %H:%M}" if now - at < timedelta(days=7) else f"{at:%d %b %H:%M}"
     shown = said[:TOO_LONG] if notify.valid(key, sig, "said", said) else ""
     return pages.TemplateResponse(request, "plan.html", {
         "title": "Plan", "page": "plan", "plan": latest, "summary": latest[2] if latest else "",
-        "made": made, "items": items, "undo": undo, "goal": goal, "goal_state": state,
-        "said": shown})  # fmt: skip
+        "made": made, "fixes": fixes, "earlier": earlier, "undo": list(undo.values()),
+        "month": _month(month, fixes, r) if month else None, "said": shown})  # fmt: skip
+
+
+# numbers: every LKR and kg is kWh x one rate from config.toml, so the rows always add up
+
+
+@dataclass(frozen=True)
+class Worth:
+    """kWh with its LKR and kg CO2e at the config rates; None where a rate is not set."""
+
+    kwh: float
+    lkr: float | None
+    kg: float | None
+
+
+def worth(kwh: float, r: config.Rates) -> Worth:
+    return Worth(kwh, kwh * r.lkr if r.lkr is not None else None,
+                 kwh * r.kg if r.kg is not None else None)  # fmt: skip
+
+
+def month_table(as_is_kwh: float, saves_kwh: list[float], r: config.Rates
+                ) -> dict[str, Worth]:  # fmt: skip
+    """The month as is, with all the fixes, and what they save: You save is the fixes' sum,
+    With all is As is less it, in every row."""
+    save = sum(saves_kwh)
+    return {"as_is": worth(as_is_kwh, r), "with_all": worth(as_is_kwh - save, r),
+            "save": worth(save, r)}  # fmt: skip
+
+
+def scale(values: list[float]) -> tuple[float, float]:
+    """Where the bars start and end. They start at a round number at or under 85% of the
+    smallest value (half steps of the biggest value's power of ten), so small differences
+    show; the biggest value fills 90% of the bar."""
+    low_v, high = min(values), max(values)
+    step = 10 ** math.floor(math.log10(high)) / 2 if high > 0 else 1.0
+    low = max(math.floor(0.85 * low_v / step) * step, 0.0)
+    return low, (low + (high - low) / 0.9 if high > low else low + step)
+
+
+def num(x: float) -> str:
+    """ "60" for 60.0, "4.5" for 4.5: scale marks and goals."""
+    return f"{x:.1f}".removesuffix(".0")
+
+
+def kwh_words(x: float) -> str:
+    return f"{x:,.1f} kWh" if abs(x) >= 10 else f"{x:.2f} kWh"  # noqa: PLR2004
+
+
+def kg_words(x: float) -> str:
+    return f"{x:,.1f} kg" if abs(x) >= 10 else f"{x:.2f} kg"  # noqa: PLR2004
+
+
+def lkr_words(x: float) -> str:
+    return f"LKR {x:,.0f}"
+
+
+def saving_words(kwh: float, r: config.Rates) -> str:
+    """ "1.43 kWh, LKR 73": a saving for a chat's header."""
+    w = worth(kwh, r)
+    return kwh_words(kwh) + (f", {lkr_words(w.lkr)}" if w.lkr is not None else "")
+
+
+def saving_parts(kwh: float | None, r: config.Rates) -> tuple[str, str]:
+    """A fix's saving as its big number ("−0.40 kg", or kWh without a carbon factor) and
+    the rest ("−0.95 kWh · LKR 49"); ("", "") when it is not known."""
+    if kwh is None:
+        return "", ""
+    w = worth(kwh, r)
+    sign = "−" if kwh >= 0 else "+"  # a change that costs says so on every number
+    big = f"{sign}{kg_words(abs(w.kg))}" if w.kg is not None else f"{sign}{kwh_words(abs(kwh))}"
+    small = [f"{sign}{kwh_words(abs(kwh))}"] if w.kg is not None else []
+    small += [f"{'+' if kwh < 0 else ''}{lkr_words(abs(w.lkr))}"] if w.lkr is not None else []
+    return big, " · ".join(small)
+
+
+def _month(month: goal.Status, fixes: list[dict[str, Any]], r: config.Rates) -> dict[str, Any]:
+    """The month card. Only fixes with a number count in With all N."""
+    saves = [f["kwh"] for f in fixes if f["kwh"] is not None]
+    t = month_table(month.projected_kwh, saves, r)
+    n = len(saves)
+    bars = [("As is", t["as_is"].kg or 0.0, "as-is")]
+    bars += [(f"With all {n}", t["with_all"].kg or 0.0, "with-all")] if n else []
+    kgs = [kg for _, kg, _ in bars]
+    low, top = scale([*kgs, month.goal_kg])
+
+    def at(v: float) -> float:
+        return round(min(max((v - low) / (top - low) * 100, 0.0), 100.0), 1)
+
+    cols = [("As is", t["as_is"]), *([(f"With all {n}", t["with_all"]),
+                                      ("You save", t["save"])] if n else [])]  # fmt: skip
+    rows = [("Energy", [kwh_words(c.kwh) for _, c in cols])]
+    if r.lkr is not None:
+        rows.append(("Cost", [lkr_words(c.lkr or 0.0) for _, c in cols]))
+    rows.append(("CO2e", [kg_words(c.kg or 0.0) for _, c in cols]))
+    rates = [f"costs at LKR {r.lkr:.0f}"] if r.lkr is not None else []
+    rates.append(f"{r.kg or 0.0:.2f} kg per kWh")
+    label = (f"{goal.month_name(month.month)} in kg CO2e: heading to {kgs[0]:.1f}"
+             + (f", {kgs[1]:.1f} with all {n}" if n else "")
+             + f", goal {num(month.goal_kg)}. The scale starts at {num(low)}.")  # fmt: skip
+    return {"bars": [(c, kg, at(kg), cls) for c, kg, cls in bars],
+            "goal": num(month.goal_kg), "mark": at(month.goal_kg), "label": label,
+            "heads": [c for c, _ in cols], "rows": rows, "low": num(low),
+            "rates": " and ".join(rates),
+            "no_price": r.lkr is None}  # fmt: skip
+
+
+def _looks(cfg: Config, db: Connection, site: int) -> dict[str, dict[str, str]]:
+    """Each plug's look (name, kind colour, icon) by its MAC."""
+    return {mac: home.look(cfg, plug, store.load_card(db, mac=mac))
+            for plug, mac in store.plug_macs(db, site_id=site).items()}  # fmt: skip
+
+
+def _fix(i: store.PlanItem, looks: dict[str, dict[str, str]], key: str,
+         r: config.Rates) -> dict[str, Any]:  # fmt: skip
+    """One item as a card: its look, what changes, the saving and its buttons."""
+    change = json.loads(i.change)
+    kind = change.get("kind")
+    kwh = i.wh / 1000 if i.wh is not None else None
+    w = worth(kwh, r) if kwh is not None else Worth(0.0, None, None)
+    big, small = saving_parts(kwh, r)
+    move = None
+    if kind == "move_timer" and change.get("from_time"):
+        move = {"on": not i.was.lower().startswith("off"), "old": change["from_time"],
+                "new": change.get("time", "")}  # fmt: skip
+    primary = (("do", "Do it") if i.ready and kind in SENDS
+               else ("done", "Done it") if kind == "action" else None)  # fmt: skip
+    buttons = {
+        does: {
+            "label": label,
+            "url": f"/plan/{i.id}/{does}",
+            "tok": notify.token(key, "plan", i.id, does),
+        }
+        for does, label in ([primary] if primary else []) + [("not_now", "Not now")]
+    }
+    return {"id": i.id, **looks.get(i.plug_mac, {"name": "?", "look": "", "icon": "plug"}),
+            "what": change.get("do", "") if kind == "action" else i.becomes, "move": move,
+            "kwh": kwh, "lkr": w.lkr, "big": big, "small": small,
+            "lkr_words": lkr_words(abs(w.lkr)) if w.lkr is not None else "",
+            "line": i.draws or i.why, "talk": not i.ready and kind != "action",
+            "primary": buttons.get(primary[0]) if primary else None,
+            "not_now": buttons["not_now"]}  # fmt: skip
 
 
 @router.post("/plan/undo/{write_id}")  # before /plan/{item_id}/{does}: that would match it
@@ -95,7 +243,15 @@ def undo(write_id: int, tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db,
         text = actuator.put_back(db, cfg, site_id=site, plug=plug, write_id=write_id,
                                  old=detail["old"], new=detail.get("new"), now=now,
                                  connect=connect)  # fmt: skip
+        if text.startswith("Done") and (item := _item_of(detail)) is not None:
+            store.reopen_item(db, site_id=site, item_id=item)  # undone: to do again
     return _back(text, key)
+
+
+def _item_of(detail: dict[str, str]) -> int | None:
+    """The plan item a timer change was for, from its audit why ("plan:12 ...")."""
+    m = re.match(r"plan:(\d+)\b", detail.get("why", ""))
+    return int(m[1]) if m else None
 
 
 @router.post("/plan/{item_id}/{does}")
@@ -143,27 +299,6 @@ def send(db: Connection, cfg: Config, site: int, plug: str, c: planner.Change, w
         return actuator.set_timer(db, cfg, site_id=site, plug=plug, off=c.off, on=c.on,
                                   days=c.days, why=why, now=now, connect=connect)  # fmt: skip
     raise HTTPException(409, "This change cannot be sent from here yet.")
-
-
-def _row(i: store.PlanItem, names: dict[str, str], key: str) -> dict[str, Any]:
-    change = json.loads(i.change)
-    action = change.get("kind") == "action"
-    buttons = [("do", "Do it")] if i.ready and change.get("kind") in SENDS else []
-    buttons += [("done", "Done")] if action else []
-    buttons += [("not_now", "Not now")]
-    return {"id": i.id, "device": names.get(i.plug_mac, "?"),
-            "action": change.get("do", "") if action else "",
-            "was": i.was, "becomes": i.becomes, "why": i.why, "saving": i.saving,
-            "ready": i.ready, "status": i.status, "tag": _tag(i, action),
-            "buttons": [{"label": label, "url": f"/plan/{i.id}/{does}",
-                         "tok": notify.token(key, "plan", i.id, does)}
-                        for does, label in buttons] if i.status == "open" else []}  # fmt: skip
-
-
-def _tag(i: store.PlanItem, action: bool) -> str:
-    if i.status != "open":
-        return {"not_now": "Not now"}.get(i.status, i.status.capitalize())
-    return "You do it" if action else "Ready" if i.ready else "To talk over"
 
 
 def _undoable(db: Connection, site: int, now: datetime

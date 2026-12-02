@@ -89,6 +89,8 @@ class WhatIf:
     used_days: int  # days the device was in use in the new off time
     seen_days: int  # days with readings
     worth: str  # the net saving priced: "0.9 kWh, LKR 40.1, 0.4 kgCO2e"
+    watts: float = 0.0  # what it drew on average in the new off time, from the readings
+    span: str = ""  # the new off time in words: "from 23:00 to 08:00, every day"
 
     @property
     def net_kwh(self) -> float:
@@ -102,6 +104,21 @@ class WhatIf:
             return f"No saving: it uses about the same. {use}"
         verb = "Saves" if self.net_kwh > 0 else "Costs"
         return f"{verb} about {self.worth} a month. {use}"
+
+    def draws(self) -> str:
+        """The watts behind the saving, for the owner: "Draws about 18 W from 23:00 to
+        08:00, every day. Not in use then on any of the last 14 days." "" with no saving."""
+        if not self.seen_days or self.net_kwh < SMALL:
+            return ""
+        use = (f"In use then on {self.used_days} of {self.seen_days} days." if self.used_days
+               else f"Not in use then on any of the last {self.seen_days} days.")  # fmt: skip
+        return f"Draws about {watts_words(self.watts)} {self.span or 'in the new off time'}. {use}"
+
+
+def watts_words(w: float) -> str:
+    """ "1.4 W" under 10 W, else whole watts ("18 W"); never "2.0 W"."""
+    text = f"{w:.1f}".removesuffix(".0") if w < 10 else f"{w:.0f}"  # noqa: PLR2004
+    return f"{text} W"
 
 
 def relay(timers: Sequence[Timer], day: date) -> list[bool | None]:
@@ -136,7 +153,8 @@ def what_if(energy: Connection, cfg: Config, device: Device, plug: str,
     standby = lv.standby if lv else 0.0
     in_use = (standby if lv else device.policy.on_w) + device.policy.use_w
     after = change.apply(timers)
-    saved = added = 0.0
+    saved = added = off_w = 0.0
+    off_n = 0  # minutes in the new off time with a reading
     used: set[date] = set()
     first_off: datetime | None = None
     for n in range(DAYS):
@@ -148,6 +166,8 @@ def what_if(energy: Connection, cfg: Config, device: Device, plug: str,
             if was_on and not will_be:
                 w = watts.get(day, {}).get(minute, 0.0)
                 saved += w / 60
+                if minute in watts.get(day, {}):
+                    off_w, off_n = off_w + w, off_n + 1
                 if w >= in_use:
                     used.add(day)
                 if first_off is None:
@@ -160,7 +180,23 @@ def what_if(energy: Connection, cfg: Config, device: Device, plug: str,
     month = 30 / seen / 1000 if seen else 0.0
     net = (saved - added) * month
     return WhatIf(saved * month, added * month, len(used), seen,
-                  worth(cfg, abs(net), first_off or start, digits=2))  # fmt: skip
+                  worth(cfg, abs(net), first_off or start, digits=2),
+                  off_w / off_n if off_n else 0.0, _span(change, timers))  # fmt: skip
+
+
+def _span(change: Change, timers: Sequence[Timer]) -> str:
+    """The new off time in words, from the change: a pair's off to on; a moved off timer
+    from its new time to its old; a moved on timer from its old time to its new. "" for a
+    removed timer."""
+    t = next((t for t in timers if t.slot == change.slot and t.enable), None)
+    if change.kind == "add_pair":
+        start, end, bits = change.off, change.on, day_bits(change.days or "")
+    elif change.kind == "move_timer" and t is not None:
+        start, end = (t.time, change.time) if t.action == 1 else (change.time, t.time)
+        bits = t.days
+    else:
+        return ""
+    return f"from {start} to {end}, {days_words(bits or '1111111')}"
 
 
 def check_item(change: Change, *, device: Device, card: Card, timers: Sequence[Timer],
@@ -295,6 +331,7 @@ class Candidate:
     spot: str  # what it changes: a timer, a plug's new pair, or the device for an action
     ready: bool
     saving: str  # what_if's words, or the action's
+    draws: str = ""  # the watts behind it, in words (WhatIf.draws or idle_draws)
 
 
 def choose(cands: Sequence[Candidate], *, gap_wh: int, items: int = ITEMS) -> list[Candidate]:
@@ -338,11 +375,28 @@ def shortfall_wh(chosen: Sequence[Candidate], *, gap_wh: int) -> int:
 def idle_wh(energy: Connection, device: Device, plug: str, *, end: datetime) -> tuple[int, int]:
     """Wh a month the plug drew while on but not in use, over the last DAYS days, and the
     days it was seen. Above off (0.5 W) and below its in-use level: a device left idling."""
+    idle, span = _idle(energy, device, plug, end=end)
+    return (round(sum(idle) / 60 * 30 / span), round(span)) if span else (0, 0)
+
+
+def idle_draws(energy: Connection, device: Device, plug: str, *, end: datetime) -> str:
+    """The watts behind an idle saving, for the owner: "Draws about 1.4 W while idle, about
+    19 hours a day." "" if it never idled."""
+    idle, span = _idle(energy, device, plug, end=end)
+    if not idle:
+        return ""
+    hours = len(idle) / 60 / span
+    often = "under 1 hour" if hours < 1 else f"about {hours:.0f} hour{'s' if hours >= 1.5 else ''}"
+    return f"Draws about {watts_words(sum(idle) / len(idle))} while idle, {often} a day."
+
+
+def _idle(energy: Connection, device: Device, plug: str, *, end: datetime
+          ) -> tuple[list[float], float]:  # fmt: skip
+    """The minute readings it idled at over the last DAYS days, and the days they span."""
     rows = readings.power(energy, plug=plug, start=end - timedelta(days=DAYS), end=end)
+    if not rows:
+        return [], 0.0
     lv = learn.levels([w for _, w in rows])
     in_use = (lv.standby if lv else device.policy.on_w) + device.policy.use_w
-    wh = sum(w / 60 for _, w in rows if learn.OFF_W < w < in_use)
-    if not rows:
-        return 0, 0
     span = (rows[-1][0] - rows[0][0] + timedelta(minutes=1)) / timedelta(days=1)  # not dates
-    return round(wh * 30 / span), round(span)
+    return [w for _, w in rows if learn.OFF_W < w < in_use], span

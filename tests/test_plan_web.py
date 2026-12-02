@@ -5,8 +5,11 @@ from dataclasses import replace
 import pytest
 
 from agentc import app as web
-from agentc import notify, planner, planner_agent, store
+from agentc import config, notify, planner, planner_agent, store
+from agentc import goal as goal_
+from agentc.config import Goal
 from agentc.devices.tasmota import TasmotaPlug
+from agentc.web import plan as plan_web
 from tests.test_actions_web import live  # noqa: F401 (the fixture)
 from tests.test_app import KEY, NOW, client  # noqa: F401 (the fixture)
 
@@ -21,13 +24,18 @@ def plan(db, *items, week="2026-11-02"):
 
 def move(ready=True):
     return ("AA", MOVE.to_json(), "Nobody uses it before 07:30.", "Saves about 0.08 kWh.",
-            ready, "On at 06:00, every day", "On at 07:30, every day")  # fmt: skip
+            ready, "On at 06:00, every day", "On at 07:30, every day", 80,
+            "Draws about 2 W from 06:00 to 07:30, every day. Not in use then on any of the"
+            " last 14 days.")  # fmt: skip
 
 
 ACTION = ("AA", planner_agent.action_json(planner_agent.ACTION), "It idles at 2 W.",
-          "Saves about 0.95 kWh.", True, "", planner_agent.ACTION)  # fmt: skip
+          "Saves about 0.95 kWh.", True, "", planner_agent.ACTION, 950,
+          "Draws about 2 W while idle, about 19 hours a day.")  # fmt: skip
 TALK = ("AA", PAIR.to_json(), "It is in use late on 2 days.", "Saves about 0.4 kWh.", False,
-        "No timer", "Off at 23:00, on at 07:00, every day")  # fmt: skip
+        "No timer", "Off at 23:00, on at 07:00, every day", 400,
+        "Draws about 9 W from 23:00 to 07:00, every day. In use then on 2 of 14 days.")  # fmt: skip
+RATE = 50 / 0.975  # the example tariff's last unit at 150 kWh a month, with the levy
 
 
 @pytest.fixture
@@ -42,6 +50,15 @@ def home(live):  # noqa: F811 (the fixture)
     return c, db, said, plug
 
 
+def heading(db, *, goal=60.0, kwh=150.0):
+    """The month heading to `kwh` (63.6 kg at the example's factor), against a 60 kg goal."""
+    cfg = web.app.dependency_overrides[web.settings]()
+    web.app.dependency_overrides[web.settings] = lambda: replace(cfg, goal=Goal(goal))
+    kept = goal_.Status("2026-11", 70.0, 29.7, kwh, kwh * 0.4242, goal, "off track",
+                        NOW.isoformat())  # fmt: skip
+    store.set_setting(db, site_id=1, key="goal_status", value=kept.to_json())
+
+
 def tap(c, item, does, tok=None):
     return c.post(f"/plan/{item}/{does}", data={"tok": tok or notify.token(KEY, "plan", item,
                                                                            does)})  # fmt: skip
@@ -51,15 +68,113 @@ def page(c):
     return " ".join(c.get("/plan").text.split())
 
 
-def test_the_plan_shows_each_item_with_only_the_buttons_it_allows(home):
+def test_the_header_names_the_planner_and_when_it_made_the_plan(home):
     c, _, _, _ = home
     p = page(c)
-    assert "Two changes and one for you." in p and "Made Mon 02 Nov 07:00" in p
-    assert "On at 06:00, every day → <b>On at 07:30, every day</b>" in p
-    assert p.count(">Do it</button>") == 1 and p.count(">Done</button>") == 1
-    assert p.count(">Not now</button>") == 3 and 'class="tag to-talk-over"' in p
-    assert "only to talk over" in p and 'href="/plan" aria-current="page"' in p
+    assert "Planner · Monday 07:00" in p and 'aria-label="Planner"' in p
+    assert "Two changes and one for you." in p and 'href="/plan" aria-current="page"' in p
     assert "Plan: 3 to do ›" in c.get("/").text
+
+
+def test_each_fix_shows_its_saving_and_the_watts_behind_it(home):
+    c, _, _, _ = home
+    p = page(c)
+    assert '<p class="grp">3 to do</p>' in p
+    assert ">−0.40 kg<" in p and ">−0.95 kWh · LKR 49<" in p  # 0.95 x 51.28 = 48.7
+    assert ">−0.03 kg<" in p and ">−0.08 kWh · LKR 4<" in p
+    assert "Draws about 2 W while idle, about 19 hours a day." in p
+    assert '<s>06:00</s> → <b class="num">07:30</b>' in p
+    assert "Off at 23:00, on at 07:00, every day" in p
+
+
+def test_only_the_buttons_each_fix_allows_all_round_with_icons(home):
+    c, _, _, _ = home
+    p = page(c)
+    assert p.count("<span>Do it</span></button>") == 1
+    assert p.count("<span>Done it</span></button>") == 1
+    assert p.count('aria-label="Not now"') == 3 and p.count('aria-label="Talk it over"') == 3
+    assert p.count('class="btn btn-round') == 6 and 'href="/plan/talk/3"' in p
+    assert "Talk it over first: it would have got in the way on some days." in p
+    assert 'href="/plan/talk/all"' in p and "<span>Talk about the plan</span>" in p
+
+
+def test_the_month_card_adds_up_in_kwh_lkr_and_kg(home):
+    c, db, _, _ = home
+    heading(db)
+    p = page(c)
+    assert ">As is<" in p and ">With all 3<" in p and ">You save<" in p
+    assert ">150.0 kWh<" in p and ">148.6 kWh<" in p and ">1.43 kWh<" in p
+    assert ">LKR 7,692<" in p and ">LKR 7,619<" in p and ">LKR 73<" in p
+    assert ">63.6 kg<" in p and ">63.0 kg<" in p and ">0.61 kg<" in p
+    assert "kg CO2e this month, from 50 · costs at LKR 51 and 0.42 kg per kWh" in p
+    assert "goal 60" in p
+    assert "heading to 63.6, 63.0 with all 3, goal 60. The scale starts at 50." in p
+
+
+def test_the_table_sums_the_fixes_and_prices_every_kwh_the_same():
+    rates = config.Rates(RATE, 0.4242)
+    t = plan_web.month_table(150.0, [0.08, 0.95, 0.4], rates)
+    assert t["save"].kwh == pytest.approx(1.43)
+    assert t["with_all"].kwh == pytest.approx(150.0 - 1.43)
+    for col in ("as_is", "with_all", "save"):
+        assert t[col].lkr == pytest.approx(t[col].kwh * RATE)  # one rate for every kWh
+        assert t[col].kg == pytest.approx(t[col].kwh * 0.4242)
+    lkr = [t[col].lkr or 0.0 for col in ("as_is", "with_all", "save")]
+    assert lkr[1] == pytest.approx(lkr[0] - lkr[2])
+    bare = plan_web.month_table(10.0, [1.0], config.Rates(None, None))
+    assert (bare["save"].lkr, bare["save"].kg) == (None, None)
+
+
+def test_the_bars_start_at_a_round_number_under_the_smallest():
+    assert plan_web.scale([63.6, 63.0, 60.0]) == (50.0, pytest.approx(50 + 13.6 / 0.9))
+    assert plan_web.scale([5.2, 5.0, 5.5])[0] == 4.0  # half steps of 1 for small numbers
+    assert plan_web.scale([0.3, 0.2, 0.0])[0] == 0.0
+    low, top = plan_web.scale([0.0, 0.0, 0.0])
+    assert top > low  # never a scale of no width
+
+
+def test_no_month_card_without_this_months_status_and_no_cost_without_a_price(home):
+    c, db, _, _ = home
+    assert ">As is<" not in page(c)
+    heading(db)
+    cfg = web.app.dependency_overrides[web.settings]()
+    web.app.dependency_overrides[web.settings] = lambda: replace(cfg, tariff=None)
+    p = page(c)
+    assert ">As is<" in p and ">Cost<" not in p and "No price set in config.toml" in p
+    assert ">−0.95 kWh<" in p
+    web.app.dependency_overrides[web.settings] = lambda: replace(cfg, factor=None)
+    assert ">As is<" not in page(c)  # a status kept from before [carbon] went: no kg to show
+
+
+def test_with_all_counts_only_the_fixes_with_a_number(home):
+    c, db, _, _ = home
+    db.execute("UPDATE plan_items SET wh = NULL WHERE id = 3")
+    db.commit()
+    heading(db)
+    p = page(c)
+    assert ">With all 2<" in p and ">1.03 kWh<" in p
+
+
+def test_a_change_that_costs_shows_its_signs():
+    big, small = plan_web.saving_parts(-0.06, config.Rates(RATE, 0.4242))
+    assert (big, small) == ("+0.03 kg", "+0.06 kWh · +LKR 3")
+    assert plan_web.saving_parts(None, config.Rates(RATE, 0.4242)) == ("", "")
+
+
+def test_an_older_plan_says_its_date(home):
+    c, db, _, _ = home
+    db.execute("UPDATE plans SET created = '2026-10-19T01:30:00+00:00'")
+    db.commit()
+    assert "Planner · 19 Oct 07:00" in page(c)
+
+
+def test_done_fixes_move_to_earlier_with_kg_and_lkr(home):
+    c, _, _, _ = home
+    tap(c, 2, "done")
+    p = page(c)
+    assert '<p class="grp">2 to do</p>' in p and '<p class="grp">Earlier</p>' in p
+    earlier = p[p.index('<p class="grp">Earlier</p>') :]
+    assert "done 02 Nov" in earlier and "−0.40 kg" in earlier and "LKR 49" in earlier
 
 
 def test_do_it_moves_the_timer_and_it_can_be_put_back_once(home):
@@ -69,14 +184,18 @@ def test_do_it_moves_the_timer_and_it_can_be_put_back_once(home):
     assert plug.timers[2]["Time"] == "07:30"
     assert store.plan_item(db, site_id=1, item_id=1).status == "done"  # pyright: ignore[reportOptionalMemberAccess]
     p = page(c)
-    assert 'Desk 2: timer 2 moved to 07:30 <span class="muted">· undo until Tue 03 Nov 07:00' in p
+    assert "undo until Tue 03 Nov 07:00" in p and p.count('aria-label="Undo"') == 1
+    earlier = p[p.index('<p class="grp">Earlier</p>') :]
+    assert earlier.count("<b>Desk 2</b>") == 1  # the done fix and its undo are one row
     ((wid, *_),) = store.timer_undoable(db, site_id=1, since=NOW)
     url, tok = f"/plan/undo/{wid}", notify.token(KEY, "plan_undo", wid)
     assert "timers are back as they were" in c.post(url, data={"tok": tok}).text
+    assert store.plan_item(db, site_id=1, item_id=1).status == "open"  # pyright: ignore[reportOptionalMemberAccess]
+    assert "<span>Do it</span>" in page(c)  # back on the list to do
     assert plug.timers[2]["Time"] == "06:00"
     assert c.post(url, data={"tok": tok}).status_code == 409
     assert c.post(url, data={"tok": "forged"}).status_code == 403
-    assert "Plan: 2 to do ›" in c.get("/").text
+    assert "Plan: 3 to do ›" in c.get("/").text
 
 
 def test_done_and_not_now_close_an_item_and_a_second_tap_changes_nothing(home):
@@ -120,20 +239,21 @@ def test_a_ready_pair_is_set_in_free_slots(home):
     plan(db, (*TALK[:4], True, *TALK[5:]), week="2026-11-09")  # the older items expire
     assert "now switches off at 23:00, on at 07:00, every day" in tap(c, 4, "do").text
     assert plug.timers[9]["Time"] == "07:00" and plug.timers[10]["Time"] == "23:00"
-    assert 'off at 23:00, on at 07:00 <span class="muted">· undo until' in page(c)
+    assert "Off at 23:00, on at 07:00, every day · done 02 Nov · undo until" in page(c)
     assert [i.status for i in store.plan_items(db, plan_id=1)] == ["expired"] * 3
 
 
 def test_a_change_that_cannot_be_sent_or_a_plug_gone_from_config(home):
     c, db, _, _ = home
-    gone = ("AA", planner.Change("remove_timer", slot=2).to_json(), "w", "s", True, "", "")
+    gone = ("AA", planner.Change("remove_timer", slot=2).to_json(), "w", "s", True, "", "", 0,
+            "")  # fmt: skip
     plan(db, gone, week="2026-11-09")
     r = tap(c, 4, "do")
     assert (r.status_code, r.json()["detail"]) == (409, "This change cannot be sent from here yet.")
     cfg = web.app.dependency_overrides[web.settings]()
     web.app.dependency_overrides[web.settings] = lambda: replace(cfg, plugs={})
     assert "Not sent: that plug is not in config.toml any more." in tap(c, 4, "do").text
-    assert ">Do it</button>" not in page(c)  # a change Do it cannot send: no button
+    assert "<span>Do it</span>" not in page(c)  # a change Do it cannot send: no button
 
 
 def test_a_message_on_the_page_must_come_from_the_hub(home):
@@ -147,7 +267,7 @@ def test_a_move_after_the_owner_changed_the_timer_by_hand_is_refused(home):
     store.save_timers(db, site_id=1, mac="AA", now=NOW,
                       timers=TasmotaPlug(plug.ip).timers().timers)  # fmt: skip
     gone = ("AA", planner.Change("move_timer", slot=2, time="07:30", from_time="06:00").to_json(),
-            "w", "s", True, "", "")  # fmt: skip
+            "w", "s", True, "", "", 0, "")  # fmt: skip
     plan(db, gone, week="2026-11-09")
     assert "changed since the plan was made" in tap(c, 4, "do").text
     assert plug.timers[2]["Time"] == "06:15"
@@ -165,7 +285,9 @@ def test_an_undo_after_a_change_by_hand_puts_nothing_back(home):
 
 def test_before_the_first_plan_and_for_an_empty_one(client):  # noqa: F811 (the fixture)
     c, db, _ = client
-    assert "No plan yet. The first one comes on Sunday at 18:00" in page(c)
+    p = page(c)
+    assert "<b>No plan yet</b>" in p and "The first one comes on Sunday at 18:00" in p
+    assert "Talk about the plan" not in p and ">As is<" not in p
     assert "to do ›" not in c.get("/").text
     plan(db)
     assert "Nothing to change this week." in page(c)
@@ -175,4 +297,4 @@ def test_a_timer_written_without_its_old_timers_cannot_be_put_back(home):
     c, db, _, _ = home
     store.add_audit(db, site_id=1, at=NOW, actor="code", action="write", ref="plug:Plug-1",
                     detail={"does": "move_timer", "slot": "2", "time": "07:30"})  # fmt: skip
-    assert "Timer changes, last day" not in page(c)
+    assert "undo until" not in page(c)

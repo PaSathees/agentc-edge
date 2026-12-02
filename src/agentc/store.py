@@ -5,6 +5,7 @@ JSON columns hold text written with json.dumps.
 """
 
 import json
+import re
 import sqlite3
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -22,8 +23,8 @@ from agentc.watcher import Event
 # 2: thresholds a row. 3: events.tries. 4: cards, habits. 5: automations. 6: questions.
 # 7: questions.sent. 8: unused v1 tables dropped. 9: chats. 10: chats.reads. 11: plans
 # 12: plan_items.was and becomes. 13: review chats (chats.plan_id, item_id), plan_items.reason
-# 14: assistant chats. 15: groups, group_plugs. 16: habits.matched
-SCHEMA_VERSION = 16
+# 14: assistant chats. 15: groups, group_plugs. 16: habits.matched. 17: plan_items.wh, draws
+SCHEMA_VERSION = 17
 UNUSED = ("writes", "proposals", "placements", "rules", "weather", "goals", "factors")
 
 SCHEMA = """
@@ -214,6 +215,8 @@ CREATE TABLE IF NOT EXISTS plan_items (
     was      TEXT NOT NULL DEFAULT '',  -- the timer as it was when planned, in words
     becomes  TEXT NOT NULL DEFAULT '',  -- the timer after the change, in words
     reason   TEXT NOT NULL DEFAULT '',  -- the owner's reason for Not now, from the chat
+    wh       INTEGER,  -- Wh a month it saves (net; below 0 it costs); NULL: not known
+    draws    TEXT NOT NULL DEFAULT '',  -- the watts behind the saving, in words
     status   TEXT NOT NULL DEFAULT 'open'
              CHECK (status IN ('open', 'done', 'not_now', 'failed', 'expired')),
     decided  TEXT
@@ -276,6 +279,8 @@ def connect(path: str | Path) -> sqlite3.Connection:
         db.execute("ALTER TABLE plan_items ADD COLUMN reason TEXT NOT NULL DEFAULT ''")  # 13
     if "matched" not in [col[1] for col in db.execute("PRAGMA table_info(habits)")]:
         db.execute("ALTER TABLE habits ADD COLUMN matched INTEGER NOT NULL DEFAULT 0")  # 16
+    if not {"wh", "draws"} <= set(_columns(db, "plan_items")):
+        _add_wh(db)  # 17
     db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     return db
 
@@ -1049,10 +1054,15 @@ class PlanItem:
     was: str = ""  # the timer as it was when planned, in words ("" for an action)
     becomes: str = ""  # the timer after the change, in words
     decided: str = ""  # when it was done, said Not now to, failed or expired (UTC ISO)
+    wh: int | None = None  # Wh a month it saves (net); None for an old item with no number
+    draws: str = ""  # the watts behind the saving, in words
 
 
-PlanRow = tuple[str, str, str, str, bool, str, str]  # mac, change, why, saving, ready, was, becomes
-ITEM_FIELDS = "id, plan_id, plug_mac, change, why, saving, status, ready, was, becomes, decided"
+# mac, change, why, saving, ready, was, becomes, wh, draws
+PlanRow = tuple[str, str, str, str, bool, str, str, int | None, str]
+ITEM_FIELDS = ("id, plan_id, plug_mac, change, why, saving, status, ready, was, becomes, decided,"
+               " wh, draws")  # fmt: skip
+SAVING = re.compile(r"\b(Saves|Costs) about (\d+(?:\.\d+)?) kWh")  # an old item's words
 
 
 def add_plan(db: sqlite3.Connection, *, site_id: int, week: str, summary: str,
@@ -1069,7 +1079,7 @@ def add_plan(db: sqlite3.Connection, *, site_id: int, week: str, summary: str,
                    " AND status = 'open' AND plan_id != ?",
                    (now.isoformat(), site_id, plan))  # fmt: skip
         db.executemany("INSERT INTO plan_items (plan_id, site_id, plug_mac, change, why, saving,"
-                       " ready, was, becomes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                       " ready, was, becomes, wh, draws) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                        [(plan, site_id, *item) for item in items])  # fmt: skip
     return plan
 
@@ -1088,13 +1098,46 @@ def has_plan(db: sqlite3.Connection, *, site_id: int, week: str) -> bool:
 
 
 def _item(row: tuple[Any, ...]) -> PlanItem:
-    i, p, mac, c, why, saving, status, ready, was, becomes, decided = row
-    return PlanItem(i, p, mac, c, why, saving, status, bool(ready), was, becomes, decided or "")
+    i, p, mac, c, why, saving, status, ready, was, becomes, decided, wh, draws = row
+    return PlanItem(i, p, mac, c, why, saving, status, bool(ready), was, becomes, decided or "",
+                    wh, draws)  # fmt: skip
+
+
+def _columns(db: sqlite3.Connection, table: str) -> list[str]:
+    return [col[1] for col in db.execute(f"PRAGMA table_info({table})")]
+
+
+def _add_wh(db: sqlite3.Connection) -> None:
+    """Schema 17: each item's saving as a number. Older items get it from their words
+    ("Saves about 0.95 kWh": 950 Wh); words with no kWh leave it NULL. One transaction:
+    a stop half way changes nothing, and a second process waits, then finds it done."""
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        have = _columns(db, "plan_items")
+        if "wh" not in have:
+            db.execute("ALTER TABLE plan_items ADD COLUMN wh INTEGER")
+            for item, saving in db.execute("SELECT id, saving FROM plan_items").fetchall():
+                if m := SAVING.search(saving):
+                    wh = round(float(m[2]) * 1000) * (-1 if m[1] == "Costs" else 1)
+                    db.execute("UPDATE plan_items SET wh = ? WHERE id = ?", (wh, item))
+        if "draws" not in have:
+            db.execute("ALTER TABLE plan_items ADD COLUMN draws TEXT NOT NULL DEFAULT ''")
+        db.commit()
+    except BaseException:  # pragma: no cover (a disk or lock error mid-way)
+        db.rollback()
+        raise
 
 
 def plan_items(db: sqlite3.Connection, *, plan_id: int) -> list[PlanItem]:
     sql = f"SELECT {ITEM_FIELDS} FROM plan_items WHERE plan_id = ? ORDER BY id"
     return [_item(row) for row in db.execute(sql, (plan_id,))]
+
+
+def done_items(db: sqlite3.Connection, *, site_id: int, limit: int = 10) -> list[PlanItem]:
+    """The items done, from any plan, the last done first: the Plan page's Earlier."""
+    sql = f"""SELECT {ITEM_FIELDS} FROM plan_items WHERE site_id = ? AND status = 'done'
+              ORDER BY decided DESC, id DESC LIMIT ?"""
+    return [_item(row) for row in db.execute(sql, (site_id, limit))]
 
 
 def plan_item(db: sqlite3.Connection, *, site_id: int, item_id: int) -> PlanItem | None:
@@ -1111,6 +1154,22 @@ def decide_item(db: sqlite3.Connection, *, item_id: int, status: str, now: datet
         cur = db.execute("UPDATE plan_items SET status = ?, decided = ?, reason = ? WHERE id = ?"
                          " AND status = 'open'",
                          (status, now.isoformat(), reason, item_id))  # fmt: skip
+    return cur.rowcount == 1
+
+
+def set_item_result(db: sqlite3.Connection, *, item_id: int, change: str, wh: int | None,
+                    becomes: str, draws: str) -> None:  # fmt: skip
+    """What was really done for an item, when the chat changed it before Use this."""
+    with db:
+        db.execute("UPDATE plan_items SET change = ?, wh = ?, becomes = ?, draws = ? WHERE id = ?",
+                   (change, wh, becomes, draws, item_id))  # fmt: skip
+
+
+def reopen_item(db: sqlite3.Connection, *, site_id: int, item_id: int) -> bool:
+    """A done item back to open, after its timer change was undone. False if not done."""
+    with db:
+        cur = db.execute("UPDATE plan_items SET status = 'open', decided = NULL WHERE id = ?"
+                         " AND site_id = ? AND status = 'done'", (item_id, site_id))  # fmt: skip
     return cur.rowcount == 1
 
 

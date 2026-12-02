@@ -93,5 +93,5 @@ def test_an_older_app_db_gets_the_habit_count_at_zero(tmp_path):
     db.execute("PRAGMA user_version = 15")
     db.close()
     db = store.connect(tmp_path / "app.db")
-    assert db.execute("PRAGMA user_version").fetchone()[0] == store.SCHEMA_VERSION == 16
+    assert db.execute("PRAGMA user_version").fetchone()[0] == store.SCHEMA_VERSION == 17
     assert store.habits(db, mac="AA")[0][1].matched == 0

@@ -13,7 +13,16 @@ from pathlib import Path
 from typing import Any, Literal, get_args
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from agentc.calc import Band, Factor, Period, Schedule, TimeOfUse, month_lkr
+from agentc.calc import (
+    Band,
+    Factor,
+    Period,
+    Schedule,
+    TimeOfUse,
+    block_rate,
+    month_lkr,
+    tou_mean_rate,
+)
 from agentc.policy import DEFAULT, Policy, override
 
 Tariff = tuple[Schedule, ...] | TimeOfUse
@@ -180,6 +189,27 @@ def load(path: str | Path) -> Config:
         owner=owner(),
         goal=_goal(raw.get("goal"), carbon is not None, path),
     )
+
+
+@dataclass(frozen=True)
+class Rates:
+    """One kWh's price and carbon, for numbers that add up (the Plan page): LKR per kWh and
+    kgCO2e per kWh; None where config.toml has no [tariff] or [carbon]."""
+
+    lkr: float | None
+    kg: float | None
+
+
+def rates(cfg: Config) -> Rates:
+    """From config.toml only. A block tariff: the rate of the band the bill's month
+    (month_kwh) falls in, levy in. Time of use: the day's rates averaged by hours, levy in.
+    Carbon: the grid factor."""
+    lkr = None
+    if isinstance(cfg.tariff, TimeOfUse):
+        lkr = tou_mean_rate(cfg.tariff, levy=cfg.levy)
+    elif cfg.tariff:
+        lkr = block_rate(cfg.month_kwh, cfg.tariff, levy=cfg.levy)
+    return Rates(lkr, cfg.factor.value if cfg.factor else None)
 
 
 def secret(cfg: Config) -> str:
