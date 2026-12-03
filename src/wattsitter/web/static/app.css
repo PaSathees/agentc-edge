@@ -793,3 +793,9 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 
 /* F7: Home shows at most 2 lines of a note; Activity has it in full */
 .clamp2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* F8: on a desktop the chat bar's icons sit over the 720 px talk column, not at the
+   window's edges */
+@media (min-width: 768px) {
+  header.topbar { width: 100%; max-width: 752px; margin: 0 auto; box-sizing: border-box; }
+}

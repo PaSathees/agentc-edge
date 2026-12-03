@@ -209,6 +209,8 @@ def yesterday(past: stats.Digest, day: date, looks: Mapping[str, Mapping[str, st
              "width": round(100 * k / used[0][0], 1), "kwh": kwh(k)} for k, p in used]  # fmt: skip
     said = (f"{bars[0]['name']} used the most yesterday ({day_text(before)}): "
             f"{bars[0]['kwh']} kWh.")  # fmt: skip
+    if before not in past.full_days():
+        said += " Part day: some readings are missing."
     return {"bars": bars, "said": said, "day": day_text(before)}
 
 

@@ -1,10 +1,14 @@
 """F2: the Ask tab opens a fresh chat with starters; past chats are a "Recent" list below
 (Phase 6 UI fixes). Start again goes: the tab does that now. Back goes where you came from."""
 
+from datetime import timedelta
+
 from tests.test_actions_web import live  # noqa: F401 (the fixture)
 from tests.test_app import KEY, NOW, client  # noqa: F401 (the fixtures)
 from tests.test_plan_web import home  # noqa: F401 (the fixture)
+from wattsitter import app as web
 from wattsitter import notify, store
+from wattsitter.web import assistant as ask
 from wattsitter.web import chat
 
 TOK = notify.token(KEY, "ask")
@@ -37,13 +41,17 @@ def test_a_chat_with_nothing_asked_or_a_reply_running_is_kept(home):  # noqa: F8
     c.get("/ask/new")
     assert store.open_assistant(db, site_id=1, now=NOW) == 1  # only the greeting: kept
     c.post("/ask/say", data={"text": "Is the TV on?", "tok": TOK})
+    c.get("/ask/new")  # just asked: its reply is about to start
+    assert store.open_assistant(db, site_id=1, now=NOW) == 1
+    later = NOW + ask.REPLY_DUE + timedelta(seconds=1)
+    web.app.dependency_overrides[web.clock] = lambda: later
     chat.RUNS[1] = chat.Run()
     try:
         c.get("/ask/new")
-        assert store.open_assistant(db, site_id=1, now=NOW) == 1  # its reply is running
+        assert store.open_assistant(db, site_id=1, now=later) == 1  # its reply is running
     finally:
         del chat.RUNS[1]
-    c.get("/ask/new")  # a reply that failed: the question goes under Recent
+    c.get("/ask/new")  # no reply came: the question goes under Recent
     assert store.chat(db, chat_id=1).status == "closed"  # pyright: ignore[reportOptionalMemberAccess]
 
 

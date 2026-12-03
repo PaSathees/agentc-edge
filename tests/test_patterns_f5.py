@@ -53,3 +53,11 @@ def test_explainers_sit_behind_an_i_button(client):  # noqa: F811
     assert page.count('<summary aria-label="About this chart">') >= 3
     info = page[page.index('<details class="pt-info">') :]
     assert "The shaded area" in info[: info.index("</details>")]
+
+
+def test_a_part_day_yesterday_says_so():
+    digest = past([4.0] * 3, quarters=20)  # the logger missed most of each day
+    got = webpatterns.yesterday(digest, date(2026, 11, 4), {})
+    assert got["said"] == (
+        "Plug-1 used the most yesterday (3 Nov): 4.0 kWh. Part day: some readings are missing."
+    )

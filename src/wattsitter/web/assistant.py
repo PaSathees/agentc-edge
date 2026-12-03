@@ -8,7 +8,7 @@ question, which also shows the Housemate's own reason, written by code.
 """
 
 import threading
-from datetime import datetime
+from datetime import datetime, timedelta
 from html import escape
 from sqlite3 import Connection
 from typing import Annotated, Any
@@ -56,11 +56,14 @@ def ask_page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db,
 @router.get("/ask/new", dependencies=[Shell])
 def new(now: Now, data: Db) -> RedirectResponse:
     """The Ask tab: a fresh chat. The open one is closed and listed under Recent if the
-    owner asked something in it; it is kept while a reply runs."""
+    owner asked something in it. It is kept while a reply runs, or is about to start: the
+    owner's message came in the last REPLY_DUE (its page opens the reply just after)."""
     db, site = data
     chat_id, talk = _open(db, site, now)
     with chat.RUNS_LOCK:
-        if chat_id not in chat.RUNS and any(r == "owner" for r, _ in talk):
+        at = store.last_turn_at(db, chat_id=chat_id)
+        due = talk[-1][0] == "owner" and at is not None and now - at < REPLY_DUE
+        if chat_id not in chat.RUNS and not due and any(r == "owner" for r, _ in talk):
             store.close_chat(db, chat_id=chat_id, status="closed")
     return RedirectResponse(BASE, status_code=303)
 
@@ -78,6 +81,7 @@ def past(request: Request, chat_id: int, now: Now, data: Db) -> HTMLResponse | R
         "turn_animal": "assistant", "joins": True})  # fmt: skip
 
 
+REPLY_DUE = timedelta(minutes=2)  # a message this new has its reply about to start
 STARTERS = ("What is on now?", "Which device used most yesterday?", "Am I on track this month?")
 
 

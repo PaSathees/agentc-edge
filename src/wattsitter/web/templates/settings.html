@@ -24,7 +24,7 @@
   {% if shadow and login %}
   <form class="row set wide" method="post" action="/shadow/until">
     <input type="hidden" name="tok" value="{{ tok }}">
-    <label class="main" for="until">Ends on<span class="caption">Off at midnight that day. Clear the date: stays on.</span></label>
+    <label class="main" for="until">Ends on<span class="caption">Off at midnight that day. {% if until %}Clear the date: stays on.{% else %}Not set yet: it stays on until you Save a day.{% endif %}</span></label>
     <input class="input" id="until" type="date" name="until" value="{{ (until or tomorrow).isoformat() }}" min="{{ tomorrow.isoformat() }}">
     <button class="btn btn-secondary">Save</button>
   </form>

@@ -1019,6 +1019,12 @@ def open_assistant(db: sqlite3.Connection, *, site_id: int, now: datetime) -> in
     return found
 
 
+def last_turn_at(db: sqlite3.Connection, *, chat_id: int) -> datetime | None:
+    """When the chat's newest message was written; None for an empty chat."""
+    row = db.execute("SELECT MAX(ts_utc) FROM chat_turns WHERE chat_id = ?", (chat_id,)).fetchone()
+    return datetime.fromisoformat(row[0]) if row[0] else None
+
+
 def past_assistant(db: sqlite3.Connection, *, site_id: int, limit: int = 5
                    ) -> list[tuple[int, str, str]]:  # fmt: skip
     """The newest closed Assistant chats the owner asked something in: (id, created, the

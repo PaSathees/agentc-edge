@@ -31,6 +31,7 @@ def test_the_end_date_starts_at_tomorrow(signed_in):  # noqa: F811
     c, _, _ = signed_in
     page = flat(c.get("/settings").text)
     assert 'id="until" type="date" name="until" value="2026-11-03"' in page  # NOW: 2 Nov
+    assert "Not set yet: it stays on until you Save a day." in page
 
 
 def test_a_row_says_next_and_more(client):  # noqa: F811
