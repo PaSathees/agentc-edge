@@ -267,3 +267,35 @@ def test_the_settings_page_is_under_devices(client):  # noqa: F811
     page = flat(c.get("/settings").text)
     assert 'href="/setup" aria-current="page"' in page and "‹ Devices" in page
     assert NOW  # the fixture's clock
+
+
+def test_the_phone_type_is_chosen_on_settings_and_read_when_a_push_goes(client):  # noqa: F811
+    """iPhone: the animal goes in the title as an emoji. Android: as the push's picture."""
+    c, db, _ = client
+    pushes = section(flat(c.get("/settings").text), "Phone pushes")
+    assert 'aria-label="Your phone"' in pushes and ">iPhone<" in pushes and ">Android<" in pushes
+    assert 'value="iphone" aria-pressed="true"' in pushes
+    r = c.post("/settings/phone", data={"tok": TOK, "kind": "android"}, follow_redirects=False)
+    assert r.status_code == 303 and prefs.phone(db, site_id=1) == "android"
+    cfg = web.app.dependency_overrides[web.settings]()
+    assert prefs.phone_of(cfg) == "android"  # what the jobs and the web read at send time
+    assert c.post("/settings/phone", data={"tok": TOK, "kind": "nokia"}).status_code == 422
+    assert c.post("/settings/phone", data={"tok": "bad", "kind": "iphone"}).status_code == 403
+
+
+def test_a_missing_database_reads_as_an_iphone(client, tmp_path):  # noqa: F811, ARG001
+    cfg = web.app.dependency_overrides[web.settings]()
+    assert prefs.phone_of(replace(cfg, app_db=tmp_path / "empty.db")) == "iphone"  # no tables
+    assert prefs.phone_of(replace(cfg, app_db=tmp_path / "no" / "x.db")) == "iphone"  # no folder
+    assert prefs.phone_of(replace(cfg, site="elsewhere")) == "iphone"  # no such site
+
+
+def test_settings_is_in_the_desktop_sidebar_and_devices_stays_lit_on_the_phone(client):  # noqa: F811
+    c, _, _ = client
+    p = flat(c.get("/settings").text)
+    side = p[p.index('<nav class="side"') : p.index("</nav>")]
+    tabs = p[p.index('<nav class="tabbar"') :]
+    assert '<a class="nav nav-end" href="/settings" aria-current="page">' in side
+    assert 'href="/settings"' not in tabs and 'href="/setup" aria-current="page"' in tabs
+    home = flat(c.get("/").text)
+    assert '<a class="nav nav-end" href="/settings">' in home

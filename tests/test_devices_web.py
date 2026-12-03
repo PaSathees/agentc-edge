@@ -139,7 +139,7 @@ def test_devices_are_rows_in_the_owners_groups_with_their_kind_colour(client):  
 def test_the_top_rows_link_to_settings_watch_only_and_edit_groups(client):  # noqa: F811
     c, _, _ = client
     page = " ".join(c.get("/setup").text.split())
-    assert page.count('href="/settings"') == 2 and "Watch-only mode" in page
+    assert page.count('href="/settings"') == 3 and "Watch-only mode" in page  # 2 rows, sidebar
     assert 'href="/groups"' in page and "Edit groups" in page
     assert 'action="/shadow"' not in page  # the switch itself lives on Settings now
 

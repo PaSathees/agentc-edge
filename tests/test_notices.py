@@ -355,13 +355,55 @@ def test_ntfy_sends_the_icon_and_the_click_and_goes_without_a_missing_icon(monke
         return Done()
 
     monkeypatch.setattr(notify.urllib.request, "urlopen", urlopen)
-    publish = notify.ntfy(Owner("http://100.64.0.1", "t"), KEY)
+    publish = notify.ntfy(Owner("http://100.64.0.1", "t"), KEY, phone=lambda: "android")
     publish(notify.Message("Plan", "3 fixes", agent="planner", click="http://100.64.0.1/n/1/x"))
     assert sent[0]["icon"] == "http://100.64.0.1:8765/static/agents/planner.png"
     assert sent[0]["click"] == "http://100.64.0.1/n/1/x"
     monkeypatch.setattr(notify, "ICONS", tmp_path)  # the PNG cannot be served
     publish(notify.Message("Plan", "3 fixes", agent="planner"))
     assert "icon" not in sent[1] and "click" not in sent[1]
+
+
+def test_on_an_iphone_the_animal_is_an_emoji_and_on_android_the_picture(monkeypatch):
+    """ntfy's iPhone app ignores "icon", so an iPhone gets the animal as an emoji at the
+    start of the title. Android shows the picture, so it gets no emoji: never both."""
+    sent = []
+
+    class Done:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def read(self):
+            return b"{}"
+
+    def urlopen(req, timeout):  # noqa: ARG001
+        sent.append(json.loads(req.data))
+        return Done()
+
+    monkeypatch.setattr(notify.urllib.request, "urlopen", urlopen)
+    owner = Owner("http://100.64.0.1", "t")
+    phone = ["iphone"]
+    publish = notify.ntfy(owner, KEY, phone=lambda: phone[0])
+    for agent, emoji in (("housemate", "🦉"), ("planner", "🐿️"), ("assistant", "🦜"),
+                         ("hub", "🐢")):  # fmt: skip
+        publish(notify.Message("Desk 2", "Off?", agent=agent))
+        assert sent[-1]["title"] == f"{emoji} Desk 2" and "icon" not in sent[-1]
+    publish(notify.Message("Desk 2", "Off?"))  # no agent: no emoji
+    assert sent[-1]["title"] == "Desk 2"
+    phone[0] = "android"
+    publish(notify.Message("Desk 2", "Off?", agent="housemate"))
+    assert sent[-1]["title"] == "Desk 2" and sent[-1]["icon"].endswith("/housemate.png")
+
+
+def test_the_phone_type_is_kept_and_starts_as_iphone(db):
+    assert prefs.phone(db, site_id=1) == "iphone"
+    prefs.set_phone(db, site_id=1, kind="android")
+    assert prefs.phone(db, site_id=1) == "android"
+    store.set_setting(db, site_id=1, key="phone", value="nokia")  # an old or broken value
+    assert prefs.phone(db, site_id=1) == "iphone"
 
 
 def test_store_keeps_dates_in_utc(db):

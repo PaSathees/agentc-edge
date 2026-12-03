@@ -1,20 +1,24 @@
 """The owner's settings kept in app.db (UI v2 S6b): quiet hours, which kinds reach the phone,
-when watch-only mode ends, and the monthly goal.
+when watch-only mode ends, the monthly goal, and the owner's phone (how a push shows its
+agent: an emoji on an iPhone, a picture on Android).
 
 None of these can widen what Wattsitter may do: access, the AI spend limit and the rates stay
 in config.toml (ADR-011). A missing or broken value reads as its default, which changes
 nothing for an install that never opens Settings.
 """
 
+import sqlite3
 from datetime import date
 from sqlite3 import Connection
 
 from agentc import store
+from agentc.config import Config
 from agentc.owner import NIGHT, Quiet
 
 PUSHES = {"ask": "Needs you", "alert": "Outages and plan", "note": "Notes"}  # the switches
 SWITCH = {"ask": "ask", "alert": "alert", "plan": "alert", "note": "note"}  # notice kind ->
 GOAL_KG = (1.0, 10000.0)  # a monthly goal outside this is a typo
+PHONES = {"iphone": "iPhone", "android": "Android"}  # ntfy shows icons on Android only
 
 
 def quiet_hours(db: Connection, *, site_id: int) -> Quiet:
@@ -66,3 +70,27 @@ def goal_kg(db: Connection, *, site_id: int) -> float | None:
 
 def set_goal_kg(db: Connection, *, site_id: int, kg: float) -> None:
     store.set_setting(db, site_id=site_id, key="goal_kg", value=f"{kg:g}")
+
+
+def phone(db: Connection, *, site_id: int) -> str:
+    """The owner's phone, "iphone" (the default) or "android"."""
+    kind = store.setting(db, site_id=site_id, key="phone") or ""
+    return kind if kind in PHONES else "iphone"
+
+
+def set_phone(db: Connection, *, site_id: int, kind: str) -> None:
+    store.set_setting(db, site_id=site_id, key="phone", value=kind)
+
+
+def phone_of(cfg: Config) -> str:
+    """The phone, read from app.db when a push goes (pushes are few). "iphone" if app.db or
+    the site is not there yet: a push still goes, with the emoji."""
+    try:
+        db = store.open_app(cfg.app_db)
+    except sqlite3.Error:
+        return "iphone"
+    try:  # site_id and setting read an app.db with no tables yet as "not set"
+        site = store.site_id(db, name=cfg.site)
+        return phone(db, site_id=site) if site is not None else "iphone"
+    finally:
+        db.close()

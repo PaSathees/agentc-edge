@@ -26,6 +26,7 @@
     {% for href, label, name, here in places %}
     <a class="nav" href="{{ href }}"{% if page == here %} aria-current="page"{% endif %}>{{ icon(name, "i i-lg") }}{{ label }}</a>
     {% endfor %}
+    <a class="nav nav-end" href="/settings"{% if page == "settings" %} aria-current="page"{% endif %}>{{ icon("settings", "i i-lg") }}Settings</a>
   </nav>
   {% endif %}
   <div class="page">
@@ -40,7 +41,7 @@
 {% if page %}
 <nav class="tabbar" aria-label="Main">
   {% for href, label, name, here in places %}
-  <a class="tab" href="{{ href }}"{% if page == here %} aria-current="page"{% endif %}><span class="pill">{{ icon(name, "i i-lg") }}</span>{{ label }}</a>
+  <a class="tab" href="{{ href }}"{% if page == here or (page == "settings" and here == "setup") %} aria-current="page"{% endif %}><span class="pill">{{ icon(name, "i i-lg") }}</span>{{ label }}</a>
   {% endfor %}
 </nav>
 {% endif %}

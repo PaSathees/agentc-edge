@@ -13,7 +13,7 @@ import anthropic
 from fastapi import Depends, Form, HTTPException, Request
 from fastapi.templating import Jinja2Templates
 
-from agentc import config, house, limits, llm, notify, store
+from agentc import config, house, limits, llm, notify, prefs, store
 from agentc.config import Config
 from agentc.devices.base import Plug, days_words
 from agentc.devices.tasmota import TasmotaPlug
@@ -64,7 +64,7 @@ def secret(cfg: Annotated[Config, Depends(settings)]) -> str:
 def publisher(cfg: Annotated[Config, Depends(settings)],
               key: Annotated[str, Depends(secret)]) -> Publish | None:  # fmt: skip
     """ntfy, to say back what a tap did. None without AGENTC_HUB."""
-    return notify.ntfy(cfg.owner, key) if cfg.owner else None
+    return notify.ntfy(cfg.owner, key, phone=lambda: prefs.phone_of(cfg)) if cfg.owner else None
 
 
 def database(cfg: Annotated[Config, Depends(settings)]) -> Iterator[tuple[Connection, int]]:

@@ -28,6 +28,7 @@ from agentc import (
     logger,
     notify,
     planner_agent,
+    prefs,
     readings,
     store,
     timers,
@@ -376,7 +377,8 @@ def _sender(cfg: Config, publish: notify.Publish | None) -> jobs.Sender | None:
     if cfg.owner is None:
         return None
     secret = config.secret(cfg)
-    return jobs.Sender(publish or notify.ntfy(cfg.owner, secret), cfg.owner.inbox_url, secret)
+    publish = publish or notify.ntfy(cfg.owner, secret, phone=lambda: prefs.phone_of(cfg))
+    return jobs.Sender(publish, cfg.owner.inbox_url, secret)
 
 
 def show_find(network: str | None, cfg_path: Path) -> int:
