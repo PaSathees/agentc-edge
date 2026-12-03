@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from agentc import store
+from wattsitter import store
 
 NOW = datetime(2026, 12, 2, 7, 0, tzinfo=UTC)
 
@@ -63,5 +63,5 @@ def test_an_older_app_db_gets_empty_steps_and_runs(tmp_path):
     db.commit()
     db.close()
     db = store.connect(tmp_path / "app.db")
-    assert db.execute("PRAGMA user_version").fetchone()[0] == store.SCHEMA_VERSION == 20
+    assert db.execute("PRAGMA user_version").fetchone()[0] == store.SCHEMA_VERSION == 21
     assert store.chat_log(db, chat_id=chat) == [store.ChatTurn("agent", "Hi")]

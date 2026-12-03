@@ -3,10 +3,10 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from agentc import house
-from agentc.config import Device, Rule
-from agentc.devices.base import Automations, PlugRule, Timer
-from agentc.house import Card, Habit
+from wattsitter import house
+from wattsitter.config import Device, Rule
+from wattsitter.devices.base import Automations, PlugRule, Timer
+from wattsitter.house import Card, Habit
 
 COLOMBO = ZoneInfo("Asia/Colombo")
 MONDAY = "0100000"  # Sunday first, as Tasmota
@@ -103,7 +103,7 @@ def test_a_fridge_or_router_must_run_unless_the_owner_says(card, must):
     assert house.runs_always(card) is must
 
 
-# the owner changes a card with key=value, as typed after `agentc house Plug-6`
+# the owner changes a card with key=value, as typed after `wattsitter house Plug-6`
 
 
 def test_a_card_is_changed_key_by_key():

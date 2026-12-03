@@ -6,12 +6,12 @@ from datetime import date, time, timedelta
 
 import pytest
 
-from agentc import jobs, notify, prefs, store
-from agentc.owner import Quiet
-from agentc.watcher import Event
 from tests.test_activity import failed
 from tests.test_jobs import CFG, MONDAY, app  # noqa: F401 (app is a fixture)
 from tests.test_send_pass import HUB, KEY, MORNING, asked, energy_at, noted, phone, send, sender  # noqa: F401
+from wattsitter import jobs, notify, prefs, store
+from wattsitter.owner import Quiet
+from wattsitter.watcher import Event
 
 NOON = MONDAY + timedelta(hours=12)
 
@@ -185,7 +185,7 @@ def test_the_watch_pass_runs_the_outage_pass(app, tmp_path, phone):  # noqa: F81
 
 
 def test_watch_only_ends_on_its_date_with_a_login(app, monkeypatch):  # noqa: F811
-    monkeypatch.setenv("AGENTC_PASSWORD", "pw")
+    monkeypatch.setenv("WATTSITTER_PASSWORD", "pw")
     store.set_shadow(app, site_id=1, on=True, now=MONDAY)
     prefs.set_shadow_until(app, site_id=1, day=date(2026, 11, 3))
     jobs.shadow_pass(app, site_id=1, now=MONDAY + timedelta(hours=23), tz=CFG.tz)
@@ -198,8 +198,8 @@ def test_watch_only_ends_on_its_date_with_a_login(app, monkeypatch):  # noqa: F8
 
 
 def test_watch_only_stays_on_without_a_login_and_says_so(app, monkeypatch):  # noqa: F811
-    monkeypatch.delenv("AGENTC_PASSWORD", raising=False)
-    monkeypatch.delenv("AGENTC_TAILSCALE_USER", raising=False)
+    monkeypatch.delenv("WATTSITTER_PASSWORD", raising=False)
+    monkeypatch.delenv("WATTSITTER_TAILSCALE_USER", raising=False)
     store.set_shadow(app, site_id=1, on=True, now=MONDAY)
     prefs.set_shadow_until(app, site_id=1, day=date(2026, 11, 2))
     jobs.shadow_pass(app, site_id=1, now=MONDAY, tz=CFG.tz)

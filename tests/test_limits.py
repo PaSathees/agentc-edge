@@ -5,11 +5,11 @@ from dataclasses import replace
 
 import pytest
 
-from agentc import app as web
-from agentc import config, jobs, limits, notify, store
-from agentc.config import Device
 from tests.test_actions_web import TAP, live  # noqa: F401 (a fixture)
 from tests.test_app import KEY, NOW, client  # noqa: F401 (a fixture)
+from wattsitter import app as web
+from wattsitter import config, jobs, limits, notify, store
+from wattsitter.config import Device
 
 
 def raw_cfg():

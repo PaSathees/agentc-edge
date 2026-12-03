@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from agentc import house, owner
+from wattsitter import house, owner
 
 COLOMBO = ZoneInfo("Asia/Colombo")
 

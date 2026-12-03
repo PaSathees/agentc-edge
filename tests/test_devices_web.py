@@ -8,14 +8,14 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from agentc import app as web
-from agentc import notify, store
-from agentc.config import Device
-from agentc.devices.base import Automations, Timer
-from agentc.house import Card, Habit
-from agentc.web import devices
 from tests.test_actions_web import live  # noqa: F401 (a fixture)
 from tests.test_app import KEY, NOW, client  # noqa: F401 (a fixture)
+from wattsitter import app as web
+from wattsitter import notify, store
+from wattsitter.config import Device
+from wattsitter.devices.base import Automations, Timer
+from wattsitter.house import Card, Habit
+from wattsitter.web import devices
 
 ON6 = Timer(1, True, 0, "06:00", 0, "1111111", True, 1, 1)
 OFF1 = Timer(2, True, 0, "01:00", 0, "1111111", True, 1, 0)

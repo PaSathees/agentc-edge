@@ -6,11 +6,11 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from agentc import actuator, config, store
-from agentc.config import Device
-from agentc.devices.base import PlugError, Timer
-from agentc.house import Card
 from tests.test_cli import EXAMPLE
+from wattsitter import actuator, config, store
+from wattsitter.config import Device
+from wattsitter.devices.base import PlugError, Timer
+from wattsitter.house import Card
 
 NOW = datetime(2026, 11, 2, 1, 30, tzinfo=UTC)  # 07:00 in Colombo
 
@@ -19,7 +19,7 @@ NOW = datetime(2026, 11, 2, 1, 30, tzinfo=UTC)  # 07:00 in Colombo
 def home(tmp_path, plug, monkeypatch):
     """app.db with Plug-6 seen, its device set to write, shadow mode off, a login set; the
     fake plug on."""
-    monkeypatch.setenv("AGENTC_PASSWORD", "pw")
+    monkeypatch.setenv("WATTSITTER_PASSWORD", "pw")
     base = config.load(EXAMPLE)
     cfg = replace(base, plugs={"Plug-6": plug.ip},
                   devices={"Plug-6": Device("Desk 2", access="write")})  # fmt: skip
@@ -190,7 +190,7 @@ def test_a_timer_pair_goes_in_two_free_slots_on_first_then_read_back(home):
         11: "01:30",
     }
     why = store.load_card(app, mac="AA").why
-    assert why[10] == why[11] == ("set by AgentC after your tap: off at 01:30, on at 07:00,"
+    assert why[10] == why[11] == ("set by Wattsitter after your tap: off at 01:30, on at 07:00,"
                                   " Monday to Friday")  # fmt: skip
     ((_, d),) = rows(app, "write")
     old, new = json.loads(d.pop("old")), json.loads(d.pop("new"))
@@ -298,7 +298,7 @@ def test_days_read_back_as_letters_still_match():
 
 def test_with_no_login_set_nothing_is_written_even_with_shadow_mode_off(home, monkeypatch):
     app, cfg, plug = home
-    monkeypatch.delenv("AGENTC_PASSWORD")
+    monkeypatch.delenv("WATTSITTER_PASSWORD")
     assert off(app, cfg) == ("Recorded: switch Desk 2 off. No login is set in .env, so nothing"
                              " was sent to the plug.")  # fmt: skip
     assert plug.commands == []
@@ -308,7 +308,7 @@ def test_undo_works_in_shadow_mode_and_without_a_login(home, monkeypatch):
     app, cfg, plug = home
     off(app, cfg)
     store.set_shadow(app, site_id=1, on=True, now=NOW)  # the owner stops everything
-    monkeypatch.delenv("AGENTC_PASSWORD")
+    monkeypatch.delenv("WATTSITTER_PASSWORD")
     r = actuator.switch(app, cfg, site_id=1, plug="Plug-6", on=True, why="undo:2", now=NOW)
     assert (r, plug.relay_on) == ("Done: Desk 2 is on.", True)
     on = actuator.switch(app, cfg, site_id=1, plug="Plug-6", on=True, why="question:3", now=NOW)
@@ -368,7 +368,7 @@ def test_the_owners_own_timer_is_moved_read_back_and_put_back(home):
     assert move(app, cfg) == "Done: Desk 2's timer 2 now runs at 07:30 (was 06:00)."
     assert plug.timers[2]["Time"] == "07:30" and plug.timers[2]["Action"] == 1
     assert {t.slot: t.time for t in store.load_timers(app, mac="AA") if t.enable} == {2: "07:30"}
-    assert store.load_card(app, mac="AA").why[2] == ("moved to 07:30 by AgentC after your tap"
+    assert store.load_card(app, mac="AA").why[2] == ("moved to 07:30 by Wattsitter after your tap"
                                                      " (was 06:00)")  # fmt: skip
     ((wid, p, d, _),) = store.timer_undoable(app, site_id=1, since=NOW - timedelta(hours=1))
     assert (p, d["does"], d["slot"]) == ("Plug-6", "move_timer", "2")

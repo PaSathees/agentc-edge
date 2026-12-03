@@ -1,8 +1,8 @@
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from agentc.calc import ProfileHour, build_profile
-from agentc.policy import Policy
+from wattsitter.calc import ProfileHour, build_profile
+from wattsitter.policy import Policy
 
 COLOMBO = ZoneInfo("Asia/Colombo")
 MONDAY = datetime(2026, 11, 2, tzinfo=COLOMBO)  # Monday 00:00 local

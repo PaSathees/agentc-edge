@@ -1,6 +1,6 @@
 import pytest
 
-from agentc.learn import Levels, levels, values
+from wattsitter.learn import Levels, levels, values
 
 
 def test_a_desk_has_off_standby_and_active():

@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from agentc import patterns
+from wattsitter import patterns
 
 COLOMBO = ZoneInfo("Asia/Colombo")
 

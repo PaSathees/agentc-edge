@@ -3,9 +3,9 @@ token; drag and the up and down buttons save the same way."""
 
 import pytest
 
-from agentc import notify, store
-from agentc.house import Card
 from tests.test_app import KEY, NOW, client  # noqa: F401 (a fixture)
+from wattsitter import notify, store
+from wattsitter.house import Card
 
 TOK = notify.token(KEY, "groups")
 

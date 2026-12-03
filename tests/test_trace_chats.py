@@ -1,11 +1,11 @@
 """Each chat reply is a traced run (UI v2 S6): Ask, the plan review and the teach chat."""
 
-from agentc import app as web
-from agentc import notify, store
 from tests.test_actions_web import live  # noqa: F401 (the fixture)
 from tests.test_app import KEY, client, events, speaks  # noqa: F401 (the fixtures)
 from tests.test_chats import ask, use
 from tests.test_plan_web import home  # noqa: F401 (the fixture)
+from wattsitter import app as web
+from wattsitter import notify, store
 
 
 def only(db, run_id):

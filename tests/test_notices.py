@@ -7,10 +7,10 @@ from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
 
-from agentc import notify, owner, prefs, store
-from agentc.config import Owner
-from agentc.owner import Choice, Decision, Quiet
-from agentc.watcher import Event
+from wattsitter import notify, owner, prefs, store
+from wattsitter.config import Owner
+from wattsitter.owner import Choice, Decision, Quiet
+from wattsitter.watcher import Event
 
 NOW = datetime(2026, 11, 2, 4, 30, tzinfo=UTC)  # 10:00 in Colombo
 ASK = Decision("ask", "Desk 2 is still on. Switch it off?",
@@ -184,7 +184,7 @@ def test_schema_19_opens_as_20_with_open_questions_and_the_days_notes_copied_in(
     db.commit()
     db.close()
     db = store.connect(path)
-    assert db.execute("PRAGMA user_version").fetchone()[0] == 20
+    assert db.execute("PRAGMA user_version").fetchone()[0] == store.SCHEMA_VERSION
     found = {n.text: n for n in store.notices(db, site_id=1, now=now)}
     assert set(found) == {ASK.text, "seen", "new"}  # an answered question and old notes stay out
     assert found["seen"].read == seen and found["new"].read is None

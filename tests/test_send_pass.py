@@ -7,10 +7,10 @@ from datetime import UTC, date, timedelta
 
 import pytest
 
-from agentc import jobs, notify, readings, store
-from agentc.owner import Choice, Decision
-from agentc.watcher import Event
 from tests.test_jobs import CFG, MONDAY, app  # noqa: F401 (app is a fixture)
+from wattsitter import jobs, notify, readings, store
+from wattsitter.owner import Choice, Decision
+from wattsitter.watcher import Event
 
 HUB, KEY = "https://hub.example", "s3cret"
 MORNING = MONDAY + timedelta(hours=7)

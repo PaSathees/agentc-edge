@@ -33,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Image
-        run: docker build -t agentc-edge:ci . && docker run --rm agentc-edge:ci --help > /dev/null
+        run: docker build -t wattsitter:ci . && docker run --rm wattsitter:ci --help > /dev/null
       - name: Compose file
         run: touch config.toml && docker compose config -q
       - name: Compose start-up

@@ -5,8 +5,8 @@ import hashlib
 import json
 import re
 
-from agentc.web import deps, tokens
 from tests.test_app import client  # noqa: F401 (a fixture)
+from wattsitter.web import deps, tokens
 
 STATIC = deps.WEB / "static"
 FONTS = STATIC / "fonts"

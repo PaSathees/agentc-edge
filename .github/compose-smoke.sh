@@ -5,9 +5,9 @@
 set -euo pipefail
 
 cp config.example.toml config.toml
-export AGENTC_UID AGENTC_GID
-AGENTC_UID=$(id -u)
-AGENTC_GID=$(id -g)
+export WATTSITTER_UID WATTSITTER_GID
+WATTSITTER_UID=$(id -u)
+WATTSITTER_GID=$(id -g)
 cleanup() {
   status=$?
   [ "$status" -ne 0 ] && docker compose logs --no-color  # the logs, only when it failed

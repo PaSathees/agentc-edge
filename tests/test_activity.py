@@ -8,11 +8,11 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from agentc import app as web
-from agentc import store
-from agentc.watcher import Event
-from agentc.web import activity
 from tests.test_app import NOW, client  # noqa: F401 (a fixture)
+from wattsitter import app as web
+from wattsitter import store
+from wattsitter.watcher import Event
+from wattsitter.web import activity
 
 ZONE = ZoneInfo("Asia/Colombo")  # NOW is 07:00 on Mon 2 Nov there; midnight = 18:30 UTC
 HAIKU, SONNET = "claude-haiku-5-5", "claude-sonnet-5-5"

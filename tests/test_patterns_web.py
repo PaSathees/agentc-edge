@@ -9,10 +9,10 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from agentc import app as web
-from agentc import config, patterns, readings, store
-from agentc.web import patterns as webpatterns
 from tests.test_app import NOW, client  # noqa: F401 (a fixture)
+from wattsitter import app as web
+from wattsitter import config, patterns, readings, store
+from wattsitter.web import patterns as webpatterns
 
 COLOMBO = ZoneInfo("Asia/Colombo")
 MIDNIGHT = NOW.astimezone(COLOMBO).replace(hour=0, minute=0)  # 2 Nov 00:00, now is 07:00

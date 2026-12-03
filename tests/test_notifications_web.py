@@ -7,11 +7,11 @@ from datetime import timedelta
 
 import pytest
 
-from agentc import app as web
-from agentc import notify, prefs, store
-from agentc.config import Owner
-from agentc.watcher import Event
 from tests.test_app import KEY, NOW, client  # noqa: F401 (a fixture)
+from wattsitter import app as web
+from wattsitter import notify, prefs, store
+from wattsitter.config import Owner
+from wattsitter.watcher import Event
 
 
 def flat(text):
@@ -155,7 +155,7 @@ def test_a_wrong_or_unknown_read_link_is_refused(client, path):  # noqa: F811
 
 def test_the_read_link_needs_no_login(client, monkeypatch):  # noqa: F811
     c, db, _ = client
-    monkeypatch.setenv("AGENTC_PASSWORD", "pw")
+    monkeypatch.setenv("WATTSITTER_PASSWORD", "pw")
     (q,) = store.notice_ids(db, site_id=1, refs=["question:1"])
     r = c.get(f"/n/{q}/{notify.token(KEY, 'read', str(q))}", follow_redirects=False)
     assert r.status_code == 303 and store.unread_notices(db, site_id=1, now=NOW) == 1

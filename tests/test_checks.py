@@ -2,8 +2,8 @@
 
 import pytest
 
-from agentc.checks import breaks, made_up
-from agentc.config import Rule
+from wattsitter.checks import breaks, made_up
+from wattsitter.config import Rule
 
 FACTS = """Desk 2 was on at about 5 W from 01:00 to 07:59 on Tue 03 Nov.
 From Tue 01:00 to Tue 07:00: 0.031 kWh, LKR 3.2, 0.013 kgCO2e"""

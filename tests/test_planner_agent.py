@@ -7,12 +7,12 @@ from datetime import timedelta
 
 import pytest
 
-from agentc import cli, evals, jobs, llm, notify, planner, planner_agent, readings, store
-from agentc.house import Card
-from agentc.llm import Llm
-from agentc.owner import Choice, Decision
-from agentc.watcher import Event
 from tests.test_cli import EXAMPLE
+from wattsitter import cli, evals, jobs, llm, notify, planner, planner_agent, readings, store
+from wattsitter.house import Card
+from wattsitter.llm import Llm
+from wattsitter.owner import Choice, Decision
+from wattsitter.watcher import Event
 
 REACH, ON_TRACK, SHORT = evals.PLANS  # goal 3.7 (reachable), 50 (on track), 0.5 (out of reach)
 CHOICES: dict[str, planner_agent.Choice] = {}
@@ -359,7 +359,7 @@ def test_the_week_starts_on_monday_local():
         "2026-11-09T00:00:00+05:30")  # fmt: skip
 
 
-# agentc plan
+# wattsitter plan
 
 
 @pytest.fixture
@@ -373,13 +373,13 @@ def home(tmp_path):
     return path
 
 
-def test_agentc_plan_needs_a_key(home, capsys, monkeypatch):
+def test_wattsitter_plan_needs_a_key(home, capsys, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     assert cli.main(["--config", str(home), "plan"]) == 1
     assert capsys.readouterr().out == cli.NO_KEY + "\n"
 
 
-def test_agentc_plan_shows_the_plan_and_saves_nothing(home, capsys):
+def test_wattsitter_plan_shows_the_plan_and_saves_nothing(home, capsys):
     code = cli.main(["--config", str(home), "plan"], step=Script(propose([], "A quiet week.")))
     out = capsys.readouterr().out
     assert code == 0 and out.startswith("A quiet week.\n") and "Cost: USD" in out
@@ -387,7 +387,7 @@ def test_agentc_plan_shows_the_plan_and_saves_nothing(home, capsys):
     assert db.execute("SELECT COUNT(*) FROM plans").fetchone() == (0,)
 
 
-def test_agentc_plan_says_when_the_model_cannot_go_on(home, capsys):
+def test_wattsitter_plan_says_when_the_model_cannot_go_on(home, capsys):
     def gone(**kw):
         raise llm.Unreachable("no internet")
 
@@ -395,13 +395,13 @@ def test_agentc_plan_says_when_the_model_cannot_go_on(home, capsys):
     assert "The Planner stopped: no internet" in capsys.readouterr().out
 
 
-def test_agentc_plan_says_when_it_did_not_finish(home, capsys):
+def test_wattsitter_plan_says_when_it_did_not_finish(home, capsys):
     stuck = Script(*[[use("week_notes", {}, n)] for n in range(planner_agent.MAX_STEPS)])
     assert cli.main(["--config", str(home), "plan"], step=stuck) == 1
     assert "The Planner did not finish a plan." in capsys.readouterr().out
 
 
-def test_agentc_plan_prints_timer_changes_actions_and_what_was_left_out(home, capsys,
+def test_wattsitter_plan_prints_timer_changes_actions_and_what_was_left_out(home, capsys,
                                                                         monkeypatch):  # fmt: skip
     move = planner_agent.Item("Plug-1", "AA", planner.Change("move_timer", slot=1, time="07:00"),
                               "It idles.", "Saves about 0.02 kWh a month.",

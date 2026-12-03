@@ -1,5 +1,5 @@
 [project]
-name = "agentc"
+name = "wattsitter"
 version = "0.1.0"
 description = "Human-in-the-loop energy agents for a home of smart plugs"
 readme = "README.md"
@@ -19,11 +19,11 @@ dependencies = [
 ]
 
 [project.urls]
-Source = "https://github.com/PaSathees/agentc-edge"
-Setup = "https://github.com/PaSathees/agentc-edge/blob/main/docs/setup.md"
+Source = "https://github.com/PaSathees/wattsitter"
+Setup = "https://github.com/PaSathees/wattsitter/blob/main/docs/setup.md"
 
 [project.scripts]
-agentc = "agentc.cli:main"
+wattsitter = "wattsitter.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.13.1,<0.14.0"]
@@ -62,4 +62,4 @@ typeCheckingMode = "standard"  # a config file overrides Zed's setting
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q --cov=agentc --cov-report=term-missing"
+addopts = "-q --cov=wattsitter --cov-report=term-missing"

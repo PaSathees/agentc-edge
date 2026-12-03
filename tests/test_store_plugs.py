@@ -2,8 +2,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from agentc import store
-from agentc.devices.base import Timer
+from wattsitter import store
+from wattsitter.devices.base import Timer
 
 T0 = datetime(2026, 11, 13, 7, 0, tzinfo=UTC)
 T1 = datetime(2026, 11, 13, 7, 15, tzinfo=UTC)

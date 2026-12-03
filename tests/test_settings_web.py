@@ -8,12 +8,12 @@ from datetime import date, time
 import pytest
 from fastapi.testclient import TestClient
 
-from agentc import app as web
-from agentc import limits, notify, prefs, store
-from agentc.owner import Quiet
-from agentc.web import login
-from agentc.web.settings import up_words
 from tests.test_app import KEY, NOW, client  # noqa: F401 (a fixture)
+from wattsitter import app as web
+from wattsitter import limits, notify, prefs, store
+from wattsitter.owner import Quiet
+from wattsitter.web import login
+from wattsitter.web.settings import up_words
 
 TOK = notify.token(KEY, "settings")
 
@@ -114,7 +114,7 @@ def test_send_a_test_pushes_the_hubs_ping(client):  # noqa: F811
     r = c.post("/settings/test", data={"tok": TOK}, follow_redirects=False)
     assert (r.status_code, r.headers["location"]) == (303, "/settings?said=sent")
     (m,) = said
-    assert m.title == "AgentC test" and m.agent == "hub"
+    assert m.title == "Wattsitter test" and m.agent == "hub"
     assert "Sent. Check your phone." in c.get(r.headers["location"]).text
 
 
@@ -123,7 +123,7 @@ def test_a_test_push_needs_the_token_and_says_when_it_cannot_go(client):  # noqa
     assert c.post("/settings/test", data={"tok": "bad"}).status_code == 403
     web.app.dependency_overrides[web.publisher] = lambda: None
     page = c.post("/settings/test", data={"tok": TOK}).text
-    assert "Not sent: set AGENTC_HUB in .env first." in page and said == []
+    assert "Not sent: set WATTSITTER_HUB in .env first." in page and said == []
 
     def down(m):
         raise notify.NotSent("ntfy at x: refused")
@@ -224,7 +224,7 @@ def test_signed_in_shows_until_when_and_signs_out_with_its_token(signed_in):  # 
     assert c.post("/logout", data={"tok": "bad"}).status_code == 403
     r = c.post("/logout", data={"tok": notify.token(KEY, "logout")}, follow_redirects=False)
     assert (r.status_code, r.headers["location"]) == (303, "/login")
-    assert 'agentc_login=""' in r.headers["set-cookie"]
+    assert 'wattsitter_login=""' in r.headers["set-cookie"]
     assert c.get("/settings", follow_redirects=False).status_code == 303  # signed out
 
 

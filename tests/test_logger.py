@@ -1,13 +1,13 @@
-"""The logger (`agentc log`) and finding plugs (`agentc find`), against the fake plug."""
+"""The logger (`wattsitter log`) and finding plugs (`wattsitter find`), against the fake plug."""
 
 import ipaddress
 import sqlite3
 
 import pytest
 
-from agentc import logger
-from agentc.devices import tasmota
 from tests.fake_tasmota import FakePlug
+from wattsitter import logger
+from wattsitter.devices import tasmota
 
 
 @pytest.fixture

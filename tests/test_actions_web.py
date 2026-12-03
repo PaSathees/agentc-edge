@@ -6,14 +6,14 @@ from datetime import timedelta
 
 import pytest
 
-from agentc import app as web
-from agentc import config, notify, store
-from agentc.config import Device
-from agentc.devices.base import Timer
-from agentc.devices.tasmota import TasmotaPlug
-from agentc.house import Card
-from agentc.web import login
 from tests.test_app import KEY, NOW, client  # noqa: F401 (the fixture)
+from wattsitter import app as web
+from wattsitter import config, notify, store
+from wattsitter.config import Device
+from wattsitter.devices.base import Timer
+from wattsitter.devices.tasmota import TasmotaPlug
+from wattsitter.house import Card
+from wattsitter.web import login
 
 TAP = f"/answer/1/1/{notify.token(KEY, 1, 1)}"  # "Switch off" on Desk 2's question
 
@@ -22,7 +22,7 @@ TAP = f"/answer/1/1/{notify.token(KEY, 1, 1)}"  # "Switch off" on Desk 2's quest
 def live(client, plug, monkeypatch):  # noqa: F811 (the fixture)
     """Desk 2 (Plug-1) on the fake plug, set to write; shadow mode off; a login set; a phone
     to echo to."""
-    monkeypatch.setenv("AGENTC_PASSWORD", "pw")
+    monkeypatch.setenv("WATTSITTER_PASSWORD", "pw")
     monkeypatch.setattr(login, "LAST_WRONG", [0.0])
     c, db, said = client
     cfg = web.app.dependency_overrides[web.settings]()
@@ -122,7 +122,7 @@ def test_the_devices_page_shows_state_power_and_timers(live):
     store.save_timers(db, site_id=1, mac="AA", now=NOW, timers=[
         Timer(1, True, 0, "06:00", 0, "1111111", True, 1, 1),
         Timer(9, True, 0, "01:30", 0, "0111110", True, 1, 0)])  # fmt: skip
-    store.save_card(db, site_id=1, mac="AA", now=NOW, card=Card(why={9: "set by AgentC"}))
+    store.save_card(db, site_id=1, mac="AA", now=NOW, card=Card(why={9: "set by Wattsitter"}))
     energy = web.app.dependency_overrides[web.settings]().energy_db
     with sqlite3.connect(energy) as e:
         e.execute("INSERT INTO readings VALUES (?, 'Plug-1', 2.4, NULL)",
@@ -132,7 +132,7 @@ def test_the_devices_page_shows_state_power_and_timers(live):
     assert f'value="{notify.token(KEY, "switch", "Plug-1")}"' in page
     page = " ".join(c.get("/devices/Plug-1").text.split())
     assert '<b class="num">06:00</b> daily' in page and "set by you" in page
-    assert '<b class="num">01:30</b> weekdays' in page and "set by AgentC" in page
+    assert '<b class="num">01:30</b> weekdays' in page and "set by Wattsitter" in page
 
 
 def test_the_switch_goes_through_the_actuator_then_back_to_the_page(live):

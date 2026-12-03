@@ -5,10 +5,10 @@ from datetime import timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from agentc import app as web
-from agentc import notify
-from agentc.web import login
 from tests.test_app import KEY, NOW, client  # noqa: F401 (the fixture)
+from wattsitter import app as web
+from wattsitter import notify
+from wattsitter.web import login
 
 PASSWORD = "correct horse"
 ME = "me@example.com"
@@ -105,7 +105,7 @@ def test_the_login_page_says_how_to_get_in(locked):
     assert 'value="/setup"' in c.get("/login?next=/setup").text
     web.app.dependency_overrides[login.login] = lambda: login.Login("", frozenset({ME}))
     page = c.get("/login").text
-    assert 'name="password"' not in page and "AGENTC_TAILSCALE_USER" in page
+    assert 'name="password"' not in page and "WATTSITTER_TAILSCALE_USER" in page
     assert sign_in(c, "anything").status_code == 401  # no password set: none works
 
 
@@ -131,11 +131,11 @@ def test_the_phone_buttons_need_no_login(locked):
 
 
 def test_the_ways_in_come_from_env(monkeypatch):
-    monkeypatch.setenv("AGENTC_PASSWORD", "pw")
-    monkeypatch.setenv("AGENTC_TAILSCALE_USER", " Me@Example.com , you@example.com,")
+    monkeypatch.setenv("WATTSITTER_PASSWORD", "pw")
+    monkeypatch.setenv("WATTSITTER_TAILSCALE_USER", " Me@Example.com , you@example.com,")
     assert login.login() == login.Login("pw", frozenset({ME, "you@example.com"}))
-    monkeypatch.delenv("AGENTC_PASSWORD")
-    monkeypatch.delenv("AGENTC_TAILSCALE_USER")
+    monkeypatch.delenv("WATTSITTER_PASSWORD")
+    monkeypatch.delenv("WATTSITTER_TAILSCALE_USER")
     assert not login.login().set
 
 
@@ -148,19 +148,22 @@ OURS = ["192.168.1.134:8765", "100.99.216.20", "[::1]:8765", "localhost:8765",
 
 @pytest.mark.parametrize("host", OURS)
 def test_the_hub_answers_its_own_names_and_addresses(monkeypatch, host):
-    monkeypatch.setenv("AGENTC_HUB", "https://edge-hub.tail1.ts.net")
-    monkeypatch.setenv("AGENTC_HOSTS", "hub.local, other.lan")
+    monkeypatch.setenv("WATTSITTER_HUB", "https://edge-hub.tail1.ts.net")
+    monkeypatch.setenv("WATTSITTER_HOSTS", "hub.local, other.lan")
     assert login.allowed_host(host)
 
 
 @pytest.mark.parametrize("host", ["evil.example", "edge-hub.tail1.ts.net.evil.example", ""])
 def test_any_other_name_is_refused(monkeypatch, host):
-    monkeypatch.setenv("AGENTC_HUB", "https://edge-hub.tail1.ts.net")
-    monkeypatch.delenv("AGENTC_HOSTS", raising=False)
+    monkeypatch.setenv("WATTSITTER_HUB", "https://edge-hub.tail1.ts.net")
+    monkeypatch.delenv("WATTSITTER_HOSTS", raising=False)
     assert not login.allowed_host(host)
 
 
 def test_a_request_for_another_name_never_reaches_a_page():
     r = TestClient(web.app).get("/health", headers={"Host": "evil.example"})
-    assert (r.status_code, r.text) == (400, "Unknown host name. Add it to AGENTC_HOSTS in .env.")
+    assert (r.status_code, r.text) == (
+        400,
+        "Unknown host name. Add it to WATTSITTER_HOSTS in .env.",
+    )
     assert TestClient(web.app).get("/health").status_code == 200

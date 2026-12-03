@@ -29,8 +29,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))  # for tests.fake_tasmota
 
-from agentc import config  # noqa: E402
 from tests.fake_tasmota import FakePlug  # noqa: E402
+from wattsitter import config  # noqa: E402
 
 DEV = ROOT / "dev"
 PORT = 8770
@@ -43,8 +43,8 @@ SNAP = (
 GOAL_ONCE = """
 import os
 from datetime import UTC, datetime
-from agentc import config, jobs, readings, store
-cfg = config.load(os.environ["AGENTC_CONFIG"])
+from wattsitter import config, jobs, readings, store
+cfg = config.load(os.environ["WATTSITTER_CONFIG"])
 app = store.connect(cfg.app_db)
 site = store.add_site(app, name=cfg.site, tz=cfg.tz)
 jobs.goal_check(app, readings.connect(cfg.energy_db), cfg, site_id=site, now=datetime.now(UTC))
@@ -54,8 +54,8 @@ jobs.goal_check(app, readings.connect(cfg.energy_db), cfg, site_id=site, now=dat
 PLAN_ONCE = """
 import os
 from datetime import UTC, datetime
-from agentc import agent_tools, config, planner_agent, readings, store
-cfg = config.load(os.environ["AGENTC_CONFIG"])
+from wattsitter import agent_tools, config, planner_agent, readings, store
+cfg = config.load(os.environ["WATTSITTER_CONFIG"])
 app = store.connect(cfg.app_db)
 site = store.add_site(app, name=cfg.site, tz=cfg.tz)
 now = datetime.now(UTC)
@@ -70,7 +70,7 @@ print(f"Plan: {len(plan.items)} items" if saved else "Plan: this week has one al
 
 def fake_timers(fake: FakePlug, plug: str, data: Path) -> None:
     """Give a fake plug the timers the copy has stored for its plug, as Tasmota shows them."""
-    from agentc import store  # noqa: PLC0415 (only here)
+    from wattsitter import store  # noqa: PLC0415 (only here)
 
     app = store.connect(data / "app.db")
     if (mac := store.plug_mac(app, name=plug)) is None:
@@ -90,7 +90,7 @@ def copy_from_hub(host: str, data: str) -> None:
         snap = f"{data}/dev-copy-{name}"
         inside = f"python -c {shlex.quote(SNAP)} /data/{name} /data/dev-copy-{name}"
         try:
-            run(["ssh", host, f"cd ~/agentc-edge && docker compose exec -T jobs {inside}"])
+            run(["ssh", host, f"cd ~/wattsitter && docker compose exec -T jobs {inside}"])
             run(["scp", "-q", f"{host}:{snap}", str(DEV / "data" / name)])
         finally:
             run(["ssh", host, f"rm -f {shlex.quote(snap)}"])
@@ -156,23 +156,24 @@ def main() -> None:
         fakes[plug] = fake.ip
     cfg = dev_config(ROOT / "config.toml", fakes, args.write, DEV / "config.toml", args.goal)
     if args.goal is not None:  # the inbox shows what the daily goal job keeps: work it out once now
-        once = {**os.environ, "AGENTC_CONFIG": str(cfg), "AGENTC_DATA": str(DEV / "data")}
+        once = {**os.environ, "WATTSITTER_CONFIG": str(cfg), "WATTSITTER_DATA": str(DEV / "data")}
         subprocess.run([sys.executable, "-c", GOAL_ONCE], check=True, env=once)
     if args.plan:
-        once = {**os.environ, "AGENTC_CONFIG": str(cfg), "AGENTC_DATA": str(DEV / "data")}
+        once = {**os.environ, "WATTSITTER_CONFIG": str(cfg), "WATTSITTER_DATA": str(DEV / "data")}
         once.pop("ANTHROPIC_API_KEY", None)
         subprocess.run([sys.executable, "-c", PLAN_ONCE], check=True, env=once)
-    env = {**os.environ, "AGENTC_CONFIG": str(cfg), "AGENTC_DATA": str(DEV / "data"),
-           "AGENTC_SECRET": "dev-only", "AGENTC_PASSWORD": "dev", "AGENTC_HUB": ""}  # fmt: skip
+    env = {**os.environ, "WATTSITTER_CONFIG": str(cfg), "WATTSITTER_DATA": str(DEV / "data"),
+           "WATTSITTER_SECRET": "dev-only", "WATTSITTER_PASSWORD": "dev",
+           "WATTSITTER_HUB": ""}  # fmt: skip
     env.pop("ANTHROPIC_API_KEY", None)
-    env.pop("AGENTC_TAILSCALE_USER", None)
+    env.pop("WATTSITTER_TAILSCALE_USER", None)
     print(f"Fake plugs: {len(fakes)}. Open http://127.0.0.1:{PORT}/setup (password: dev)")
     try:
         cmd = [
             sys.executable,
             "-m",
             "uvicorn",
-            "agentc.app:app",
+            "wattsitter.app:app",
             "--port",
             str(PORT),
             "--reload",

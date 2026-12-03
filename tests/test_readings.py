@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from agentc import readings
+from wattsitter import readings
 
 ROWS = [  # ts_utc, plug, power_w, total_kwh, error; the logger's columns that matter here
     ("2026-11-01T19:30:00+00:00", "Plug-6", 10.0, 0.500, None),

@@ -1,6 +1,6 @@
 import pytest
 
-from agentc.calc import Band, Schedule, month_lkr, saving_lkr
+from wattsitter.calc import Band, Schedule, month_lkr, saving_lkr
 
 # Made-up round rates with Sri Lanka's shape: going over 60 units moves every unit to table 2
 TARIFF = (

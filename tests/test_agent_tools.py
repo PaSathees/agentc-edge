@@ -7,12 +7,12 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from agentc import config, readings, store
-from agentc.agent_tools import Tools, segments
-from agentc.calc import Period, ProfileHour, TimeOfUse
-from agentc.house import Card
-from agentc.watcher import Event
 from tests.test_cli import EXAMPLE
+from wattsitter import config, readings, store
+from wattsitter.agent_tools import Tools, segments
+from wattsitter.calc import Period, ProfileHour, TimeOfUse
+from wattsitter.house import Card
+from wattsitter.watcher import Event
 
 COLOMBO = ZoneInfo("Asia/Colombo")
 MONDAY = datetime(2026, 11, 2, tzinfo=COLOMBO)

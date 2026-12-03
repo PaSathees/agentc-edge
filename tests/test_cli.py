@@ -7,13 +7,13 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from agentc import cli, config, jobs, notify, owner, store, watcher, words
-from agentc.devices import tasmota
-from agentc.owner import Decision
-from agentc.policy import Policy
-from agentc.watcher import Event
 from tests.desk import START, desk, night
 from tests.fake_tasmota import FakePlug
+from wattsitter import cli, config, jobs, notify, owner, store, watcher, words
+from wattsitter.devices import tasmota
+from wattsitter.owner import Decision
+from wattsitter.policy import Policy
+from wattsitter.watcher import Event
 
 COLOMBO = ZoneInfo("Asia/Colombo")
 AT = datetime(2026, 11, 3, 1, 0, tzinfo=COLOMBO)  # Tuesday 01:00 local
@@ -119,7 +119,7 @@ def test_profile_needs_seven_days_of_data(cfg, capsys, tmp_path):
 
 def test_profile_of_a_plug_never_reached(cfg, capsys):
     code, out = run(cfg, capsys, "profile", "Plug-2")
-    assert (code, out) == (1, "Plug-2 is not known yet. Run `agentc timers` first.\n")
+    assert (code, out) == (1, "Plug-2 is not known yet. Run `wattsitter timers` first.\n")
 
 
 # watch and replay
@@ -184,7 +184,7 @@ def test_house_refuses_a_wrong_change(cfg, capsys):
 def test_house_needs_the_plug_seen_first(cfg, capsys):
     assert run(cfg, capsys, "house", "Plug-1", "kind=fan") == (
         1,
-        "Plug-1: not seen yet. Run `agentc timers` first.\n",
+        "Plug-1: not seen yet. Run `wattsitter timers` first.\n",
     )
 
 
@@ -268,8 +268,8 @@ def test_watch_shows_what_the_housemate_made_of_a_signal(cfg, capsys, tmp_path):
 
 
 def test_watch_sends_due_questions_to_the_phone(cfg, capsys, tmp_path, monkeypatch):
-    monkeypatch.setenv("AGENTC_SECRET", "s3cret")
-    monkeypatch.setenv("AGENTC_HUB", "http://192.0.2.50")
+    monkeypatch.setenv("WATTSITTER_SECRET", "s3cret")
+    monkeypatch.setenv("WATTSITTER_HUB", "http://192.0.2.50")
     sent = []
     run(cfg, capsys, "timers")
     start = desk_till_yesterday(tmp_path)
@@ -504,28 +504,31 @@ def test_look_can_look_as_of_a_past_time(cfg, capsys, tmp_path):
 
 
 def test_ping_sends_one_test_message(cfg, capsys, monkeypatch):
-    monkeypatch.setenv("AGENTC_SECRET", "s3cret")
-    monkeypatch.setenv("AGENTC_HUB", "http://192.0.2.50")
+    monkeypatch.setenv("WATTSITTER_SECRET", "s3cret")
+    monkeypatch.setenv("WATTSITTER_HUB", "http://192.0.2.50")
     sent = []
     code, out = run(cfg, capsys, "ping", publish=sent.append)
     topic = notify.topic(config.Owner("http://192.0.2.50"), "s3cret")
-    assert topic.startswith("agentc-") and len(topic) == 19  # hard to guess, not "agentc"
+    assert topic.startswith("wattsitter-") and len(topic) == 23  # 12 hard-to-guess characters
     assert code == 0 and out.startswith(
         f"In the ntfy app: add server http://192.0.2.50:8090, subscribe to {topic}\n"
         "Inbox: http://192.0.2.50:8765/\nSent at "
     )
     (m,) = sent
-    assert m.title == "AgentC test" and [b.label for b in m.buttons] == ["Tap test", "Open inbox"]
+    assert m.title == "Wattsitter test" and [b.label for b in m.buttons] == [
+        "Tap test",
+        "Open inbox",
+    ]
 
 
 def test_ping_without_a_hub_says_why(cfg, capsys, monkeypatch):
-    monkeypatch.delenv("AGENTC_HUB", raising=False)
+    monkeypatch.delenv("WATTSITTER_HUB", raising=False)
     assert run(cfg, capsys, "ping") == (1, cli.NO_HUB + "\n")
 
 
 def test_ping_with_ntfy_out_of_reach(cfg, capsys, monkeypatch):
-    monkeypatch.setenv("AGENTC_SECRET", "s3cret")
-    monkeypatch.setenv("AGENTC_HUB", "http://192.0.2.50")
+    monkeypatch.setenv("WATTSITTER_SECRET", "s3cret")
+    monkeypatch.setenv("WATTSITTER_HUB", "http://192.0.2.50")
 
     def down(m):
         raise notify.NotSent("ntfy at x: refused")
@@ -545,7 +548,7 @@ def test_find_prints_the_plugs_lines_in_address_order(capsys, monkeypatch, tmp_p
     out = capsys.readouterr().out
     assert code == 0 and out.startswith("Asking 254 addresses in 192.0.2.0/24 ...\nFound 2 ")
     assert '"Plug-1" = "192.0.2.9"  # tasmota-1\n"Plug-2" = "192.0.2.12"  # tasmota-1\n' in out
-    assert out.endswith(f"AGENTC_HUB=http://{tasmota.this_ip()}\n")
+    assert out.endswith(f"WATTSITTER_HUB=http://{tasmota.this_ip()}\n")
 
 
 def test_find_skips_known_plugs_and_devices_without_a_meter(cfg, plugs, capsys, monkeypatch):

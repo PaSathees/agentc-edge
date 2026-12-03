@@ -11,14 +11,14 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from agentc import app as web
-from agentc import config, notify, store
-from agentc.house import Card
-from agentc.llm import OverBudget, Unreachable
-from agentc.owner import Choice, Decision
-from agentc.watcher import Event
-from agentc.web import chat as webchat
 from tests.test_cli import EXAMPLE
+from wattsitter import app as web
+from wattsitter import config, notify, store
+from wattsitter.house import Card
+from wattsitter.llm import OverBudget, Unreachable
+from wattsitter.owner import Choice, Decision
+from wattsitter.watcher import Event
+from wattsitter.web import chat as webchat
 
 KEY = "s3cret"
 NOW = datetime(2026, 11, 2, 1, 30, tzinfo=UTC)  # 07:00 in Colombo
@@ -44,7 +44,7 @@ def client(tmp_path, monkeypatch):
     store.add_audit(db, site_id=1, at=NOW - timedelta(hours=2), actor="agent", action="note",
                     ref="event:1", detail={"text": "Desk 1 ran <late>."})  # fmt: skip
     said = []
-    monkeypatch.setenv("AGENTC_SECRET", KEY)
+    monkeypatch.setenv("WATTSITTER_SECRET", KEY)
     web.app.dependency_overrides = {web.settings: lambda: cfg, web.clock: lambda: NOW,
                                     web.publisher: lambda: said.append}  # fmt: skip
     yield TestClient(web.app), db, said
@@ -118,9 +118,9 @@ def test_a_night_tap_needs_its_own_token_and_an_open_night(client):
     assert c.post(f"/night/2026-11-03/save_habit/{tok}").status_code == 409
 
 
-def test_without_agentc_secret_the_data_folder_makes_one(client, monkeypatch):
+def test_without_wattsitter_secret_the_data_folder_makes_one(client, monkeypatch):
     c, db, _ = client
-    monkeypatch.delenv("AGENTC_SECRET")
+    monkeypatch.delenv("WATTSITTER_SECRET")
     page = c.get("/").text
     made = Path(db.execute("PRAGMA database_list").fetchone()[2]).parent / "secret"
     key = made.read_text()
@@ -141,8 +141,8 @@ def test_an_echo_ntfy_refused_still_saves_the_answer(client):
 
 
 def test_the_real_dependencies(tmp_path, monkeypatch):
-    monkeypatch.setenv("AGENTC_CONFIG", str(EXAMPLE))
-    monkeypatch.setenv("AGENTC_HUB", "http://192.0.2.50")
+    monkeypatch.setenv("WATTSITTER_CONFIG", str(EXAMPLE))
+    monkeypatch.setenv("WATTSITTER_HUB", "http://192.0.2.50")
     cfg = web.settings()
     assert cfg.owner is not None and web.publisher(cfg, "k") is not None
     assert web.publisher(config.Config(**{**cfg.__dict__, "owner": None}), "k") is None
@@ -152,7 +152,7 @@ def test_the_real_dependencies(tmp_path, monkeypatch):
 def test_before_the_jobs_make_app_db_the_inbox_says_wait(tmp_path, monkeypatch):
     cfg = config.load(EXAMPLE)
     cfg = config.Config(**{**cfg.__dict__, "app_db": tmp_path / "app.db"})
-    monkeypatch.setenv("AGENTC_SECRET", KEY)
+    monkeypatch.setenv("WATTSITTER_SECRET", KEY)
     web.app.dependency_overrides = {web.settings: lambda: cfg}
     try:
         r = TestClient(web.app).get("/")
@@ -469,8 +469,8 @@ def test_the_vendored_scripts_match_their_recorded_hashes():
 
 
 def test_the_inbox_shows_the_goal_only_while_it_is_this_months_and_this_goal(client):
-    from agentc import goal  # noqa: PLC0415
-    from agentc.config import Goal  # noqa: PLC0415
+    from wattsitter import goal  # noqa: PLC0415
+    from wattsitter.config import Goal  # noqa: PLC0415
 
     c, db, _ = client
     cfg = web.app.dependency_overrides[web.settings]()

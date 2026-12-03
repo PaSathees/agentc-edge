@@ -5,11 +5,11 @@ import sqlite3
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
-from agentc import app as web
-from agentc import goal, readings, store
-from agentc.config import Goal
-from agentc.web import home
 from tests.test_app import KEY, NOW, client  # noqa: F401 (a fixture)
+from wattsitter import app as web
+from wattsitter import goal, readings, store
+from wattsitter.config import Goal
+from wattsitter.web import home
 
 STATUS = goal.Status("2026-11", 11.9, 5.0, 14.0, 6.0, 5.5, "off track", NOW.isoformat())
 
@@ -209,7 +209,7 @@ def test_old_readings_everywhere_say_the_logger_stopped(client):  # noqa: F811
 
 
 def test_a_tap_answers_with_a_toast(client):  # noqa: F811
-    from agentc import notify  # noqa: PLC0415
+    from wattsitter import notify  # noqa: PLC0415
 
     c, _, _ = client
     page = c.post(f"/answer/1/2/{notify.token(KEY, 1, 2)}").text
@@ -256,7 +256,7 @@ def test_a_plug_quiet_for_over_a_day_is_gone_not_stale(client):  # noqa: F811
 
 
 def test_the_done_toast_says_undo_and_has_no_countless_bell(client):  # noqa: F811
-    from agentc import notify  # noqa: PLC0415
+    from wattsitter import notify  # noqa: PLC0415
 
     c, _, _ = client
     page = c.post(f"/answer/1/2/{notify.token(KEY, 1, 2)}").text
