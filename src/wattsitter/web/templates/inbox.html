@@ -73,7 +73,7 @@
 <h2 class="grp">{{ notes_title }}</h2>
 {% if notes %}
 <div class="notes">
-  {% for n in notes %}<div class="note {% if n.look %}kind-{{ n.look }}{% endif %}"><span class="ic">{{ icon(n.icon) }}<span class="agent-badge">{{ agent(n.agent, 15) }}</span></span><span class="main">{{ n.text }}</span><span class="caption">{{ n.at }}</span></div>{% endfor %}
+  {% for n in notes %}<div class="note {% if n.look %}kind-{{ n.look }}{% endif %}"><span class="ic">{{ icon(n.icon) }}<span class="agent-badge">{{ agent(n.agent, 15) }}</span></span><span class="main clamp2" title="{{ n.text }}">{{ n.text }}</span><span class="caption">{{ n.at }}</span></div>{% endfor %}
 </div>
 {% else %}
 <div class="card empty"><span class="caption">No notes yet today.</span></div>
