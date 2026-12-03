@@ -111,6 +111,25 @@ def test_the_month_card_adds_up_in_kwh_lkr_and_kg(home):
     assert "heading to 63.6, 63.0 with all 3, goal 60. The scale starts at 50." in p
 
 
+def test_the_top_line_uses_the_live_numbers_and_the_planners_text_says_when(home):
+    """The Planner's summary was written when the plan was made; its numbers age. The line
+    above the card is made from the same numbers as the bars, and the old text is dated."""
+    c, db, _, _ = home
+    heading(db)
+    p = page(c)
+    assert ("is heading to 63.6 kg CO2e against a 60 kg goal, so it is off track. "
+            "With all 3 fixes it would be 63.0 kg.") in p  # fmt: skip
+    assert "When the plan was made: Two changes and one for you." in p
+
+
+def test_the_month_card_caption_has_its_own_class(home):
+    """.key is the 10 px legend square on run pages; the caption once took its width."""
+    c, db, _, _ = home
+    heading(db)
+    p = page(c)
+    assert 'class="caption month-key"' in p and 'class="caption key"' not in p
+
+
 def test_the_table_sums_the_fixes_and_prices_every_kwh_the_same():
     rates = config.Rates(RATE, 0.4242)
     t = plan_web.month_table(150.0, [0.08, 0.95, 0.4], rates)
