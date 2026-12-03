@@ -9,6 +9,9 @@ Before anything is sent, the write-time checks, cheapest first:
 4. access advice: the choice is recorded, nothing is sent.
 5. shadow mode on, or no login set in .env: recorded, nothing is sent.
 6. at most WRITES_A_DAY writes a plug a day, failed ones too.
+One change runs at a time, across web requests and the CLI (`wattsitter answer`): a lock
+file beside app.db is held from the checks to the audit row, so two taps at once cannot
+both pass the daily limit (Phase 6, SECURITY.md).
 An undo (switching back on what a tap switched off, or putting timers back) skips 4 and 5:
 it only puts things back, so it works even after the owner turns shadow mode on again to
 stop everything.
@@ -16,12 +19,17 @@ Then the write, a separate read-back, and one audit row. A failure is audited an
 a note in the inbox. A timer change is all or nothing: on a failure the old timers go back.
 """
 
+import fcntl
+import functools
 import json
 import re
-from collections.abc import Callable
+import threading
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, replace
 from datetime import datetime, timedelta
 from sqlite3 import Connection
+from typing import Concatenate
 from zoneinfo import ZoneInfo
 
 from wattsitter import config, house, store
@@ -35,8 +43,37 @@ UNDO_FOR = timedelta(hours=24)  # a switch off can be undone from the inbox for 
 HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 Connect = Callable[[str], Plug]
+IN_MEMORY = threading.Lock()  # for an app.db with no file (tests): one process only
 
 
+@contextmanager
+def one_at_a_time(app: Connection) -> Iterator[None]:
+    """Hold the Actuator's lock: a file beside app.db, so every web worker and the CLI share it.
+    The lock goes with the file's handle, so a crash never leaves it held."""
+    path = app.execute("PRAGMA database_list").fetchone()[2]
+    if not path:
+        with IN_MEMORY:
+            yield
+        return
+    with open(f"{path}.actuator-lock", "a") as f:  # noqa: PTH123 (flock needs the handle)
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield
+
+
+def _locked[**P, R](
+    change: Callable[Concatenate[Connection, Config, P], R],
+) -> Callable[Concatenate[Connection, Config, P], R]:
+    """Run a change with the Actuator's lock held (see one_at_a_time)."""
+
+    @functools.wraps(change)
+    def run(app: Connection, cfg: Config, /, *args: P.args, **kwargs: P.kwargs) -> R:
+        with one_at_a_time(app):
+            return change(app, cfg, *args, **kwargs)
+
+    return run
+
+
+@_locked
 def switch(
     app: Connection, cfg: Config, *, site_id: int, plug: str, on: bool, why: str, now: datetime,
     connect: Connect = TasmotaPlug,
@@ -64,6 +101,7 @@ def switch(
     return f"Done: {name} is {'on' if on else 'off'}."
 
 
+@_locked
 def set_timer(
     app: Connection, cfg: Config, *, site_id: int, plug: str, off: str, on: str, days: str,
     why: str, now: datetime, connect: Connect = TasmotaPlug,
@@ -118,6 +156,7 @@ def set_timer(
     return f"Done: {device.name} now switches {when} (timers {pair[0].slot} and {pair[1].slot})."
 
 
+@_locked
 def move_timer(
     app: Connection, cfg: Config, *, site_id: int, plug: str, slot: int, time: str, why: str,
     now: datetime, was: str | None = None, connect: Connect = TasmotaPlug,
@@ -169,6 +208,7 @@ def move_timer(
     return f"Done: {device.name}'s timer {slot} now runs at {time} (was {old.time})."
 
 
+@_locked
 def put_back(
     app: Connection, cfg: Config, *, site_id: int, plug: str, write_id: int, old: str,
     now: datetime, new: str | None = None, connect: Connect = TasmotaPlug,

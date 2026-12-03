@@ -46,6 +46,12 @@ Fill in `WATTSITTER_HUB` with the hub's address, which `find` printed (`WATTSITT
 
 ## 5. Start
 
+Make ntfy's own folder first, as you (Docker would make it owned by root, and ntfy could not write there). ntfy sees only this folder, never the rest of `data`. If you set `WATTSITTER_DATA_DIR`, make `ntfy` inside that folder instead.
+
+```bash
+mkdir -p data/ntfy
+```
+
 ```bash
 docker compose up -d
 ```
@@ -102,6 +108,12 @@ The Devices page then shows each such device's state with a **Switch off** or **
 | See open questions, or answer one | `docker compose exec jobs wattsitter questions`, or the inbox page |
 | Watch what it does | `docker compose logs -f jobs` |
 | Update | `git pull && docker compose up -d --build` |
+
+Updating from a version before December 2026 (ntfy now has its own folder): stop ntfy and move its cache once, then update as usual. With `WATTSITTER_DATA_DIR=/data`, use `/data` in place of `data`.
+
+```bash
+docker compose stop ntfy && mkdir data/ntfy && mv data/ntfy.db* data/ntfy/
+```
 | Stop | `docker compose down` (readings stop too) |
 
 Back up the `data` folder: it holds every reading (`energy.db`), the house model and your answers (`app.db`), and the key that signs the phone's buttons (`secret`).
@@ -130,7 +142,8 @@ Run `docker compose up -d`, then `wattsitter ping` again. In the ntfy app, subsc
 - **ntfy is open to your network.** Anyone on it can read your messages if they learn the topic, which is made from the hub's secret, so it is hard to guess.
 - A button's address only works with its signed token: a guessed address does nothing.
 - On iPhone, ntfy.sh only relays a message id to wake the app; the text comes from the hub.
-- The housemate's prompts never contain IP or MAC addresses. ntfy never sees your API key.
+- The housemate's prompts never contain IP or MAC addresses. ntfy never sees your API key, the secret or your readings: it has its own folder.
+- The full threat model and the findings are in [SECURITY.md](../SECURITY.md).
 - A plug changes only after your tap, only for a device set to `write`, with shadow mode off and a login set (step 9).
 - Tailscale Serve tells the app who you are, and the app trusts that only from the hub itself. Never put another proxy in front of the app on the hub: it would be trusted too.
 

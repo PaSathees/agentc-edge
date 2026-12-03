@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_agent.html" import agent %}
 {% block body_class %}wide-page{% endblock %}
+{% block head %}<script src="/static/home.js?v={{ v }}" defer></script>{% endblock %}
 {% block main %}
 <div class="home">
 <h1 class="brandline"><img src="/static/logo.svg" alt="" width="34" height="34">Wattsitter</h1>
@@ -85,6 +86,6 @@
 </div>
 
 <a class="row patterns-link" href="/patterns"><span class="ic">{{ icon("trend") }}</span><span class="main"><b>Patterns</b><span class="caption">Charts from the last 30 days</span></span>{{ icon("chevron") }}</a>
-<div class="patterns-slot" hx-get="/patterns" hx-trigger="load[matchMedia('(min-width: 768px)').matches]" hx-swap="outerHTML"></div>
+<div class="patterns-slot"></div>
 </div>
 {% endblock %}

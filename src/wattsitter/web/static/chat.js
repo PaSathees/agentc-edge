@@ -20,6 +20,11 @@
     .observe(chat, { childList: true, subtree: true, characterData: true });
   toEnd();
   form.addEventListener("submit", () => { follow = true; });
+  // Empty the box once the message is sent (here, not in an hx-on attribute: those need
+  // eval, which the content policy forbids).
+  form.addEventListener("htmx:afterRequest", (e) => {
+    if (e.target === form && e.detail.successful) form.reset();
+  });
 
   // The message box grows with the text, up to a few lines, and shrinks after sending.
   const fit = () => {

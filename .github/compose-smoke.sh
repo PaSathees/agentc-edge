@@ -5,6 +5,7 @@
 set -euo pipefail
 
 cp config.example.toml config.toml
+mkdir -p data/ntfy  # ntfy's own folder, made by you, so it is yours (docs/setup.md)
 export WATTSITTER_UID WATTSITTER_GID
 WATTSITTER_UID=$(id -u)
 WATTSITTER_GID=$(id -g)

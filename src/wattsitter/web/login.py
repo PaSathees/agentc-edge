@@ -37,6 +37,7 @@ from wattsitter.web.deps import Now, Secret, pages
 
 COOKIE = "wattsitter_login"
 DAYS = 30  # a login lasts this long on one browser
+LONG_ENOUGH = 12  # Settings warns below this: one guess a second finds a short password
 TAILSCALE_HEADER = "tailscale-user-login"
 LOCAL = ("127.0.0.1", "::1")  # Tailscale Serve reaches the app from the hub itself
 NAMES = ("localhost", "testserver")  # testserver: the name FastAPI's test client uses

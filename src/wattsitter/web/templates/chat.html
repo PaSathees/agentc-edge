@@ -33,8 +33,7 @@
 {% block foot %}
 <footer class="msgbar">
   <p class="listening-note" id="heard" hidden><span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Listening. Pauses are fine. Tap stop when done.</p>
-  <form hx-post="{{ base }}/say" hx-target="#chat" hx-swap="beforeend"
-        hx-on::after-request="if (event.detail.successful) this.reset()">
+  <form hx-post="{{ base }}/say" hx-target="#chat" hx-swap="beforeend">
     <input type="hidden" name="tok" value="{{ tok }}">
     <button type="button" class="round" id="mic" aria-label="Talk" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect class="mic-i" x="9" y="3" width="6" height="11" rx="3"/><path class="mic-i" d="M5 11a7 7 0 0014 0M12 18v3"/><rect class="stop" x="7" y="7" width="10" height="10" rx="2"/></svg></button>

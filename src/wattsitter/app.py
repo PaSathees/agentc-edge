@@ -22,6 +22,7 @@ from wattsitter.web import (
     chat,
     devices,
     groups,
+    headers,
     home,
     login,
     notifications,
@@ -52,6 +53,7 @@ config.refuse_old_names()
 app = FastAPI(title="Wattsitter", version=__version__)
 app.mount("/static", StaticFiles(directory=WEB / "static"), name="static")
 app.add_middleware(login.HostCheck)
+app.add_middleware(headers.SecurityHeaders)  # added last, so it wraps the host check too
 app.include_router(login.router)
 app.include_router(home.router)
 app.include_router(patterns.router)

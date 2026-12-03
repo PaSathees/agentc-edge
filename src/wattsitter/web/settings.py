@@ -19,7 +19,7 @@ from wattsitter.config import Config
 from wattsitter.notify import NotSent
 from wattsitter.owner import Quiet
 from wattsitter.web.deps import STARTED, Cfg, Db, Now, Raw, Say, Secret, Shell, Tok, pages
-from wattsitter.web.login import Owner, Ways, signed_in
+from wattsitter.web.login import LONG_ENOUGH, Owner, Ways, signed_in
 
 router = APIRouter(dependencies=[Owner])
 Field = Annotated[str, Form()]
@@ -40,7 +40,8 @@ def settings_page(request: Request, cfg: Cfg, raw: Raw, key: Secret, ways: Ways,
         "title": "Settings", "page": "settings", "shadow": store.shadow(db, site_id=site),
         "until": prefs.shadow_until(db, site_id=site),
         "tomorrow": _today(cfg, now) + timedelta(days=1),
-        "login": ways.set, "writable": writable, "tok": notify.token(key, "shadow"),
+        "login": ways.set, "short": 0 < len(ways.password) < LONG_ENOUGH, "writable": writable,
+        "tok": notify.token(key, "shadow"),
         "set_tok": notify.token(key, "settings"), "out_tok": notify.token(key, "logout"),
         "quiet": prefs.quiet_hours(db, site_id=site), "pushes": prefs.pushes(db, site_id=site),
         "labels": prefs.PUSHES, "phone": bool(cfg.owner), "phones": prefs.PHONES,
