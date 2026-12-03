@@ -1,5 +1,6 @@
-"""The Ask tab (5d): the Assistant's chat. One running chat for the home; Start again clears
-it. The talk streams as in the other chats (web/chat.py). A draft is done only by the
+"""The Ask tab (5d): the Assistant's chat. One running chat for the home. The tab itself
+(/ask/new) starts a fresh one, with starters, and lists the recent ones (F2). The talk
+streams as in the other chats (web/chat.py). A draft is done only by the
 owner's tap: a habit is saved, a timer change and a switch off go through the Actuator.
 
 The chat can be about one device (S5): /ask?plug=X from its page, or Why? on a Home
@@ -11,6 +12,7 @@ from datetime import datetime
 from html import escape
 from sqlite3 import Connection
 from typing import Annotated, Any
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
@@ -40,13 +42,50 @@ def ask_page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db,
         store.set_focus(db, chat_id=chat_id, mac=mac)
     about = _about(cfg, db, site, chat_id)
     turns = chat.log(db, site, chat_id)
+    fresh = all(t.role == "agent" for t in turns)
     return pages.TemplateResponse(request, "chat.html", {
         **_view(db, chat_id, key), "title": "Ask", "page": "ask", "name": "Ask",
         "animal": "assistant", "turns": turns, "waiting": turns[-1].role == "owner",
         "subtitle": f"About {about}" if about else "About your home's electricity",
         "hint": f"Ask about {about}" if about else "Ask about any device",
-        "clear": "/ask?plug=" if about else "", "back": "/",
-        "back_label": "Back to Home"})  # fmt: skip
+        "clear": "/ask?plug=" if about else "", "back": "/", "back_label": "Back",
+        "no_restart": True, "starters": STARTERS if fresh else (),
+        "recent": _recent(cfg, db, site) if fresh else []})  # fmt: skip
+
+
+@router.get("/ask/new", dependencies=[Shell])
+def new(now: Now, data: Db) -> RedirectResponse:
+    """The Ask tab: a fresh chat. The open one is closed and listed under Recent if the
+    owner asked something in it; it is kept while a reply runs."""
+    db, site = data
+    chat_id, talk = _open(db, site, now)
+    with chat.RUNS_LOCK:
+        if chat_id not in chat.RUNS and any(r == "owner" for r, _ in talk):
+            store.close_chat(db, chat_id=chat_id, status="closed")
+    return RedirectResponse(BASE, status_code=303)
+
+
+@router.get("/ask/chats/{chat_id}", response_model=None, dependencies=[Shell])
+def past(request: Request, chat_id: int, now: Now, data: Db) -> HTMLResponse | RedirectResponse:
+    """A past chat, to read back. The open one is the Ask tab itself."""
+    db, site = data
+    if chat_id == store.open_assistant(db, site_id=site, now=now):
+        return RedirectResponse(BASE, status_code=303)
+    if chat_id not in {i for i, _, _ in store.past_assistant(db, site_id=site, limit=-1)}:
+        raise HTTPException(404, "No such chat")
+    return pages.TemplateResponse(request, "ask_past.html", {
+        "title": "Ask", "page": "ask", "turns": chat.log(db, site, chat_id),
+        "turn_animal": "assistant", "joins": True})  # fmt: skip
+
+
+STARTERS = ("What is on now?", "Which device used most yesterday?", "Am I on track this month?")
+
+
+def _recent(cfg: Config, db: Connection, site: int) -> list[tuple[int, str, str]]:
+    """The recent chats: (id, the day in words, the first question)."""
+    tz = ZoneInfo(cfg.tz)
+    return [(i, datetime.fromisoformat(at).astimezone(tz).strftime("%-d %b"), q)
+            for i, at, q in store.past_assistant(db, site_id=site)]  # fmt: skip
 
 
 @router.post("/ask/say", response_class=HTMLResponse)
@@ -128,16 +167,6 @@ def why(question_id: int, tok: Tok, cfg: Cfg, key: Secret, now: Now,
             text = f"{saw}So I asked you: {q.decision.text}"
             store.add_turn(db, chat_id=chat_id, site_id=site, role="agent", text=text, now=now,
                            run_id=run_id)  # fmt: skip
-    return RedirectResponse(BASE, status_code=303)
-
-
-@router.post("/ask/restart")
-def restart(tok: Tok, key: Secret, now: Now, data: Db) -> RedirectResponse:
-    """Start again: this chat is closed, and a new one starts greeted."""
-    _check(key, tok)
-    db, site = data
-    chat_id, _ = _open(db, site, now)
-    store.close_chat(db, chat_id=chat_id, status="closed")
     return RedirectResponse(BASE, status_code=303)
 
 

@@ -3,7 +3,7 @@
     Lucide paths (ISC licence). -#}
 {%- set places = [("/", "Home", "home", "inbox"), ("/setup", "Devices", "devices", "setup"),
                   ("/activity", "Activity", "activity", "activity"),
-                  ("/plan", "Plan", "plan", "plan"), ("/ask", "Ask", "ask", "ask")] -%}
+                  ("/plan", "Plan", "plan", "plan"), ("/ask/new", "Ask", "ask", "ask")] -%}
 <!doctype html>
 <html lang="en">
 <head>
@@ -18,6 +18,7 @@
   <meta name="htmx-config" content='{"allowEval": false}'>{# the content policy allows no eval #}
   <script src="/static/htmx.min.js?v={{ v }}" defer></script>
   <script src="/static/sse.js?v={{ v }}" defer></script>
+  <script src="/static/back.js?v={{ v }}" defer></script>
   {% block head %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">

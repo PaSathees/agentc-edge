@@ -1019,6 +1019,17 @@ def open_assistant(db: sqlite3.Connection, *, site_id: int, now: datetime) -> in
     return found
 
 
+def past_assistant(db: sqlite3.Connection, *, site_id: int, limit: int = 5
+                   ) -> list[tuple[int, str, str]]:  # fmt: skip
+    """The newest closed Assistant chats the owner asked something in: (id, created, the
+    first question), newest first. The Ask tab lists them as "Recent"."""
+    sql = """SELECT c.id, c.created, (SELECT t.text FROM chat_turns t WHERE t.chat_id = c.id
+                                      AND t.role = 'owner' ORDER BY t.id LIMIT 1) AS q
+             FROM chats c WHERE c.kind = 'assistant' AND c.status = 'closed'
+             AND c.site_id = ? AND q IS NOT NULL ORDER BY c.id DESC LIMIT ?"""
+    return [(i, at, q) for i, at, q in db.execute(sql, (site_id, limit))]
+
+
 def add_turn(db: sqlite3.Connection, *, chat_id: int, site_id: int, role: str, text: str,
              now: datetime, steps: Sequence[str] = (), run_id: str = "") -> int:  # fmt: skip
     """One message. An agent's answer keeps the tools it used and its run."""

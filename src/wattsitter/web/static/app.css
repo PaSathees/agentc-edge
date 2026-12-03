@@ -92,7 +92,7 @@ ul.plain li .button { flex: none; }
 
 /* Chats, laid out like a phone chat app: a bar on top, the talk in the middle
    (the only part that scrolls), the message box at the bottom. */
-body.chat-page { height: 100vh; height: 100dvh; display: flex; flex-direction: column;
+body.chat-page { height: 100vh; height: var(--seen-h, 100dvh); display: flex; flex-direction: column;
   overflow: hidden; }
 body.chat-page .app { flex: 1; min-height: 0; }
 body.chat-page main { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
@@ -110,8 +110,7 @@ header.topbar .who { flex: 1; min-width: 0; display: flex; flex-direction: colum
 header.topbar .who b, header.topbar .who span { white-space: nowrap; overflow: hidden;
   text-overflow: ellipsis; }
 header.topbar .who { align-items: stretch; gap: 0; }  /* not the centred .who of Home */
-header.topbar .who span { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical; }  /* the teach chat's line is long: two lines at most */
+header.topbar .who span { display: block; }  /* one line, cut with "..." (F2) */
 header.topbar > .agent { flex: none; margin-right: 6px; }
 #speak .on { display: none; }
 #speak[aria-pressed="true"] { color: var(--green); }
@@ -741,3 +740,12 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 .pt-card table { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
 .pt-card th, .pt-card td { padding: 2px 8px; text-align: right; white-space: nowrap; }
 .pt-card th[scope="row"], .pt-card th:first-child { text-align: left; }
+
+/* F2: a fresh Ask chat's starters, and the recent chats under it */
+.starters { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.starter { border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+  border-radius: var(--radius-xl); padding: 8px 14px; font: inherit; cursor: pointer;
+  min-height: var(--touch); text-align: left; }
+.starter:hover { background: var(--surface-sunk); }
+.recent { max-width: 720px; margin: 16px auto 0; }
+.recent .main { display: flex; flex-direction: column; min-width: 0; }

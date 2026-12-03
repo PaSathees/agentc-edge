@@ -27,7 +27,7 @@ def test_the_ask_tab_greets_by_code_once(home):  # noqa: F811
     page = c.get("/ask").text
     assert "Ask me about your home&#39;s electricity" in page
     assert "About your home&#39;s electricity" in page and 'hx-post="/ask/say"' in page
-    assert 'class="tab" href="/ask"' in c.get("/plan").text  # on every page
+    assert 'class="tab" href="/ask/new"' in c.get("/plan").text  # on every page
     c.get("/ask")
     assert len(store.turns(db, chat_id=1)) == 1
 
@@ -106,7 +106,7 @@ def test_a_gone_device_or_an_empty_change_does_nothing(home):  # noqa: F811
     assert "that device is not seen any more" in tap(c).text
 
 
-def test_start_again_and_a_tap_during_a_reply(home):  # noqa: F811
+def test_a_fresh_chat_and_a_tap_during_a_reply(home):  # noqa: F811
     from wattsitter.web import chat  # noqa: PLC0415
 
     c, db, _, _ = home
@@ -116,9 +116,10 @@ def test_start_again_and_a_tap_during_a_reply(home):  # noqa: F811
         assert tap(c).status_code == 409
     finally:
         del chat.RUNS[1]
-    r = c.post("/ask/restart", data={"tok": TOK}, follow_redirects=False)
-    assert r.status_code == 303 and store.chat(db, chat_id=1).status == "closed"  # pyright: ignore[reportOptionalMemberAccess]
-    c.get("/ask")
+    store.add_turn(db, chat_id=1, site_id=1, role="owner", text="On?", now=NOW)
+    store.add_turn(db, chat_id=1, site_id=1, role="agent", text="Yes.", now=NOW)
+    c.get("/ask/new")
+    assert store.chat(db, chat_id=1).status == "closed"  # pyright: ignore[reportOptionalMemberAccess]
     assert store.open_assistant(db, site_id=1, now=NOW) == 2
 
 
