@@ -33,6 +33,8 @@ KIND_ICON = {"media": "tv", "computer": "monitor", "charger": "battery", "light"
              "heater": "flame", "printer": "box"}  # fmt: skip
 DOES_ICON = {"switch_off_now": "power", "save_habit": "check", "remind_later": "clock",
              "nothing": "x"}  # fmt: skip
+ON_FROM = 1.0  # W: a plug at or above this now is on (as on the Devices rows)
+ON_MAX = 4  # Devices on now lists this many, most W first
 SITE = {"name": "Home", "look": "", "icon": "plan"}  # a note about the whole house
 AGENT = {"agent": "housemate", "code": "hub"}  # who wrote a note, as its animal
 
@@ -61,7 +63,37 @@ def home(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db) -> HTMLRes
         "plan_open": plan.open_count(db, site)[0], "shadow": store.shadow(db, site_id=site),
         "until": prefs.shadow_until(db, site_id=site),
         "down": down and since(down, now, zone), "stale": logger, "stale_plugs": plugs,
-        "today": today(cfg, now, zone), "ask_tok": notify.token(key, "ask")})  # fmt: skip
+        "today": today(cfg, now, zone), "ask_tok": notify.token(key, "ask"),
+        "on_now": on_now(cfg, now, macs, devices, cards),
+        "spend": spend(db, cfg, site, now)})  # fmt: skip
+
+
+def on_now(cfg: Config, now: datetime, macs: dict[str, str], devices: dict[str, dict[str, str]],
+           cards: dict[str, Any]) -> list[dict[str, Any]]:  # fmt: skip
+    """Plugs at ON_FROM W or more in the newest round (from the readings, no plug calls),
+    most W first: look, what is plugged in, and the watts."""
+    if not cfg.energy_db.exists():
+        return []
+    energy = readings.connect(cfg.energy_db)
+    try:
+        latest = readings.latest(energy, since=now - NOW_FROM)
+    finally:
+        energy.close()
+    on = sorted(((w, plug) for plug, w in latest.items()
+                 if w is not None and w >= ON_FROM and plug in macs), reverse=True)  # fmt: skip
+    return [{**devices[macs[plug]], "plug": plug, "w": round(w),
+             "what": cards[macs[plug]].what if cards[macs[plug]] else ""}
+            for w, plug in on[:ON_MAX]]  # fmt: skip
+
+
+def spend(db: Connection, cfg: Config, site: int, now: datetime) -> dict[str, Any]:
+    """This month's model cost against the [budget] limit, as text and a % of the bar."""
+    first = now.astimezone(ZoneInfo(cfg.tz)).replace(day=1, hour=0, minute=0, second=0,
+                                                     microsecond=0)  # fmt: skip
+    used = store.llm_usd(db, site_id=site, since=first)
+    limit = cfg.budget.month_usd
+    return {"used": f"${used:.2f}", "limit": f"${limit:.2f}",
+            "part": min(100, round(100 * used / limit)) if limit > 0 else 100}  # fmt: skip
 
 
 def note_rows(db: Connection, devices: dict[str, dict[str, str]], site: int, now: datetime,

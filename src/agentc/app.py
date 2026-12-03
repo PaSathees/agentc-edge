@@ -25,6 +25,7 @@ from agentc.web import (
     home,
     login,
     notifications,
+    patterns,
     plan,
     review,
 )
@@ -52,6 +53,7 @@ app.mount("/static", StaticFiles(directory=WEB / "static"), name="static")
 app.add_middleware(login.HostCheck)
 app.include_router(login.router)
 app.include_router(home.router)
+app.include_router(patterns.router)
 app.include_router(activity.router)
 app.include_router(notifications.router)
 app.include_router(devices.router)

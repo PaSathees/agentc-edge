@@ -634,3 +634,101 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 .settings .row.set.wide > .main { flex-basis: 100%; }
 .settings .row.set.wide > .times, .settings .row.set.wide > .input { flex: 1; }
 .settings label.main { font-weight: 400; }
+
+/* Desktop Home (S7): the same panes stack on a phone and sit in a grid from 768 px */
+.dash, .dash > section.pane { display: contents; }
+.wide-only { display: none !important; }
+.spark path { vector-effect: non-scaling-stroke; }
+.patterns-link { background: var(--surface); border-radius: var(--radius-lg); border-top: 0; }
+.patterns-link .main .caption { display: block; }
+.patterns-slot:empty { display: none; }  /* HTMX still loads it: "load" needs no box */
+@media (min-width: 768px) {
+  .wide-page main { max-width: 1240px; }
+  .wide-only { display: revert !important; }
+  .narrow-only, .patterns-link { display: none !important; }
+  .dash { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+    gap: 16px; align-items: start; }
+  .dash > section.pane, .dash > section.pane.wide-only { display: flex !important;
+    flex-direction: column; gap: 10px; background: var(--surface); border-radius: 20px;
+    padding: 16px; min-width: 0; }
+  .dash > .summary .power-line .spark { order: 9; flex-basis: 100%; width: 100%; height: 90px; }
+  .dash > section.pane > .card { padding: 0; background: none; box-shadow: none; border-radius: 0; }
+  .dash > section.pane > .card + .card { border-top: 1px solid var(--line); padding-top: 12px; }
+  .dash > section.pane .rows { background: none; }
+  .dash > section.pane .rows .row, .on-now .row { padding: 8px 0; }
+  .dash .grp { margin: 0 !important; }
+  .pane-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .pane-head a { text-decoration: none; }
+  .on-now .row { min-height: 52px; }
+  .on-now .row:nth-child(2) { border-top: 0; }
+  .on-now .main .caption { display: block; }
+  .on-now .i.on { color: var(--green); }
+  .spend-bar { display: block; height: 8px; border-radius: 4px; background: var(--surface-sunk); }
+  .spend-bar span { display: block; height: 100%; border-radius: 4px; background: var(--forest); }
+}
+
+/* Patterns (S7): five charts; shapes in SVG, words in HTML, colours from the tokens.
+   Every class starts with pt- so no older rule (.chart, .plot, .key, .bar) reaches them. */
+.patterns { display: flex; flex-direction: column; gap: 14px; margin-top: 8px; }
+.patterns-head { display: flex; align-items: baseline; justify-content: space-between;
+  flex-wrap: wrap; gap: 8px; }
+.patterns-head h1, .patterns-head h2 { margin: 0; font: 600 22px/28px var(--font-display); }
+.pt-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+  gap: 16px; }
+.pt-card { gap: 10px !important; margin: 0; border-radius: 20px; min-width: 0; }
+.pt-wide { grid-column: 1 / -1; }
+.pt-head { display: flex; align-items: baseline; gap: 8px; }
+.pt-head h2, .pt-head h3 { flex: 1; margin: 0; font: 600 13px/18px var(--font-sans);
+  color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+.pt-said { margin: 0 !important; font-weight: 500; }
+.pt-card p.caption { margin: 0; }
+.pt-plot { position: relative; height: 150px; }
+.pt-tall { height: 180px; }
+.pt-short { height: 110px; }
+.pt-card svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.pt-tick { position: absolute; left: 4px; transform: translateY(-115%); font-size: 11px;
+  line-height: 14px; color: var(--ink-muted); }
+.pt-axis { display: flex; justify-content: space-between; }
+.pt-key { display: flex; gap: 6px 14px; flex-wrap: wrap; align-items: center; }
+.pt-key b { color: var(--ink); }
+.pt-key i { display: inline-block; width: 16px; height: 3px; margin-right: 6px; vertical-align: middle; }
+.pt-key .k-today { background: var(--green); }
+.pt-key .k-median { height: 0; border-top: 2px dashed var(--ink-muted); }
+.pt-key .k-band { height: 10px; border-radius: 2px; background: var(--green-tint); }
+.pt-key .k-low, .pt-key .k-high { height: 10px; border-radius: 2px; background: var(--green); }
+.pt-key .k-low { opacity: 0.12; }
+.pt-key .k-avg { background: var(--ink); }
+.pt-key .k-flag { height: 0; border-top: 2px dashed var(--warn-strong); }
+.pt-grid { stroke: var(--line); vector-effect: non-scaling-stroke; }
+.pt-band { fill: var(--green-tint); }
+.pt-median { fill: none; stroke: var(--ink-muted); stroke-width: 1.5; stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke; }
+.pt-line { fill: none; stroke: var(--green); stroke-width: 2.5; stroke-linejoin: round;
+  vector-effect: non-scaling-stroke; }
+.pt-out { stroke-width: 10; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.pt-out.above { stroke: var(--warn-strong); }
+.pt-out.below { stroke: var(--ink); }
+.pt-heat { display: grid; grid-template-columns: 32px 1fr; gap: 6px; height: 140px; }
+.pt-days { display: grid; grid-template-rows: repeat(7, 1fr); align-items: center; }
+.pt-heat-axis { margin-left: 38px; }
+.pt-cell { fill: var(--green); }
+.pt-bars { display: flex; flex-direction: column; gap: 9px; }
+.pt-row { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.pt-name { width: 96px; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pt-track { flex: 1; height: 12px; border-radius: 6px; background: var(--surface-sunk); }
+.pt-track span { display: block; height: 100%; border-radius: 6px;
+  background: var(--kind, var(--ink-muted)); }
+.pt-row b { width: 40px; text-align: right; }
+.pt-bar { fill: var(--line-strong); }
+.pt-bar.pt-flag { fill: var(--warn-strong); }
+.pt-bar.pt-sofar { fill: var(--green); fill-opacity: 0.35; }
+.pt-avg { fill: none; stroke: var(--ink); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.pt-flagline { stroke: var(--warn-strong); stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.pt-floor { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.pt-floor b { font: 700 28px/32px var(--font-display); }
+.pt-card details summary { cursor: pointer; color: var(--green); font-size: 13px; font-weight: 600;
+  min-height: 32px; line-height: 32px; }
+.pt-scroll { overflow-x: auto; max-height: 280px; }
+.pt-card table { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.pt-card th, .pt-card td { padding: 2px 8px; text-align: right; white-space: nowrap; }
+.pt-card th[scope="row"], .pt-card th:first-child { text-align: left; }

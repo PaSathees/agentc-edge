@@ -97,6 +97,19 @@ def latest(db: sqlite3.Connection, *, since: datetime) -> dict[str, float | None
     return dict(db.execute(sql, (since.astimezone(UTC).isoformat(),)).fetchall())
 
 
+def plug_quarters(
+    db: sqlite3.Connection, *, start: datetime, end: datetime
+) -> list[tuple[str, datetime, float]]:
+    """Each plug's mean W per quarter hour in [start, end), as (plug, quarter start, W),
+    oldest first. One query, so a month of readings is read in one pass (Patterns)."""
+    secs = int(QUARTER.total_seconds())
+    sql = """SELECT plug, CAST(strftime('%s', ts_utc) AS INTEGER) / ? AS b, AVG(power_w)
+             FROM readings WHERE ts_utc >= ? AND ts_utc < ? AND power_w IS NOT NULL
+             GROUP BY b, plug ORDER BY b, plug"""
+    rows = db.execute(sql, (secs, *utc_bounds(start, end)))
+    return [(plug, datetime.fromtimestamp(b * secs, UTC), w) for plug, b, w in rows]
+
+
 def house_power(
     db: sqlite3.Connection, *, start: datetime, end: datetime, step: timedelta = QUARTER
 ) -> list[tuple[datetime, float]]:

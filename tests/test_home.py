@@ -143,7 +143,8 @@ def test_notes_show_the_last_three_with_device_icon_and_agent_badge(client):  # 
         store.add_audit(db, site_id=1, at=NOW - timedelta(minutes=m), actor=actor,
                         action="note", ref="event:1", detail={"text": f"note {m}"})  # fmt: skip
     page = " ".join(c.get("/").text.split())
-    notes = page[page.index("Notes</h2>") :]
+    assert '<span class="wide-only">Activity</span>' in page  # its desktop heading
+    notes = page[page.index("Notes</span>") :]
     assert notes.index("note 20") < notes.index("note 30") < notes.index("note 40")
     assert "Desk 1 ran" not in notes  # the fourth, older one waits on Activity
     assert notes.count('class="agent-badge"') == 3 and notes.count('aria-label="Hub"') == 1
