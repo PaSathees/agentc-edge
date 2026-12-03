@@ -5,8 +5,6 @@ and saves a trace of each call. Agents never call a provider directly.
 """
 
 import json
-import re
-import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -16,14 +14,13 @@ from zoneinfo import ZoneInfo
 
 import anthropic
 
-from agentc import store
+from agentc import store, trace
 from agentc.config import Budget, Tier
+from agentc.trace import private
 
 # no connection or timeout, 429 too many requests, 5xx the service is down or overloaded
 OUT_OF_REACH = (anthropic.APIConnectionError, anthropic.RateLimitError,
                 anthropic.InternalServerError)  # fmt: skip
-IP = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
-MAC = re.compile(r"\b[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}\b")
 Schema = dict[str, Any]  # a JSON schema: a tool's input
 Message = dict[str, Any]  # one turn: {"role": ..., "content": str or a list of blocks}
 Block = dict[str, Any]  # one content block: text, thinking, tool_use or tool_result
@@ -62,11 +59,6 @@ class StepReply:
     usd: float
 
 
-def private(text: str) -> str:
-    """Hide IP and MAC addresses: they never reach a model (NFR-14)."""
-    return MAC.sub("[mac]", IP.sub("[ip]", text))
-
-
 @dataclass
 class Llm:
     db: Connection
@@ -89,22 +81,28 @@ class Llm:
         t, now = self.tiers[tier], self.clock()
         self._check_budget(run_id, now)
         system, messages = private(system), [_private_message(m) for m in messages]
-        trace = {"site_id": self.site_id, "at": now, "run_id": run_id, "agent": agent,
+        row = {"site_id": self.site_id, "at": now, "run_id": run_id, "agent": agent,
                  "model": t.model, "prompt_version": prompt_version,
                  "prompt": json.dumps({"system": system, "messages": messages})}  # fmt: skip
-        start = time.perf_counter()
+        start, given = trace.perf(), messages[-1]["content"] if messages else ""
         try:
             stream = {"on_text": on_text} if on_text else {}  # stand-ins need not take it
             blocks, stop, tokens_in, tokens_out = self.send(
                 tier=t, system=system, messages=messages, tools=tools, **stream
             )
-        except Exception:
-            store.add_llm_call(self.db, **trace, output=None, tokens_in=None, tokens_out=None,
-                               usd=None, latency_ms=_ms(start))  # fmt: skip
+        except Exception as err:
+            ms = _ms(start)
+            cid = store.add_llm_call(self.db, **row, output=None, tokens_in=None, tokens_out=None,
+                                     usd=None, latency_ms=ms)  # fmt: skip
+            trace.model(cid, start=start, ms=ms, given=trace.text_of(given),
+                        output=f"{type(err).__name__}: {err}", ok=False)  # fmt: skip
             raise
         usd = (tokens_in * t.usd_in + tokens_out * t.usd_out) / 1e6
-        cid = store.add_llm_call(self.db, **trace, output=json.dumps(blocks), tokens_in=tokens_in,
-                                 tokens_out=tokens_out, usd=usd, latency_ms=_ms(start))  # fmt: skip
+        ms = _ms(start)
+        cid = store.add_llm_call(self.db, **row, output=json.dumps(blocks), tokens_in=tokens_in,
+                                 tokens_out=tokens_out, usd=usd, latency_ms=ms)  # fmt: skip
+        trace.model(cid, start=start, ms=ms, given=trace.text_of(given),
+                    output=trace.text_of(blocks), ok=True)  # fmt: skip
         return StepReply(cid, blocks, stop, usd)
 
     def _check_budget(self, run_id: str, now: datetime) -> None:
@@ -131,7 +129,7 @@ def _private_message(m: Message) -> Message:
 
 
 def _ms(start: float) -> int:
-    return round((time.perf_counter() - start) * 1000)
+    return round((trace.perf() - start) * 1000)
 
 
 def claude_step(client: anthropic.Anthropic) -> StepSend:

@@ -1,6 +1,7 @@
 """What every page needs, as FastAPI dependencies: the config, the secret, app.db for one
 request, the clock and the model. Tests swap them with `app.dependency_overrides`."""
 
+import hashlib
 import os
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
@@ -9,25 +10,50 @@ from sqlite3 import Connection
 from typing import Annotated
 
 import anthropic
-from fastapi import Depends, Form, HTTPException
+from fastapi import Depends, Form, HTTPException, Request
 from fastapi.templating import Jinja2Templates
 
-from agentc import config, house, llm, notify, store
+from agentc import config, house, limits, llm, notify, store
 from agentc.config import Config
 from agentc.devices.base import Plug, days_words
 from agentc.devices.tasmota import TasmotaPlug
 from agentc.llm import StepSend
 from agentc.notify import Publish
+from agentc.web import icons
 
 WEB = Path(__file__).parent
-pages = Jinja2Templates(directory=WEB / "templates")  # escapes every value it prints
+STARTED = datetime.now(UTC)  # when this web app started: Settings shows how long it is up
+
+
+def _shell(request: Request) -> dict[str, int | None]:
+    """What the shell shows on every page: the bell's count, set by `Shell` (None: no count)."""
+    return {"bell": getattr(request.state, "bell", None)}
+
+
+pages = Jinja2Templates(directory=WEB / "templates", context_processors=[_shell])  # escapes
 pages.env.filters["days"] = days_words  # "0111110" -> "Monday to Friday"
 pages.env.filters["runs_always"] = house.runs_always  # the owner's word, else its kind
+
+
+def asset_stamp(static: Path) -> str:
+    """A short stamp of the CSS and script files' contents, put on their links (?v=) so a
+    phone fetches them again after a deploy instead of keeping the old ones in its cache."""
+    digest = hashlib.sha256()
+    for f in sorted([*static.glob("*.css"), *static.glob("*.js")]):
+        digest.update(f.read_bytes())
+    return digest.hexdigest()[:10]
+
+
+pages.env.globals["v"] = asset_stamp(WEB / "static")
+pages.env.globals["icon"] = icons.icon
 
 
 def settings() -> Config:
     """config.toml, from AGENTC_CONFIG (default: the working folder's)."""
     return config.load(os.environ.get("AGENTC_CONFIG", "config.toml"))
+
+
+Raw = Annotated[Config, Depends(settings)]  # config.toml as written, before the app's limits
 
 
 def secret(cfg: Annotated[Config, Depends(settings)]) -> str:
@@ -72,7 +98,13 @@ def known(card: house.Card) -> bool:
     return card != house.Card()
 
 
-Cfg = Annotated[Config, Depends(settings)]
+def effective(cfg: Raw, data: Annotated[tuple[Connection, int], Depends(database)]) -> Config:
+    """config.toml with each device's access lowered to the owner's limit in the app."""
+    db, site = data
+    return limits.limited(cfg, db, site)
+
+
+Cfg = Annotated[Config, Depends(effective)]
 Secret = Annotated[str, Depends(secret)]
 Now = Annotated[datetime, Depends(clock)]
 Say = Annotated[Publish | None, Depends(publisher)]
@@ -80,3 +112,13 @@ Db = Annotated[tuple[Connection, int], Depends(database)]
 Model = Annotated[StepSend | None, Depends(stepper)]
 Tok = Annotated[str, Form()]
 Connect = Annotated[Callable[[str], Plug], Depends(connect)]
+
+
+def bell(request: Request, data: Db, now: Now) -> None:
+    """The bell's count, for the shell (see _shell): the unread notices due by now, the same
+    rows that have a dot on the Notifications page."""
+    db, site = data
+    request.state.bell = store.unread_notices(db, site_id=site, now=now)
+
+
+Shell = Depends(bell)  # on every page that has the tabs

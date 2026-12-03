@@ -118,6 +118,21 @@ def test_a_pair_that_switches_on_early_costs_standby(energy):
     assert round(early.added_kwh, 2) == 0.18 and early.text().startswith("Costs about 0.18 kWh")
 
 
+def test_a_change_says_the_watts_it_cuts_and_when(energy):
+    later_on = run(energy, Change("move_timer", slot=1, time="07:00"))
+    assert later_on.draws() == ("Draws about 2 W from 06:00 to 07:00, every day. "
+                                "Not in use then on any of the last 14 days.")  # fmt: skip
+    earlier_off = run(energy, Change("move_timer", slot=2, time="21:00"))
+    # 60 min at 30 W and 180 min at 2 W: 9 W on average
+    assert earlier_off.draws() == ("Draws about 9 W from 21:00 to 01:00, every day. "
+                                   "In use then on 14 of 14 days.")  # fmt: skip
+    pair = run(energy, Change("add_pair", off="12:00", on="13:00", days="weekdays"))
+    assert pair.draws().startswith("Draws about 2 W from 12:00 to 13:00, Monday to Friday.")
+    gone = run(energy, Change("remove_timer", slot=1))  # off from 01:00 on, all day
+    assert gone.draws().startswith("Draws about 6.4 W in the new off time. In use then on 14")
+    assert run(energy, Change("move_timer", slot=1, time="05:00")).draws() == ""  # no saving
+
+
 def test_no_readings_no_saving(tmp_path):
     db = sqlite3.connect(tmp_path / "e.db")
     db.execute("CREATE TABLE readings (ts_utc, plug, power_w, error)")
@@ -219,9 +234,13 @@ def app(tmp_path):
     return db
 
 
+ITEM = ("AA", MOVE.to_json(), "why", "saving", True, "", "", 10, "")
+
+
 def test_a_plan_is_saved_once_a_week_with_its_items(app):
     item = ("AA", MOVE.to_json(), "It idles from 06:00.", "Saves about 0.06 kWh.", False,
-            "On at 06:00", "On at 07:00")  # fmt: skip
+            "On at 06:00", "On at 07:00", 60,
+            "Draws about 2 W from 06:00 to 07:00, every day.")  # fmt: skip
     plan = store.add_plan(app, site_id=1, week="2026-11-16", summary="A quiet week.",
                           items=[item], now=NOW)  # fmt: skip
     assert store.latest_plan(app, site_id=1) == (1, "2026-11-16", "A quiet week.", NOW.isoformat())
@@ -233,10 +252,64 @@ def test_a_plan_is_saved_once_a_week_with_its_items(app):
     assert (i.was, i.becomes) == ("On at 06:00", "On at 07:00")
     assert store.plan_item(app, site_id=1, item_id=1) == i
     assert store.plan_item(app, site_id=2, item_id=1) is None  # another site's: not found
+    assert (i.wh, i.draws) == (60, "Draws about 2 W from 06:00 to 07:00, every day.")
+
+
+def test_done_items_come_newest_first_from_any_plan(app):
+    store.add_plan(app, site_id=1, week="2026-11-09", summary="s", items=[ITEM, ITEM], now=NOW)
+    store.decide_item(app, item_id=1, status="done", now=NOW)
+    store.decide_item(app, item_id=2, status="done", now=NOW + timedelta(hours=2))
+    store.add_plan(app, site_id=1, week="2026-11-16", summary="s", items=[ITEM], now=NOW)
+    store.decide_item(app, item_id=3, status="done", now=NOW + timedelta(hours=1))
+    store.decide_item(app, item_id=2, status="not_now", now=NOW)  # done already: no change
+    assert [i.id for i in store.done_items(app, site_id=1, limit=2)] == [2, 3]
+    assert store.done_items(app, site_id=2) == []
+
+
+def test_an_older_app_db_gets_wh_from_the_saving_words(tmp_path):
+    db = store.connect(tmp_path / "app.db")
+    store.add_site(db, name="home", tz="Asia/Colombo")
+    store.plug_seen(db, site_id=1, mac="AA", name="Plug-9", ip="192.0.2.9", timers_on=True,
+                    now=NOW)  # fmt: skip
+    words = ["Saves about 0.95 kWh, LKR 48.7, 0.40 kgCO2e a month, the power it drew.",
+             "Costs about 0.06 kWh, LKR 3.1 a month. In use on 0 of 14 days.",
+             "No readings in the last 14 days, so no saving can be worked out."]  # fmt: skip
+    rows = [("AA", MOVE.to_json(), "why", w, True, "", "", 1, "x") for w in words]
+    store.add_plan(db, site_id=1, week="2026-11-16", summary="s", items=rows, now=NOW)
+    db.execute("ALTER TABLE plan_items DROP COLUMN wh")
+    db.execute("ALTER TABLE plan_items DROP COLUMN draws")
+    db.execute("PRAGMA user_version = 16")
+    db.close()
+    db = store.connect(tmp_path / "app.db")
+    assert db.execute("PRAGMA user_version").fetchone()[0] == store.SCHEMA_VERSION == 20
+    db.close()  # the numbers must be saved, not only seen on the connection that made them
+    items = store.plan_items(store.open_app(tmp_path / "app.db"), plan_id=1)
+    assert [(i.wh, i.draws) for i in items] == [(950, ""), (-60, ""), (None, "")]
+
+
+def test_a_stop_between_the_two_new_columns_is_finished_on_the_next_start(tmp_path):
+    db = store.connect(tmp_path / "app.db")
+    db.execute("ALTER TABLE plan_items DROP COLUMN draws")  # stopped after the first ALTER
+    db.execute("PRAGMA user_version = 16")
+    db.close()
+    db = store.connect(tmp_path / "app.db")
+    assert store.plan_items(db, plan_id=1) == []  # every column is there to read
+    assert "draws" in [c[1] for c in db.execute("PRAGMA table_info(plan_items)")]
+
+
+def test_an_item_can_be_reopened_once_after_an_undo(app):
+    store.add_plan(app, site_id=1, week="2026-11-16", summary="s", items=[ITEM], now=NOW)
+    store.decide_item(app, item_id=1, status="done", now=NOW)
+    store.set_item_result(app, item_id=1, change="{}", wh=40, becomes="On at 07:00", draws="")
+    (i,) = store.plan_items(app, plan_id=1)
+    assert (i.change, i.wh, i.becomes, i.draws) == ("{}", 40, "On at 07:00", "")
+    assert store.reopen_item(app, site_id=1, item_id=1)
+    assert not store.reopen_item(app, site_id=1, item_id=1)  # open already
+    assert store.plan_items(app, plan_id=1)[0].status == "open"
 
 
 def test_a_new_plan_expires_the_open_items_of_older_ones(app):
-    item = ("AA", MOVE.to_json(), "why", "saving", True, "", "")
+    item = ITEM
     store.add_plan(app, site_id=1, week="2026-11-09", summary="s", items=[item, item], now=NOW)
     store.decide_item(app, item_id=1, status="done", now=NOW)
     later = NOW + timedelta(days=7)
@@ -247,7 +320,7 @@ def test_a_new_plan_expires_the_open_items_of_older_ones(app):
 
 
 def test_an_item_is_decided_once_and_not_now_is_remembered(app):
-    item = ("AA", MOVE.to_json(), "why", "saving", True, "", "")
+    item = ITEM
     store.add_plan(app, site_id=1, week="2026-11-16", summary="s", items=[item], now=NOW)
     assert store.decide_item(app, item_id=1, status="not_now", now=NOW)
     assert not store.decide_item(app, item_id=1, status="done", now=NOW)  # a second tap
@@ -309,11 +382,38 @@ def test_idle_power_counts_only_on_but_not_in_use(tmp_path):
         rows.append((at.astimezone(UTC).isoformat(), "Plug-9", 0.0 if 1 <= h < 6 else
                      30.0 if 19 <= h < 22 else 5.0, None))  # fmt: skip
     db.executemany("INSERT INTO readings VALUES (?, ?, ?, ?)", rows)
-    wh, days = planner.idle_wh(db, BOX, "Plug-9", end=END)
-    assert (wh, days) == (2400, 14)  # 16 h a day at 5 W: 80 Wh a day, so 2400 Wh in 30
+    got = planner.idle(db, BOX, "Plug-9", end=END)
+    assert (got.wh, got.days) == (2400, 14)  # 16 h a day at 5 W: 80 Wh a day, so 2400 Wh in 30
     empty = sqlite3.connect(tmp_path / "none.db")
     empty.execute("CREATE TABLE readings (ts_utc, plug, power_w, error)")
-    assert planner.idle_wh(empty, BOX, "Plug-9", end=END) == (0, 0)
+    assert planner.idle(empty, BOX, "Plug-9", end=END) == planner.Idle(0, 0, "")
+    off = sqlite3.connect(tmp_path / "off.db")
+    off.execute("CREATE TABLE readings (ts_utc, plug, power_w, error)")
+    off.executemany("INSERT INTO readings VALUES (?, ?, ?, ?)", [
+        ((start + timedelta(minutes=n)).astimezone(UTC).isoformat(), "Plug-9", 0.0, None)
+        for n in range(14 * 24 * 60)])  # fmt: skip
+    assert planner.idle(off, BOX, "Plug-9", end=END) == planner.Idle(0, 14, "")  # never idled
+
+
+def test_idle_power_says_its_watts_and_hours_a_day(tmp_path):
+    db = sqlite3.connect(tmp_path / "e.db")
+    db.execute("CREATE TABLE readings (ts_utc, plug, power_w, error)")
+    start = END - timedelta(days=14)
+    rows = [((start + timedelta(minutes=n)).astimezone(UTC).isoformat(), "Plug-9",
+             0.0 if 1 <= (start + timedelta(minutes=n)).hour < 6 else 1.4, None)
+            for n in range(14 * 24 * 60)]  # fmt: skip
+    db.executemany("INSERT INTO readings VALUES (?, ?, ?, ?)", rows)
+    assert planner.idle(db, BOX, "Plug-9", end=END).draws == (
+        "Draws about 1.4 W while idle, about 19 hours a day.")  # fmt: skip
+    empty = sqlite3.connect(tmp_path / "none.db")
+    empty.execute("CREATE TABLE readings (ts_utc, plug, power_w, error)")
+    assert planner.idle(empty, BOX, "Plug-9", end=END).draws == ""
+    few = sqlite3.connect(tmp_path / "few.db")
+    few.execute("CREATE TABLE readings (ts_utc, plug, power_w, error)")
+    few.executemany("INSERT INTO readings VALUES (?, ?, ?, ?)", [
+        ((start + timedelta(minutes=n)).astimezone(UTC).isoformat(), "Plug-9", w, None)
+        for n, w in enumerate([1.4] * 10 + [0.0] * 3000)])  # fmt: skip
+    assert planner.idle(few, BOX, "Plug-9", end=END).draws.endswith("under 1 hour a day.")
 
 
 def test_numbers_too_large_for_the_solver_raise():

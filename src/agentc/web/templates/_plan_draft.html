@@ -1,13 +1,15 @@
-{% set label = {"change": "Do it", "anyway": "Do it anyway", "keep": "Keep it as it is"}[draft.action] %}
-<section class="card draft">
-  <b>{{ draft.device }}</b>
-  <p>{{ draft.what }}</p>
-  {% if draft.saving %}<p class="muted">{{ draft.saving }}</p>{% endif %}
-  {% if draft.action == "anyway" %}<p class="warn">It would have got in the way on the days above. Do it only if that is fine.</p>{% endif %}
-  {% if draft.action == "keep" %}<p class="muted">Your reason: {{ draft.reason }}</p>{% endif %}
-  <form hx-post="{{ base }}/act" hx-target="closest section" hx-swap="outerHTML">
-    <input type="hidden" name="tok" value="{{ tok }}">
-    <button class="primary">{{ label }}</button>
-  </form>
-  <span class="muted">Or say what to change.</span>
+{#- The plan chat's change card (Minimal, S4): what changes and what it saves; Use this
+    does it through the same checks as Do it, Keep the old one only closes the card. -#}
+{% set use = {"change": "Use this", "anyway": "Use this anyway", "keep": "Keep it as it is"}[draft.action] %}
+{% set old = "Leave it on the plan" if draft.action == "keep" else "Keep the old one" %}
+<section class="card draft change-card">
+  <div class="change-row">{{ icon("power") }}<span class="main"><b>{{ draft.device }}</b><span class="caption">{{ draft.what }}</span></span>{% if draft_big %}<b class="num save">{{ draft_big }}</b>{% endif %}</div>
+  {% if draft_small %}<p class="caption">{{ draft_small }} a month</p>{% endif %}
+  {% if draft.action == "anyway" %}<p class="warn">It would have got in the way on the days above. Use it only if that is fine.</p>{% endif %}
+  {% if draft.action == "keep" %}<p class="caption">Your reason: {{ draft.reason }}</p>{% endif %}
+  <div class="actions">
+    <form hx-post="{{ base }}/act" hx-target="closest section" hx-swap="outerHTML"><input type="hidden" name="tok" value="{{ tok }}"><button class="btn btn-primary">{{ icon("check") }}<span>{{ use }}</span></button></form>
+    <form hx-post="{{ base }}/drop" hx-target="closest section" hx-swap="outerHTML"><input type="hidden" name="tok" value="{{ tok }}"><button class="btn btn-secondary">{{ icon("x") }}<span>{{ old }}</span></button></form>
+  </div>
+  <span class="caption">Or say what to change.</span>
 </section>

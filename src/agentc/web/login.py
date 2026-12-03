@@ -23,7 +23,7 @@ import os
 import threading
 import time
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 from urllib.parse import quote, urlsplit
 
@@ -85,6 +85,29 @@ def is_owner(request: Request, ways: Ways, key: str, now: datetime) -> bool:
 
 
 Owner = Depends(owner_only)
+
+
+def signed_in(request: Request, ways: Login, key: str, now: datetime) -> str:
+    """Who is in, for Settings: "" with no login set; "tailscale:USER"; else the day the
+    password cookie ends, "until:2026-12-02"."""
+    if not ways.set:
+        return ""
+    user = request.headers.get(TAILSCALE_HEADER, "").lower()
+    if user and request.client is not None and request.client.host in LOCAL:
+        return f"tailscale:{user}"
+    until, _, _ = request.cookies.get(COOKIE, "").partition(".")
+    good = until.isdigit() and _valid(request.cookies[COOKIE], key, now, ways.password)
+    return f"until:{datetime.fromtimestamp(int(until), UTC):%Y-%m-%d}" if good else ""
+
+
+@router.post("/logout", dependencies=[Depends(owner_only)])
+def sign_out(tok: Annotated[str, Form()], key: Secret) -> RedirectResponse:
+    """Forget this browser's login cookie. (A Tailscale login has none to forget.)"""
+    if not notify.valid(key, tok, "logout"):
+        raise HTTPException(403, "Not a form from this hub")
+    done = RedirectResponse("/login", status_code=303)
+    done.delete_cookie(COOKIE, httponly=True, samesite="lax")
+    return done
 
 
 @router.get("/login", response_class=HTMLResponse)

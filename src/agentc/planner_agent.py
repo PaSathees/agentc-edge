@@ -15,7 +15,7 @@ from datetime import datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from agentc import config, goal, planner, store
+from agentc import config, goal, planner, store, trace
 from agentc.agent import system_word, tool
 from agentc.agent_tools import Tools, used_kwh, worth
 from agentc.checks import made_up
@@ -93,6 +93,8 @@ class Item:
     after: str
     ready: bool = True  # False: it would have cut real use, so only to talk over
     action: str = ""  # the action, for an item the owner does
+    wh: int | None = None  # Wh a month it saves (net)
+    draws: str = ""  # the watts behind the saving, in words
 
     def change_json(self) -> str:
         """How the item is stored: the timer change, or the action."""
@@ -126,10 +128,15 @@ class PlanTools:
 
     def run(self, name: str, args: dict[str, Any]) -> str:
         own = {"week_notes": self.week_notes}
-        try:
-            out = own[name](**args) if name in own else self.base.run(name, args)
-        except (TypeError, ValueError) as err:
-            out = f"Error: {err}"
+        if name not in own:
+            out = self.base.run(name, args)  # a tool step there
+        else:
+            with trace.step("tool", name, args) as s:
+                try:
+                    out = own[name](**args)
+                except (TypeError, ValueError) as err:
+                    out = f"Error: {err}"
+                s.done(out, error=out.startswith("Error:"))
         self.facts.append(out)
         return out
 
@@ -226,14 +233,14 @@ class PlanTools:
         at the wall when idle."""
         b = self.base
         dev = config.device(b.cfg, plug, store.learned(b.app, mac=mac))
-        wh, days = planner.idle_wh(b.energy, dev, plug, end=b.now)
+        wh, days, draws = planner.idle(b.energy, dev, plug, end=b.now)
         refused = store.refused(b.app, mac=mac, since=b.now - planner.NOT_NOW)
         if wh < ACTION_MIN_WH or days < ACTION_MIN_DAYS or action_json(ACTION) in refused:
             return None
         saving = (f"Saves about {worth(b.cfg, wh / 1000, b.now, digits=2)} a month, the power "
                   f"it drew while idle over {days} days.")  # fmt: skip
         return planner.Candidate("", plug, mac, dev.name, None, ACTION, wh, 2, f"{mac}|action",
-                                 True, saving)  # fmt: skip
+                                 True, saving, draws)  # fmt: skip
 
     def _timers(self, mac: str) -> list[Any]:
         return [t for t in store.load_timers(self.base.app, mac=mac)
@@ -256,7 +263,7 @@ class PlanTools:
         cost = r.used_days + (1 if c.kind == "add_pair" else 0)
         name = config.device(self.base.cfg, plug).name
         return planner.Candidate("", plug, mac, name, c, "", round(r.net_kwh * 1000), cost, spot,
-                                 planner.ready(r), r.text())  # fmt: skip
+                                 planner.ready(r), r.text(), r.draws())  # fmt: skip
 
     def result(self, plug: str, mac: str, c: planner.Change) -> planner.WhatIf:
         b = self.base
@@ -328,7 +335,11 @@ def decide(t: PlanTools) -> Choice:
     end = (first + timedelta(days=32)).replace(day=1)
     share = (end - b.now) / timedelta(days=30)  # of a month, left this month (never 0)
     rate = round(gap_wh / share)
-    chosen = planner.choose(t.candidates(), gap_wh=rate)
+    with trace.step("tool", "CP-SAT solver", f"gap {rate} Wh a month") as s:
+        found = t.candidates()
+        chosen = planner.choose(found, gap_wh=rate)
+        s.done(f"{len(found)} candidates; chose {len(chosen)}: "
+               + (", ".join(c.id for c in chosen) or "none"))  # fmt: skip
     last = f"{end - timedelta(days=1):%d %b}"
     shortfall = shortfall_text(b.cfg, b.now, chosen, rate=rate, share=share, last=last)
     month = status.text(tz=b.cfg.tz) if status else "No monthly goal is set."
@@ -373,7 +384,9 @@ def plan(tools: Tools, *, llm: Llm, run_id: str) -> Plan:
                 used.append(c["name"])
                 results.append(_result(c, out, out.startswith("Error:")))
                 continue
-            got, why = _check(c["input"], t, choice)
+            with trace.step("check", "fact check", c["input"]) as s:
+                got, why = _check(c["input"], t, choice)
+                s.blocked("; ".join(why))
             tries += 1
             if not why or tries >= TRIES or step == MAX_STEPS - 1:  # no step left to fix it
                 return replace(got, tools=tuple(used))
@@ -443,10 +456,10 @@ def _bad(text: Any, names: list[str], facts: str) -> str:  # noqa: ANN401 (the m
 def _item(c: planner.Candidate, why: str, t: PlanTools) -> Item:
     if c.change is None:
         return Item(c.plug, c.mac, None, why or f"{c.device} idles when you are not using it.",
-                    c.saving, "", c.action, c.ready, c.action)  # fmt: skip
+                    c.saving, "", c.action, c.ready, c.action, c.wh, c.draws)  # fmt: skip
     before, after = planner.before_after(c.change, store.load_timers(t.base.app, mac=c.mac))
     return Item(c.plug, c.mac, c.change, why or f"{c.device}: {before} to {after}.", c.saving,
-                before, after, c.ready)  # fmt: skip
+                before, after, c.ready, wh=c.wh, draws=c.draws)  # fmt: skip
 
 
 def _list(raw: Any, why: list[str], name: str) -> list[Any]:  # noqa: ANN401 (the model's JSON)
@@ -480,7 +493,7 @@ def save(app: Any, plan_: Plan, *, site_id: int, cfg: Config, now: datetime) -> 
     if not plan_.done:
         return None
     week = plan_week(now, tz=cfg.tz)
-    items = [(i.mac, i.change_json(), i.why, i.saving, i.ready, i.before, i.after)
+    items = [(i.mac, i.change_json(), i.why, i.saving, i.ready, i.before, i.after, i.wh, i.draws)
              for i in plan_.items]  # fmt: skip
     return store.add_plan(app, site_id=site_id, week=week, summary=plan_.summary, items=items,
                           now=now)  # fmt: skip

@@ -1,10 +1,11 @@
-// The setup chat in the browser: keep the newest message in view, grow the message box,
-// talk instead of typing, and hear the replies. Voice uses only the browser's own speech
-// features, so nothing is installed. Browsers allow the mic on https pages only.
+// Every chat in the browser: keep the newest message in view, grow the message box, send
+// with Enter on a desktop, talk instead of typing, and hear the replies. Voice uses only
+// the browser's own speech features, so nothing is installed. Browsers allow the mic on
+// https pages only.
 (() => {
   const main = document.querySelector("main");
   const chat = document.getElementById("chat");
-  const form = document.querySelector("footer.say form");
+  const form = document.querySelector("footer.msgbar form");
   const box = form && form.querySelector("textarea");
   if (!main || !chat || !box) return;
 
@@ -27,6 +28,15 @@
   };
   box.addEventListener("input", fit);
   form.addEventListener("reset", () => setTimeout(fit));
+
+  // Enter sends where there is a mouse; Shift+Enter adds a line. Phones keep Enter as a
+  // new line: their keyboards have no Shift+Enter.
+  const desk = window.matchMedia("(hover: hover) and (pointer: fine)");
+  box.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.shiftKey || e.isComposing || !desk.matches) return;
+    e.preventDefault();
+    if (box.value.trim()) form.requestSubmit();
+  });
 
   // The "more" menu closes on a tap anywhere else.
   const menu = document.querySelector("details.menu");

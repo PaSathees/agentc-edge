@@ -60,9 +60,12 @@ def test_health_reports_ok_and_version():
 def test_the_inbox_shows_each_due_question_with_its_buttons(client):
     c, _, _ = client
     page = " ".join(c.get("/").text.split())  # one space between tags and words
-    assert "<b>Desk 2</b> <p>Desk 2 is still on. Switch it off?</p>" in page
-    assert f'action="/answer/1/2/{notify.token(KEY, 1, 2)}"' in page and ">Normal</button>" in page
-    assert "<li>Desk 1 ran &lt;late&gt;.</li>" in page  # notes, escaped
+    assert "<b>Desk 2</b>" in page and "<p>Desk 2 is still on. Switch it off?</p>" in page
+    assert (
+        f'action="/answer/1/2/{notify.token(KEY, 1, 2)}"' in page
+        and ">Normal</span></button>" in page
+    )
+    assert "Desk 1 ran &lt;late&gt;." in page  # notes, escaped
 
 
 def test_the_inbox_shows_a_night_question_only_once_it_is_due(client):
@@ -76,7 +79,7 @@ def test_the_inbox_shows_a_night_question_only_once_it_is_due(client):
 def test_the_inbox_with_nothing_open(client):
     c, db, _ = client
     store.close_question(db, question_id=1)
-    assert "<p>No open questions.</p>" in c.get("/").text
+    assert "All quiet" in c.get("/").text
 
 
 def test_a_tap_answers_and_says_what_it_did(client):
@@ -171,9 +174,9 @@ def test_the_tap_test_answers_back(client):
 def test_the_inbox_lists_devices_with_no_card_yet(client):
     c, db, _ = client
     page = c.get("/").text
-    assert 'href="/setup/Plug-1"' in page and "Devices to set up" in page
+    assert 'href="/setup/Plug-1"' in page and "Not set up yet" in page
     store.save_card(db, site_id=1, mac="AA", card=Card("computer"), now=NOW)
-    assert "Devices to set up" not in c.get("/").text
+    assert "Not set up yet" not in c.get("/").text
 
 
 def test_the_pages_load_their_own_css_and_htmx(client):
@@ -230,7 +233,7 @@ def model(steps):
 def test_the_devices_page_lists_every_plug_seen(client):
     c, _, _ = client
     page = c.get("/setup").text
-    assert "Desk 2" in page and 'href="/setup/Plug-1">Set up</a>' in page
+    assert "Desk 2" in page and 'href="/devices/Plug-1"' in page
 
 
 def test_editing_a_known_device_shows_its_saved_card_under_the_greeting(chat):
@@ -292,6 +295,7 @@ def test_a_draft_card_shows_with_save_and_only_save_writes_it(chat):
     assert "Card for Desk 2" in c.get("/setup/Plug-1").text  # the draft survives a reload
     r = c.post("/setup/Plug-1/save", data={"tok": tok})
     assert "Saved the card for Desk 2." in r.text
+    assert 'href="/devices/Plug-1">Back to Desk 2<' in r.text  # where the card shows
     assert store.load_card(db, mac="AA").what == "roof light"
     assert c.post("/setup/Plug-1/save", data={"tok": tok}).status_code == 409
 
@@ -301,9 +305,9 @@ def test_a_reload_while_answered_shows_the_answer_without_a_model_call(chat):
     store.add_turn(db, chat_id=1, site_id=1, role="owner", text="x", now=NOW)
     store.add_turn(db, chat_id=1, site_id=1, role="agent", text="Which room?", now=NOW)
     web.app.dependency_overrides[web.stepper] = lambda: None
-    assert events(c.get(f"/setup/Plug-1/reply?tok={tok}").text) == [
-        ("done", '<div class="bubble agent" data-say>Which room?</div>')
-    ]
+    ((kind, html),) = events(c.get(f"/setup/Plug-1/reply?tok={tok}").text)
+    assert kind == "done" and html.endswith('<div class="bubble agent" data-say>Which room?</div>')
+    assert "<b>Assistant</b>" in html
 
 
 @pytest.mark.parametrize(
@@ -369,7 +373,7 @@ def test_a_second_stream_joins_the_run_in_progress_and_pays_once(chat):
     run = webchat.Run()  # a reply already running for chat 1 (another tab, a reconnect)
     webchat.RUNS[1] = run
     run.put(("text", "Which "))
-    run.put(("done", ("Which room?", None)))
+    run.put(("done", (webchat.Turn("agent", "Which room?"), None)))
     run.finish()
     web.app.dependency_overrides[web.stepper] = lambda: _raises(AssertionError("paid twice"))
     try:
@@ -394,7 +398,7 @@ def test_a_quiet_run_ends_the_stream_with_a_note(monkeypatch):
     monkeypatch.setattr(webchat, "WAIT_S", 0.01)
     silent = webchat.Run().listen()
     (only,) = list(webchat.drain(silent))  # pyright: ignore[reportPrivateUsage]
-    assert only[0] == "done" and "taking too long" in only[1][0]
+    assert only[0] == "done" and "taking too long" in only[1][0].text
 
 
 def test_two_replies_at_once_is_the_most(chat, monkeypatch):
@@ -473,9 +477,9 @@ def test_the_inbox_shows_the_goal_only_while_it_is_this_months_and_this_goal(cli
     web.app.dependency_overrides[web.settings] = lambda: replace(cfg, goal=Goal(4.0))
     kept = goal.Status("2026-11", 3.0, 1.3, 7.0, 3.0, 4.0, "on track", NOW.isoformat())
     store.set_setting(db, site_id=1, key="goal_status", value=kept.to_json())
-    assert "November: 1.3 of 4.0 kgCO2e so far" in c.get("/").text
+    assert 'aria-label="1.3 of 4.0 kg used, heading to 3.0"' in c.get("/").text
     web.app.dependency_overrides[web.settings] = lambda: replace(cfg, goal=Goal(3.5))
-    assert "kgCO2e so far" not in c.get("/").text  # an old goal's status
+    assert 'class="goal-bar"' not in c.get("/").text  # an old goal's status
     web.app.dependency_overrides[web.settings] = lambda: replace(cfg, goal=Goal(4.0))
     web.app.dependency_overrides[web.clock] = lambda: NOW + timedelta(days=30)
-    assert "kgCO2e so far" not in c.get("/").text  # last month's
+    assert 'class="goal-bar"' not in c.get("/").text  # last month's

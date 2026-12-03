@@ -1,50 +1,42 @@
 {% extends "base.html" %}
+{#- Devices (Minimal, S3b-2): compact rows in the owner's groups; colour only on the icons.
+    Second line: the first that applies of a warning, a countdown, the next timer, the card. -#}
 {% block main %}
-<h1>Devices</h1>
-{% if said %}<p class="card" role="status">{{ said }}</p>{% endif %}
-<section class="card">
-  {% if shadow %}
-  <b>Shadow mode is on</b>
-  <p>I ask and record your answers. Nothing is sent to a plug.</p>
-  {% else %}
-  <b>Shadow mode is off</b>
-  <p>A tap on "Switch off" switches {% if writable %}{{ writable | join(", ") }}{% else %}no device yet{% endif %}. Others stay advice only.</p>
-  {% endif %}
-  {% if not writable %}<p class="muted">To let a tap switch a device, set its access to write in config.toml.</p>{% endif %}
-  {% if shadow and not login %}
-  <p class="muted">To turn it off, set a login in .env first: AGENTC_PASSWORD or AGENTC_TAILSCALE_USER.</p>
-  {% else %}
-  <form method="post" action="/shadow">
-    <input type="hidden" name="tok" value="{{ tok }}">
-    <input type="hidden" name="on" value="{{ 'off' if shadow else 'on' }}">
-    <button{% if shadow %} class="primary"{% endif %}>{{ "Turn shadow mode off" if shadow else "Turn shadow mode back on" }}</button>
-  </form>
-  {% endif %}
-</section>
-<p class="muted">What the housemate knows about each plug, its power now and its timers. Set one up by chatting.</p>
-{% for d in devices %}
-<section class="card device">
-  <div class="row">
-    <div class="who"><b>{{ d.name }}</b><span class="muted">{{ d.plug }}{% if d.summary %} · {{ d.summary }}{% endif %}</span></div>
-    <a class="button" href="/setup/{{ d.plug }}">{{ "Edit" if d.known else "Set up" }}</a>
+<div class="devices">
+<div class="title-row"><h1>Devices</h1><span class="caption">{% if total is none %}no readings now{% else %}<b class="num">{{ total }} W</b>{% endif %} · {{ count }} plug{{ "s" if count != 1 }}</span></div>
+{% if said %}<div class="toast" role="status">{{ icon("check") }}<span>{{ said }}</span></div>{% endif %}
+
+<div class="setrows">
+  <a class="setrow" href="/settings">{{ icon("eye") }}<span>Watch-only mode</span><span class="caption">{{ "on" if shadow else "off" }} ›</span></a>
+  <a class="setrow" href="/settings">{{ icon("settings") }}<span>Settings</span><span class="caption">›</span></a>
+  <a class="setrow edit" href="/groups">{{ icon("lines") }}Edit groups</a>
+</div>
+
+{% for g in groups %}
+<p class="grp">{{ g.name }}</p>
+<div class="rows devlist">
+  {% for t in g.rows %}
+  <div class="row{% if t.look %} kind-{{ t.look }}{% endif %}">
+    <span class="ic">{{ icon(t.icon) }}</span>
+    <a class="main" href="/devices/{{ t.plug }}"><span class="name">{{ t.name }}</span>
+      {%- set l = t.line %}
+      {% if l.kind == "warn" %}<span class="caption warn">{{ l.text }}</span>
+      {% elif l.kind == "countdown" %}<span class="caption sch countdown">{{ icon("clock", "i i-xs") }}{{ l.text }}</span>
+      {% elif l.kind == "timer" %}<span class="caption sch">{{ icon("power" if l.on else "power-off", "i i-xs " ~ ("on" if l.on else "off"), "on at" if l.on else "off at") }}{{ l.time }} {{ l.days }}{% if l.more %}<span class="more">+{{ l.more }}</span>{% endif %}</span>
+      {% else %}<span class="caption">{{ l.text }}</span>{% endif %}
+    </a>
+    <span class="num w{% if not t.watts %} idle{% endif %}">{% if t.watts is none %}–{% else %}{{ "%.0f" | format(t.watts) }} W{% endif %}</span>
+    {% if t.write and t.on is not none %}
+    <form method="post" action="/switch/{{ t.plug }}">
+      <input type="hidden" name="tok" value="{{ t.tok }}">
+      <input type="hidden" name="on" value="{{ 'off' if t.on else 'on' }}">
+      <button class="switch{% if shadow %} shadow{% endif %}" role="switch" aria-checked="{{ 'true' if t.on else 'false' }}" aria-label="{{ t.name }} power{% if shadow %}, watch-only mode: nothing is sent{% endif %}"><span class="track"><span class="knob"></span></span></button>
+    </form>
+    {% elif t.state %}{{ icon("power" if t.state == "on" else "power-off", "i st " ~ t.state, t.state) }}
+    {% else %}<span class="st" aria-hidden="true"></span>{% endif %}
   </div>
-  <p class="state">
-    {% if d.write %}{% if d.on is none %}<span class="warn">Not answering</span>{% else %}{{ "On" if d.on else "Off" }}{% endif %} · {% endif %}
-    {% if d.watts is none %}<span class="muted">no reading now</span>{% else %}about {{ "%.0f" | format(d.watts) }} W{% endif %}
-  </p>
-  {% if d.timers %}
-  <ul class="timers">
-    {% for t in d.timers %}<li>Timer {{ t.slot }}: {{ t.text }}{% if t.why %} <span class="muted">({{ t.why }})</span>{% endif %}{% if not t.ours %} <span class="muted">· yours</span>{% endif %}</li>{% endfor %}
-  </ul>
-  {% if not d.timers_on %}<p class="warn">Its Timers switch is off, so these timers do not fire.</p>{% endif %}
-  {% else %}<p class="muted">No timers.</p>{% endif %}
-  {% if d.write and d.on is not none %}
-  <form method="post" action="/switch/{{ d.plug }}">
-    <input type="hidden" name="tok" value="{{ d.tok }}">
-    <input type="hidden" name="on" value="{{ 'off' if d.on else 'on' }}">
-    <button>{{ "Switch off" if d.on else "Switch on" }}</button>
-  </form>
-  {% endif %}
-</section>
+  {% endfor %}
+</div>
 {% endfor %}
+</div>
 {% endblock %}

@@ -12,7 +12,7 @@ from sqlite3 import Connection
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from agentc import config, house, readings, store, watcher
+from agentc import config, house, readings, store, trace, watcher
 from agentc.calc import TimeOfUse, kgco2e, saving_lkr, tou_rate
 from agentc.config import Config
 
@@ -69,14 +69,18 @@ class Tools:
             "device": self.device, "power": self.power, "usual": self.usual,
             "house_now": self.house_now, "past_signals": self.past_signals, "cost": self.cost,
         }  # fmt: skip
-        if name not in tools:
-            return f"Error: no tool named {name!r}"
-        try:
-            return tools[name](**args)
-        except LookupError as err:
-            return f"Error: {err.args[0]}"
-        except (TypeError, ValueError) as err:
-            return f"Error: {err}"
+        with trace.step("tool", name, args) as s:
+            if name not in tools:
+                out = f"Error: no tool named {name!r}"
+            else:
+                try:
+                    out = tools[name](**args)
+                except LookupError as err:
+                    out = f"Error: {err.args[0]}"
+                except (TypeError, ValueError) as err:
+                    out = f"Error: {err}"
+            s.done(out, error=out.startswith("Error:"))
+        return out
 
     def _plug(self, device: str) -> tuple[str, str]:
         """The plug name and MAC for a device name, as the agent knows it."""

@@ -80,6 +80,7 @@ class Habit:
     start: str  # local HH:MM
     end: str  # local HH:MM; earlier than start = the window ends the next day
     source: str  # one of SOURCES
+    matched: int = field(default=0, compare=False)  # signals it explained; not what it is
 
 
 def _minutes(hhmm: str) -> int:

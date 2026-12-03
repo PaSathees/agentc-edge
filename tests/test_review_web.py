@@ -28,20 +28,27 @@ MOVE = planner.Change("move_timer", slot=2, time="07:30", from_time="06:00")
 def test_the_plan_tab_links_each_item_and_the_whole_plan_chat(home):  # noqa: F811
     c, _, _, _ = home
     page = c.get("/plan").text
-    assert page.count(">Talk it over</a>") == 3 and 'href="/plan/talk/3"' in page
-    assert 'href="/plan/talk/all">Open the plan chat</a>' in page
+    assert page.count('aria-label="Talk it over"') == 3 and 'href="/plan/talk/3"' in page
+    assert 'href="/plan/talk/all"' in page and "<span>Talk about the plan</span>" in page
 
 
 def test_a_chat_opens_greeted_by_code_once(home):  # noqa: F811
     c, db, _, _ = home
     page = c.get("/plan/talk/3").text
     assert "Let&#39;s talk over Desk 2: No timer to Off at 23:00, on at 07:00, every day." in page
-    assert "Talking over a plan item" in page and 'href="/plan"' in page
+    assert "One fix · saves 0.40 kWh, LKR 21 a month" in page and 'href="/plan"' in page
+    assert page.count('class="by"') == 1 and page.count('aria-label="Planner"') == 2
     assert 'hx-post="/plan/talk/3/say"' in page and f'value="{tok("3")}"' in page
     c.get("/plan/talk/3")
     assert len(store.turns(db, chat_id=1)) == 1
     whole = c.get("/plan/talk/all").text
-    assert "this week&#39;s plan: 3 open items" in whole and "Talking over the whole plan" in whole
+    assert "this week&#39;s plan: 3 open items" in whole and "<b>Talk about the plan</b>" in whole
+    assert "3 fixes · save 1.43 kWh, LKR 73 a month" in whole
+    db.execute("UPDATE plan_items SET wh = NULL WHERE id = 3")
+    db.commit()
+    assert 'Desk 2</b><span class="muted">One fix</span>' in "".join(
+        c.get("/plan/talk/3").text.split("\n")
+    )  # no number known: none said
 
 
 @pytest.mark.parametrize("scope", ["9", "x"])
@@ -104,17 +111,25 @@ def test_forms_need_their_token_and_words(home):  # noqa: F811
 def test_a_drafted_change_is_done_only_on_the_tap(home):  # noqa: F811
     c, db, _, plug = home
     d = review.Draft("change", 1, "Plug-1", "Desk 2", MOVE, "On at 06:00 to On at 07:30",
-                     "Saves about 0.1 kWh. In use then on 0 of 14 days.")  # fmt: skip
+                     "Saves about 0.1 kWh. In use then on 0 of 14 days.", wh=400,
+                     after="On at 07:30")  # fmt: skip
     chat = draft(db, "1", d)
     page = c.get("/plan/talk/1").text
-    assert "On at 06:00 to On at 07:30" in page and ">Do it</button>" in page
+    assert "On at 06:00 to On at 07:30" in page and "<span>Use this</span>" in page
+    assert "<span>Keep the old one</span>" in page and "−0.17 kg" in page
+    assert "−0.40 kWh · LKR 21 a month" in page
     assert plug.timers[2]["Time"] == "06:00"  # nothing yet
     r = c.post("/plan/talk/1/act", data={"tok": tok("1")})
     assert "Done: Desk 2&#x27;s timer 2 now runs at 07:30 (was 06:00)." in r.text
     assert plug.timers[2]["Time"] == "07:30"
-    assert store.plan_item(db, site_id=1, item_id=1).status == "done"  # pyright: ignore[reportOptionalMemberAccess]
+    item = store.plan_item(db, site_id=1, item_id=1)
+    assert item is not None and item.status == "done"
+    assert (item.wh, item.becomes, item.draws) == (400, "On at 07:30", "")  # what was done
     assert store.chat(db, chat_id=chat).draft is None  # pyright: ignore[reportOptionalMemberAccess]
     assert c.post("/plan/talk/1/act", data={"tok": tok("1")}).status_code == 409
+    ((wid, *_),) = store.timer_undoable(db, site_id=1, since=NOW)
+    c.post(f"/plan/undo/{wid}", data={"tok": notify.token(KEY, "plan_undo", wid)})
+    assert store.plan_item(db, site_id=1, item_id=1).status == "open"  # pyright: ignore[reportOptionalMemberAccess]
 
 
 def test_do_it_anyway_shows_its_warning(home):  # noqa: F811
@@ -124,7 +139,8 @@ def test_do_it_anyway_shows_its_warning(home):  # noqa: F811
         "Saves about 0.4 kWh. In use in the new off time on 2 of 14 days.")  # fmt: skip
     draft(db, "3", d)
     page = c.get("/plan/talk/3").text
-    assert ">Do it anyway</button>" in page and "would have got in the way" in page
+    assert "<span>Use this anyway</span>" in page and "would have got in the way" in page
+    assert " kg</b>" not in page  # a draft without a saving in Wh shows none
     assert "now switches off at 23:00" in c.post("/plan/talk/3/act", data={"tok": tok("3")}).text
 
 
@@ -133,7 +149,12 @@ def test_keep_it_closes_the_item_with_the_owners_reason_for_next_week(home):  # 
     d = review.Draft("keep", 3, "Plug-1", "Desk 2", None, "No timer to Off at 23:00", "",
                      "We game late on Fridays.")  # fmt: skip
     draft(db, "all", d)
-    assert ">Keep it as it is</button>" in c.get("/plan/talk/all").text
+    page = c.get("/plan/talk/all").text
+    assert "<span>Keep it as it is</span>" in page and "<span>Leave it on the plan</span>" in page
+    left = c.post("/plan/talk/all/drop", data={"tok": tok("all")}).text
+    assert "Left on the plan. Nothing changed." in left
+    assert store.plan_item(db, site_id=1, item_id=3).status == "open"  # pyright: ignore[reportOptionalMemberAccess]
+    draft(db, "all", d)
     r = c.post("/plan/talk/all/act", data={"tok": tok("all")})
     assert "Kept as it is. Your reason goes into next week&#x27;s plan." in r.text
     assert store.plan_item(db, site_id=1, item_id=3).status == "not_now"  # pyright: ignore[reportOptionalMemberAccess]
@@ -219,4 +240,31 @@ def test_a_streamed_draft_shows_its_own_button(home):  # noqa: F811
     web.app.dependency_overrides[web.stepper] = lambda: speaks(
         [{"type": "tool_use", "id": "p", "name": "propose", "input": keep}])  # fmt: skip
     done = events(c.get(f"/plan/talk/3/reply?tok={tok('3')}").text)[-1][1]
-    assert ">Keep it as it is</button>" in done and "Your reason: I game late." in done
+    assert "<span>Keep it as it is</span>" in done and "Your reason: I game late." in done
+    assert 'class="by"' in done and 'aria-label="Planner"' in done
+
+
+def test_keep_the_old_one_drops_the_card_and_changes_nothing(home):  # noqa: F811
+    c, db, _, plug = home
+    d = review.Draft("change", 1, "Plug-1", "Desk 2", MOVE, "On at 06:00 to On at 07:30", "")
+    chat = draft(db, "1", d)
+    assert c.post("/plan/talk/1/drop", data={"tok": tok("2")}).status_code == 403
+    r = c.post("/plan/talk/1/drop", data={"tok": tok("1")})
+    assert "Kept the old one. Nothing changed." in r.text and 'href="/plan"' in r.text
+    assert store.chat(db, chat_id=chat).draft is None  # pyright: ignore[reportOptionalMemberAccess]
+    assert store.plan_item(db, site_id=1, item_id=1).status == "open"  # pyright: ignore[reportOptionalMemberAccess]
+    assert plug.timers[2]["Time"] == "06:00"
+    assert store.turns(db, chat_id=chat)[-1][2] == "Kept the old one. Nothing changed."
+    assert c.post("/plan/talk/1/drop", data={"tok": tok("1")}).status_code == 409  # no card
+
+
+def test_keep_the_old_one_waits_for_a_reply_in_progress(home):  # noqa: F811
+    from agentc.web import chat  # noqa: PLC0415
+
+    c, db, _, _ = home
+    chat_id = draft(db, "1", review.Draft("change", 1, "Plug-1", "Desk 2", MOVE, "x", ""))
+    chat.RUNS[chat_id] = chat.Run()
+    try:
+        assert c.post("/plan/talk/1/drop", data={"tok": tok("1")}).status_code == 409
+    finally:
+        del chat.RUNS[chat_id]

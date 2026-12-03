@@ -11,6 +11,7 @@ import hashlib
 import json
 import re
 import sqlite3
+import threading
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
@@ -30,6 +31,7 @@ from agentc import (
     review,
     setup,
     store,
+    trace,
     watcher,
     words,
 )
@@ -470,12 +472,12 @@ def review_case(cfg: Config) -> tuple[Config, planner_agent.PlanTools]:
     store.add_plan(tools.app, site_id=1, week="2026-11-09", summary="Three changes.",
                    now=SUNDAY, items=[
         (BOX[1], BOX_MOVE.to_json(), "Nobody uses it before 09:30.", "Saves about 0.08 kWh.",
-         True, "On at 06:00, every day", "On at 09:30, every day"),
+         True, "On at 06:00, every day", "On at 09:30, every day", 80, ""),
         (TV[1], TV_MOVE.to_json(), "It idles late.", "Saves about 0.06 kWh. In use in the new"
          " off time on 3 of 14 days.", False, "Off at 01:00, every day",
-         "Off at 23:30, every day"),
+         "Off at 23:30, every day", 60, ""),
         (PRINTER[1], planner_agent.action_json(planner_agent.ACTION), "It idles.",
-         "Saves about 3.55 kWh.", True, "", planner_agent.ACTION)])  # fmt: skip
+         "Saves about 3.55 kWh.", True, "", planner_agent.ACTION, 3550, "")])  # fmt: skip
     return pcfg, review.tools_for(tools)
 
 
@@ -578,3 +580,35 @@ def _ask_sample(ae: AskEval, send: StepSend, cfg: Config) -> Sample:
     action = "none" if lost else r.draft.action if r.draft else "answer"
     return Sample(steps, action, ae.right(r.draft, r.text, list(r.tools)), list(r.tools),
                   store.llm_usd(t.base.app, site_id=1))  # fmt: skip
+
+
+# Saved cases (UI v2 S6): a real run kept as a test case from its run page
+
+SAVING = threading.Lock()
+
+
+def save_case(db: sqlite3.Connection, *, site_id: int, run_id: str, expect: str,
+              path: Path) -> str:  # fmt: skip
+    """Keep a run as a test case: its model replies in the recorded.json shape (key, model,
+    samples: one sample, every step's blocks), with its agent, run, the input it answered and
+    the outcome expected. Other saved cases stay. Returns the case's id.
+    Raises LookupError for a run with no calls, or with a call that failed."""
+    found = store.run_calls(db, site_id=site_id, run_id=run_id)
+    if not found or any(out is None for _, _, out in found):
+        raise LookupError(f"run {run_id} has no answer to keep")
+    first = json.loads(found[0][1])
+    messages = first.get("messages") or [{"content": ""}]
+    head = json.dumps({"system": first.get("system", ""), "first": messages[0]}, sort_keys=True)
+    row = found[0][0]
+    case = {"key": hashlib.sha256(head.encode()).hexdigest()[:16], "model": row[3],
+            "samples": [[json.loads(out or "[]") for _, _, out in found]], "agent": row[2],
+            "run_id": run_id, "input": trace.text_of(messages[-1]["content"], only_text=True),
+            "expect": expect}  # fmt: skip
+    cid = f"RUN-{run_id}"
+    with SAVING:  # two saves at once: each keeps the other's case
+        saved = json.loads(path.read_text()) if path.exists() else {}
+        saved[cid] = case
+        part = path.with_suffix(".part")  # written whole, then swapped in: never half a file
+        part.write_text(json.dumps(saved, indent=1) + "\n")
+        part.replace(path)
+    return cid

@@ -1,0 +1,102 @@
+{#- The five Patterns charts (S7). Shapes are SVG in a box 100 high, stretched to the card;
+    text stays in HTML so it never stretches. Each chart: a title, the SVG with a short
+    label, one plain line saying what it means, and its numbers as a table. -#}
+<section class="patterns" id="patterns" aria-labelledby="patterns-h">
+{%- set hn, ht = ("h1", "h2") if full else ("h2", "h3") %}
+<div class="patterns-head"><{{ hn }} id="patterns-h">Patterns</{{ hn }}><span class="caption">from the plugs, last 30 days · times in hours</span></div>
+<div class="pt-cards">
+
+<article class="card pt-card pt-wide">
+  <div class="pt-head"><{{ ht }}>Power today vs usual</{{ ht }}><span class="caption">by hour, W</span></div>
+  <div class="pt-plot pt-tall">
+    <svg viewBox="0 0 {{ usual.width }} 100" preserveAspectRatio="none" role="img" aria-label="House power by hour today against the usual range of the last 28 days. {{ usual.said }}">
+      {% for t, at in usual.ticks %}<line class="pt-grid" x1="0" x2="{{ usual.width }}" y1="{{ at }}" y2="{{ at }}"/>{% endfor %}
+      {% for d in usual.band %}<path class="pt-band" d="{{ d }}"/>{% endfor %}
+      {% if usual.median %}<path class="pt-median" d="{{ usual.median }}"/>{% endif %}
+      {% if usual.today %}<path class="pt-line" d="{{ usual.today }}"/>{% endif %}
+      {% for x, yy, side, at in usual.marks %}<path class="pt-out {{ side }}" d="M{{ x }} {{ yy }}h0"><title>{{ at }}: {{ side }} usual</title></path>{% endfor %}
+    </svg>
+    {% for t, at in usual.ticks %}<span class="pt-tick" style="top:{{ at }}%">{{ t | round | int }} W</span>{% endfor %}
+  </div>
+  <div class="pt-axis caption"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+  <div class="pt-key caption"><span><i class="k-today"></i>today</span><span><i class="k-median"></i>usual (median)</span><span><i class="k-band"></i>normal range (10th to 90th percentile)</span></div>
+  <p class="pt-said">{{ usual.said }}</p>
+  <p class="caption">The shaded area is where 8 of 10 days fall at that hour. Outside it means something is different today.</p>
+  <details><summary>Numbers</summary><div class="pt-scroll"><table>
+    <tr><th scope="col">Hour</th><th scope="col">Today W</th><th scope="col">Usual W</th><th scope="col">Normal range W</th></tr>
+    {% for at, w, b in usual.rows %}<tr><th scope="row">{{ at }}</th><td>{{ w | round | int if w is not none else "–" }}</td><td>{{ b[1] | round | int if b else "–" }}</td><td>{{ (b[0] | round | int ~ " to " ~ b[2] | round | int) if b else "–" }}</td></tr>{% endfor %}
+  </table></div></details>
+</article>
+
+<article class="card pt-card">
+  <div class="pt-head"><{{ ht }}>When power is used</{{ ht }}><span class="caption">weekday × hour</span></div>
+  <div class="pt-heat">
+    <div class="pt-days caption">{% for d in ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] %}<span>{{ d }}</span>{% endfor %}</div>
+    <svg viewBox="0 0 24 7" preserveAspectRatio="none" role="img" aria-label="Average house power by weekday and hour over the last 4 weeks. {{ heat.said }}">
+      {% for c in heat.cells %}<rect class="pt-cell" x="{{ c.x + 0.06 }}" y="{{ c.y + 0.08 }}" width="0.88" height="0.84" style="fill-opacity:{{ c.shade }}"><title>{{ c.title }}</title></rect>{% endfor %}
+    </svg>
+  </div>
+  <div class="pt-axis caption pt-heat-axis"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+  <div class="pt-key caption"><span><i class="k-low"></i>low</span><span><i class="k-high"></i>high · average W, last 4 weeks</span></div>
+  <p class="pt-said">{{ heat.said }}</p>
+  {% if heat.rows %}<details><summary>Numbers</summary><div class="pt-scroll"><table>
+    <tr><th scope="col">Day</th>{% for h in range(24) %}<th scope="col">{{ "%02d" | format(h) }}</th>{% endfor %}</tr>
+    {% for d, row in heat.rows %}<tr><th scope="row">{{ d }}</th>{% for w in row %}<td>{{ w if w is not none else "–" }}</td>{% endfor %}</tr>{% endfor %}
+  </table></div></details>{% else %}<details><summary>Numbers</summary><p class="caption">No readings yet.</p></details>{% endif %}
+</article>
+
+<article class="card pt-card">
+  <div class="pt-head"><{{ ht }}>Who uses the most</{{ ht }}><span class="caption">share of kWh, last 30 days and today</span></div>
+  {% if share.bars %}
+  <div class="pt-bars" role="img" aria-label="Each plug's share of the energy. {% for b in share.bars %}{{ b.name }} {{ b.pct }}%. {% endfor %}">
+    {% for b in share.bars %}<div class="pt-row {% if b.look %}kind-{{ b.look }}{% endif %}"><span class="pt-name">{{ b.name }}</span><span class="pt-track"><span style="width:{{ b.width }}%"></span></span><b class="num">{{ b.pct }}%</b></div>{% endfor %}
+  </div>
+  {% endif %}
+  <p class="pt-said">{{ share.said }}</p>
+  <details><summary>Numbers</summary>{% if share.bars %}<table>
+    <tr><th scope="col">Plug</th><th scope="col">kWh</th><th scope="col">Share</th></tr>
+    {% for b in share.bars %}<tr><th scope="row">{{ b.name }}</th><td>{{ b.kwh }}</td><td>{{ b.pct }}%</td></tr>{% endfor %}
+  </table>{% else %}<p class="caption">No energy counted yet.</p>{% endif %}</details>
+</article>
+
+<article class="card pt-card">
+  <div class="pt-head"><{{ ht }}>Energy per day</{{ ht }}><span class="caption">kWh, last 30 days</span></div>
+  <div class="pt-plot">
+    <svg viewBox="0 0 {{ days.width }} 100" preserveAspectRatio="none" role="img" aria-label="Energy per day for the last 30 days with a 7-day average. {{ days.said }}">
+      {% for b in days.bars %}<rect class="pt-bar{% if b.flag %} pt-flag{% endif %}{% if b.today %} pt-sofar{% endif %}" x="{{ b.x }}" y="{{ b.y }}" width="8" height="{{ b.h }}"><title>{{ b.day }}: {{ b.kwh }} kWh</title></rect>{% endfor %}
+      {% if days.average %}<path class="pt-avg" d="{{ days.average }}"/>{% endif %}
+      {% if days.flag_y is not none %}<line class="pt-flagline" x1="0" x2="{{ days.width }}" y1="{{ days.flag_y }}" y2="{{ days.flag_y }}"/>{% endif %}
+    </svg>
+  </div>
+  <div class="pt-axis caption"><span>{{ days.first }}</span><span>today</span></div>
+  <div class="pt-key caption">{% if days.mean is not none %}<span>mean <b class="num">{{ days.mean }}</b> kWh a day</span>{% endif %}{% if days.spread is not none %}<span>spread ±<b class="num">{{ days.spread }}</b></span>{% endif %}<span><i class="k-avg"></i>7-day average</span><span class="warn"><i class="k-flag"></i>unusual (over mean + 2 spreads)</span></div>
+  <p class="pt-said">{{ days.said }}</p>
+  <details><summary>Numbers</summary>{% if days.rows %}<div class="pt-scroll"><table>
+    <tr><th scope="col">Day</th><th scope="col">kWh</th><th scope="col">7-day average</th></tr>
+    {% for d, k, a in days.rows %}<tr><th scope="row">{{ d }}</th><td>{{ k }}</td><td>{{ a if a is not none else "–" }}</td></tr>{% endfor %}
+  </table></div>{% else %}<p class="caption">No days yet.</p>{% endif %}</details>
+</article>
+
+<article class="card pt-card">
+  <div class="pt-head"><{{ ht }}>Standby floor</{{ ht }}><span class="caption">lowest power each night</span></div>
+  {% if floor.median is not none %}
+  <div class="pt-floor"><b class="num">{{ floor.median }} W</b><span class="caption">always on, night minimum (02:00 to 05:00)</span></div>
+  <div class="pt-plot pt-short">
+    <svg viewBox="0 0 {{ floor.width }} 100" preserveAspectRatio="none" role="img" aria-label="The lowest house power each night. Median {{ floor.median }} W. {{ floor.said }}">
+      <line class="pt-median" x1="0" x2="{{ floor.width }}" y1="{{ floor.median_y }}" y2="{{ floor.median_y }}"/>
+      <path class="pt-line" d="{{ floor.line }}"/>
+      {% for x, yy in floor.marks %}<path class="pt-out above" d="M{{ x }} {{ yy }}h0"/>{% endfor %}
+    </svg>
+  </div>
+  <div class="pt-key caption"><span><b class="num">{{ floor.kwh_month }}</b> kWh a month</span>{% if floor.lkr %}<span>LKR <b class="num">{{ floor.lkr }}</b> a month</span>{% endif %}{% if floor.rise %}<span class="warn">up {{ floor.rise | round | int }} W in the last 3 nights</span>{% endif %}</div>
+  {% endif %}
+  <p class="pt-said">{{ floor.said }}</p>
+  {% if floor.median is not none %}<p class="caption">Rises here usually mean something was left on.</p>{% endif %}
+  <details><summary>Numbers</summary>{% if floor.median is not none %}<div class="pt-scroll"><table>
+    <tr><th scope="col">Night</th><th scope="col">Lowest W</th></tr>
+    {% for d, w in floor.rows %}<tr><th scope="row">{{ d }}</th><td>{{ w }}</td></tr>{% endfor %}
+  </table></div>{% else %}<p class="caption">No nights yet.</p>{% endif %}</details>
+</article>
+
+</div>
+</section>

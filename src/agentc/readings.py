@@ -4,8 +4,10 @@ Each row is one plug's reading in one logger round, with its time as UTC ISO tex
 """
 
 import sqlite3
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+
+QUARTER = timedelta(minutes=15)
 
 
 def connect(path: str | Path) -> sqlite3.Connection:
@@ -56,6 +58,14 @@ def last_round(db: sqlite3.Connection, *, end: datetime) -> datetime | None:
     return datetime.fromisoformat(ts) if ts else None
 
 
+def last_good(db: sqlite3.Connection, *, start: datetime, end: datetime) -> dict[str, datetime]:
+    """Each plug's newest reading in [start, end) that worked. A plug with none is left out."""
+    sql = """SELECT plug, MAX(ts_utc) FROM readings WHERE ts_utc >= ? AND ts_utc < ?
+             AND error IS NULL GROUP BY plug"""
+    rows = db.execute(sql, utc_bounds(start, end))
+    return {plug: datetime.fromisoformat(ts) for plug, ts in rows}
+
+
 def answered(db: sqlite3.Connection, *, plug: str | None, start: datetime, end: datetime) -> bool:
     """Did this plug (or, with None, any plug) answer at least once in [start, end)?"""
     sql = "SELECT 1 FROM readings WHERE ts_utc >= ? AND ts_utc < ? AND error IS NULL"
@@ -63,6 +73,14 @@ def answered(db: sqlite3.Connection, *, plug: str | None, start: datetime, end: 
     if plug is not None:
         sql, args = sql + " AND plug = ?", (*args, plug)
     return db.execute(sql + " LIMIT 1", args).fetchone() is not None
+
+
+def back_after(db: sqlite3.Connection, *, after: datetime) -> datetime | None:
+    """The first reading after a time that worked, from any plug: when the logger and the
+    plugs were back. None if none came yet."""
+    sql = "SELECT MIN(ts_utc) FROM readings WHERE ts_utc > ? AND error IS NULL"
+    (ts,) = db.execute(sql, (after.astimezone(UTC).isoformat(),)).fetchone()
+    return datetime.fromisoformat(ts) if ts else None
 
 
 def utc_bounds(start: datetime, end: datetime) -> tuple[str, str]:
@@ -77,3 +95,31 @@ def latest(db: sqlite3.Connection, *, since: datetime) -> dict[str, float | None
     sql = """SELECT plug, power_w FROM readings
              WHERE ts_utc = (SELECT MAX(ts_utc) FROM readings WHERE ts_utc >= ?)"""
     return dict(db.execute(sql, (since.astimezone(UTC).isoformat(),)).fetchall())
+
+
+def plug_quarters(
+    db: sqlite3.Connection, *, start: datetime, end: datetime
+) -> list[tuple[str, datetime, float]]:
+    """Each plug's mean W per quarter hour in [start, end), as (plug, quarter start, W),
+    oldest first. One query, so a month of readings is read in one pass (Patterns)."""
+    secs = int(QUARTER.total_seconds())
+    sql = """SELECT plug, CAST(strftime('%s', ts_utc) AS INTEGER) / ? AS b, AVG(power_w)
+             FROM readings WHERE ts_utc >= ? AND ts_utc < ? AND power_w IS NOT NULL
+             GROUP BY b, plug ORDER BY b, plug"""
+    rows = db.execute(sql, (secs, *utc_bounds(start, end)))
+    return [(plug, datetime.fromtimestamp(b * secs, UTC), w) for plug, b, w in rows]
+
+
+def house_power(
+    db: sqlite3.Connection, *, start: datetime, end: datetime, step: timedelta = QUARTER
+) -> list[tuple[datetime, float]]:
+    """The whole house's watts in [start, end), one value per step (a quarter hour): each
+    plug's mean in the step, added up. Failed reads skipped; steps with no reading left out."""
+    secs = int(step.total_seconds())
+    sql = """SELECT b, SUM(w) FROM (
+               SELECT plug, CAST(strftime('%s', ts_utc) AS INTEGER) / ? AS b, AVG(power_w) AS w
+               FROM readings WHERE ts_utc >= ? AND ts_utc < ? AND power_w IS NOT NULL
+               GROUP BY plug, b)
+             GROUP BY b ORDER BY b"""
+    rows = db.execute(sql, (secs, *utc_bounds(start, end)))
+    return [(datetime.fromtimestamp(b * secs, UTC), w) for b, w in rows]

@@ -5,6 +5,7 @@ import pytest
 from agentc import store
 from agentc.devices.base import Automations, PlugRule
 from agentc.house import Card, Habit
+from agentc.watcher import Event
 
 NOW = datetime(2026, 11, 21, 7, 0, tzinfo=UTC)
 LATE = Habit("Desk 2 runs late on Mondays", "0100000", "23:00", "02:00", "tap")
@@ -70,3 +71,27 @@ def test_automations_are_saved_and_replaced(db):
     assert store.load_automations(db, mac="AA") == first
     store.save_automations(db, site_id=1, mac="AA", automations=Automations(None, ()), now=NOW)
     assert store.load_automations(db, mac="AA") == Automations(None, ())
+
+
+def test_a_habit_counts_each_signal_it_explains_once(db):
+    hid = store.add_habit(db, site_id=1, mac="AA", habit=LATE, now=NOW)
+    assert store.habits(db, mac="AA")[0][1].matched == 0
+    for n in (1, 2):
+        store.add_event(db, site_id=1, event=Event("left_on", "AA", NOW, {}), dedupe=str(n))
+        store.event_done(db, event_id=n, status="skipped", habit_id=hid)
+    store.event_done(db, event_id=2, status="skipped", habit_id=hid)  # a second pass: no count
+    ((_, got),) = store.habits(db, mac="AA")
+    assert got.matched == 2 and got == LATE  # the count is not part of what the habit is
+
+
+def test_an_older_app_db_gets_the_habit_count_at_zero(tmp_path):
+    db = store.connect(tmp_path / "app.db")
+    store.add_site(db, name="home", tz="Asia/Colombo")
+    store.plug_seen(db, site_id=1, mac="AA", name="Plug-6", ip="192.0.2.1", timers_on=True, now=NOW)
+    store.add_habit(db, site_id=1, mac="AA", habit=LATE, now=NOW)
+    db.execute("ALTER TABLE habits DROP COLUMN matched")
+    db.execute("PRAGMA user_version = 15")
+    db.close()
+    db = store.connect(tmp_path / "app.db")
+    assert db.execute("PRAGMA user_version").fetchone()[0] == store.SCHEMA_VERSION == 20
+    assert store.habits(db, mac="AA")[0][1].matched == 0

@@ -19,23 +19,25 @@ from agentc.agent_tools import Tools
 from agentc.config import Config
 from agentc.llm import StepSend
 from agentc.web import chat, plan
-from agentc.web.deps import Cfg, Connect, Db, Model, Now, Secret, Tok, pages
+from agentc.web.deps import Cfg, Connect, Db, Model, Now, Secret, Shell, Tok, pages
 from agentc.web.login import Owner
 
 router = APIRouter(dependencies=[Owner])
 
 
-@router.get("/plan/talk/{scope}", response_class=HTMLResponse)
+@router.get("/plan/talk/{scope}", response_class=HTMLResponse, dependencies=[Shell])
 def talk_page(request: Request, scope: str, cfg: Cfg, key: Secret, now: Now,
               data: Db) -> HTMLResponse:  # fmt: skip
     """The chat about one item, or the whole plan: the talk so far and a draft if any."""
     db, site = data
     s = _scope(db, site, scope)
-    chat_id, talk = _open(cfg, db, site, s, now)
+    chat_id, _ = _open(cfg, db, site, s, now)
+    turns = chat.log(db, site, chat_id)
     return pages.TemplateResponse(request, "chat.html", {
         **_view(cfg, db, site, scope, s, chat_id, key), "title": "Talk it over",
-        "page": "plan", "talk": talk, "waiting": talk[-1][0] == "owner", "back": "/plan",
-        "back_label": "Back to the plan"})  # fmt: skip
+        "page": "plan", "turns": turns, "waiting": turns[-1].role == "owner", "back": "/plan",
+        "back_label": "Back to the plan", "animal": "planner",
+        "hint": "Ask about the plan"})  # fmt: skip
 
 
 @router.post("/plan/talk/{scope}/say", response_class=HTMLResponse)
@@ -51,7 +53,8 @@ def say(request: Request, scope: str, text: Annotated[str, Form()], tok: Tok, cf
         raise HTTPException(409, "Wait for the reply to your last message first.")
     store.add_turn(db, chat_id=chat_id, site_id=site, role="owner", text=text, now=now)
     return pages.TemplateResponse(request, "_said.html", {
-        "role": "owner", "text": text, "tok": tok, "base": f"/plan/talk/{scope}"})  # fmt: skip
+        "t": chat.Turn("owner", text), "tok": tok, "base": f"/plan/talk/{scope}",
+        "turn_animal": "planner"})  # fmt: skip
 
 
 @router.get("/plan/talk/{scope}/reply")
@@ -64,8 +67,9 @@ def reply(scope: str, tok: str, cfg: Cfg, key: Secret, now: Now, model: Model,
     chat_id, talk = _open(cfg, db, site, s, now)
     view = _view(cfg, db, site, scope, s, chat_id, key)
     args = (cfg, site, s, chat_id, talk, now, model)
-    return chat.start_reply(chat_id, talk, view, lambda run: threading.Thread(
-        target=_answer, args=(*args, run), daemon=True).start())  # fmt: skip
+    return chat.start_reply(chat_id, chat.log(db, site, chat_id), view, lambda run:
+                            threading.Thread(target=_answer, args=(*args, run),
+                                             daemon=True).start())  # fmt: skip
 
 
 @router.post("/plan/talk/{scope}/act", response_class=HTMLResponse)
@@ -92,11 +96,43 @@ def act(scope: str, tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db,
         elif d.plug not in cfg.plugs or d.change is None:
             text = "Not sent: that plug is not in config.toml any more."
         else:
-            text = plan.send(db, cfg, site, d.plug, d.change, f"review:{chat_id}", now, connect)
+            why = f"plan:{d.item} review:{chat_id}"  # plan: so an undo reopens the item
+            text = plan.send(db, cfg, site, d.plug, d.change, why, now, connect)
             if text.startswith("Done"):
                 store.decide_item(db, item_id=d.item, status="done", now=now)
+                store.set_item_result(
+                    db,
+                    item_id=d.item,
+                    change=d.change.to_json(),
+                    wh=d.wh,
+                    becomes=d.after or item.becomes,
+                    draws=d.draws,
+                )  # what was done, not what was planned
         store.set_draft(db, chat_id=chat_id, draft=None)
         store.clear_reads(db, chat_id=chat_id)
+        store.add_turn(db, chat_id=chat_id, site_id=site, role="agent", text=text, now=now)
+    return HTMLResponse(f'<section class="card"><p>{escape(text)}</p>'
+                        '<a href="/plan">Back to the plan</a></section>')  # fmt: skip
+
+
+@router.post("/plan/talk/{scope}/drop", response_class=HTMLResponse)
+def drop(scope: str, tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db) -> HTMLResponse:
+    """Keep the old one: the card goes, nothing changes, and the fix stays on the plan."""
+    _check(key, tok, scope)
+    db, site = data
+    with plan.SENDING:
+        chat_id, talk = _open(cfg, db, site, _scope(db, site, scope), now)
+        found = store.chat(db, chat_id=chat_id)
+        with chat.RUNS_LOCK:
+            if chat_id in chat.RUNS or talk[-1][0] == "owner":
+                raise HTTPException(409, "Wait for the reply first.")
+        if found is None or found.draft is None:
+            raise HTTPException(409, "Nothing to drop: no change card in this chat.")
+        keep = review.Draft.from_json(found.draft).action == "keep"
+        text = (
+            "Left on the plan. Nothing changed." if keep else "Kept the old one. Nothing changed."
+        )
+        store.set_draft(db, chat_id=chat_id, draft=None)
         store.add_turn(db, chat_id=chat_id, site_id=site, role="agent", text=text, now=now)
     return HTMLResponse(f'<section class="card"><p>{escape(text)}</p>'
                         '<a href="/plan">Back to the plan</a></section>')  # fmt: skip
@@ -158,22 +194,32 @@ def _view(cfg: Config, db: Connection, site: int, scope: str, s: review.Scope, c
           key: str) -> dict[str, Any]:  # fmt: skip
     found = store.chat(db, chat_id=chat_id)
     draft = review.Draft.from_json(found.draft) if found and found.draft else None
+    r = config.rates(cfg)
+    items = store.plan_items(db, plan_id=s.plan_id)
     if s.item_id is None:
-        name, what = "This week's plan", "the whole plan"
+        fixes = [i for i in items if i.status == "open"]
+        n = len(fixes)
+        name, count = "Talk about the plan", f"{n} fix{'es' if n != 1 else ''} · save"
     else:
-        item = next(i for i in store.plan_items(db, plan_id=s.plan_id) if i.id == s.item_id)
+        fixes = [next(i for i in items if i.id == s.item_id)]
         plug = next((p for p, m in store.plug_macs(db, site_id=site).items()
-                     if m == item.plug_mac), "")  # fmt: skip
-        name = config.device(cfg, plug).name if plug in cfg.plugs else "?"
-        what = "a plan item"
-    return {"name": name, "subtitle": f"Talking over {what}", "draft": draft,
-            "draft_tpl": "_plan_draft.html",
+                     if m == fixes[0].plug_mac), "")  # fmt: skip
+        name, count = (config.device(cfg, plug).name if plug in cfg.plugs else "?",
+                       "One fix · saves")  # fmt: skip
+    known = [i.wh for i in fixes if i.wh is not None]
+    total = f" {plan.saving_words(sum(known) / 1000, r)} a month" if known else ""
+    if not known:  # no number known: none said
+        count = count.removesuffix(" · save").removesuffix(" · saves")
+    big, small = plan.saving_parts(draft.wh / 1000 if draft and draft.wh else None, r)
+    return {"name": name, "subtitle": f"{count}{total}",
+            "draft": draft, "draft_tpl": "_plan_draft.html", "draft_big": big,
+            "draft_small": small, "turn_animal": "planner",
             "tok": notify.token(key, "review", scope), "base": f"/plan/talk/{scope}"}  # fmt: skip
 
 
 def _answer(cfg: Config, site: int, s: review.Scope, chat_id: int, talk: list[tuple[str, str]],
             now: datetime, model: StepSend | None, run: chat.Run) -> None:  # fmt: skip
-    chat.answer_with(cfg, site, chat_id, now, model, run, lambda t, brain, earlier, say:
-                     review.reply(talk, s, tools=t, llm=brain,
-                                  run_id=f"review:{chat_id}:{len(talk)}", on_event=say,
+    run_id = f"review:{chat_id}:{len(talk)}"
+    chat.answer_with(cfg, site, chat_id, now, model, run, run_id, lambda t, brain, earlier, say:
+                     review.reply(talk, s, tools=t, llm=brain, run_id=run_id, on_event=say,
                                   earlier=earlier))  # fmt: skip

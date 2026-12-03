@@ -131,6 +131,7 @@ def test_a_habit_that_covers_the_signal_stops_the_look(app, tmp_path):  # noqa: 
     (out,) = look(app, small(tmp_path), model)
     assert (out.looked, out.why, model.calls) == (False, "habit: Plug-6 is normal on Mondays", 0)
     assert (statuses(app), actions(app)) == (["skipped"], ["skipped"])
+    assert store.habits(app, mac="AA")[0][1].matched == 1  # one more signal it explained
 
 
 DRIFT = {"slot": 1, "time": "00:30", "peak_w": 1.0, "hours": 3}

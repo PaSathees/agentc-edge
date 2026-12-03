@@ -7,7 +7,7 @@ from datetime import timedelta
 
 import pytest
 
-from agentc import cli, evals, jobs, llm, notify, planner, planner_agent, store
+from agentc import cli, evals, jobs, llm, notify, planner, planner_agent, readings, store
 from agentc.house import Card
 from agentc.llm import Llm
 from agentc.owner import Choice, Decision
@@ -239,6 +239,9 @@ def test_the_plan_is_saved_once_a_week_with_its_actions():
     assert planner_agent.save(tools.app, p, site_id=1, cfg=cfg, now=evals.SUNDAY) is None
     first = store.plan_items(tools.app, plan_id=1)[0]
     assert json.loads(first.change) == {"kind": "action", "do": planner_agent.ACTION}
+    assert [(i.wh, i.draws) for i in store.plan_items(tools.app, plan_id=1)] == [
+        (i.wh, i.draws) for i in p.items]  # fmt: skip
+    assert first.wh and first.wh > 0 and first.draws.startswith("Draws about")
     later = evals.SUNDAY + timedelta(days=7)
     assert planner_agent.save(tools.app, replace(p, done=False), site_id=1, cfg=cfg,
                               now=later) is None  # fmt: skip
@@ -268,7 +271,7 @@ def test_a_write_device_with_no_timer_change_gets_the_wall_switch(monkeypatch):
         timers_on=False,
         now=evals.SUNDAY,
     )  # its timers do not fire: no change
-    monkeypatch.setattr(planner, "idle_wh", lambda *a, **k: (5000, 14))  # noqa: ARG005
+    monkeypatch.setattr(planner, "idle", lambda *a, **k: planner.Idle(5000, 14, ""))  # noqa: ARG005
     t = planner_agent.PlanTools(tools, planner_agent.week_start(evals.SUNDAY, tz=evals.TZ))
     tv = [c.change for c in t.candidates() if c.device == "LG TV"]
     assert tv == [None]  # an action, for the owner
@@ -291,11 +294,21 @@ def test_an_action_said_not_now_to_or_seen_too_short_is_not_offered(monkeypatch)
     mac = evals.PRINTER[1]
     store.add_plan(tools.app, site_id=1, week="2026-11-02", summary="s", now=evals.SUNDAY,
                    items=[(mac, planner_agent.action_json(planner_agent.ACTION), "w", "s",
-                           True, "", "")])  # fmt: skip
+                           True, "", "", 0, "")])  # fmt: skip
     store.decide_item(tools.app, item_id=1, status="not_now", now=evals.SUNDAY)
     assert t._action(evals.PRINTER[0], mac) is None  # pyright: ignore[reportPrivateUsage]
-    monkeypatch.setattr(planner, "idle_wh", lambda *a, **k: (5000, 6))  # noqa: ARG005
+    monkeypatch.setattr(planner, "idle", lambda *a, **k: planner.Idle(5000, 6, ""))  # noqa: ARG005
     assert t._action(evals.DESK[0], evals.DESK[1]) is None  # pyright: ignore[reportPrivateUsage]
+
+
+def test_an_action_reads_its_14_days_of_readings_once(monkeypatch):
+    _, tools = evals.plan_case(REACH, evals.settings())
+    t = planner_agent.PlanTools(tools, planner_agent.week_start(evals.SUNDAY, tz=evals.TZ))
+    reads = []
+    real = readings.power
+    monkeypatch.setattr(readings, "power", lambda *a, **k: reads.append(1) or real(*a, **k))
+    t._action(evals.DESK[0], evals.DESK[1])  # pyright: ignore[reportPrivateUsage]
+    assert len(reads) == 1
 
 
 def test_no_pair_where_every_night_off_cut_use(monkeypatch):
@@ -324,7 +337,7 @@ def test_week_notes_hold_notes_answers_and_not_nows():
     store.answer_question(app, question_id=1, answer=1, now=week + timedelta(days=2))
     store.add_plan(app, site_id=1, week="2026-11-02", summary="s", now=week,
                    items=[(mac, planner.Change("remove_timer", slot=2).to_json(), "w", "s",
-                           True, "", "")])  # fmt: skip
+                           True, "", "", 0, "")])  # fmt: skip
     store.decide_item(app, item_id=1, status="not_now", now=week)
     text = planner_agent.PlanTools(tools, week).week_notes()
     assert text == ("Note: The box idled all morning.\n"
@@ -434,7 +447,10 @@ def test_the_weekly_plan_is_saved_and_sent_with_a_link():
     )
     assert m is not None and phone.got == [m] and m.quiet
     assert (m.title, m.text) == ("This week's plan: 3 changes", "A quiet week.")
-    assert m.buttons == (notify.Button("Open the plan", "https://hub/plan", post=False),)
+    (nid,) = store.notice_ids(tools.app, site_id=1, refs=["plan:2026-11-16"])
+    opens = notify.read_url("https://hub", "k", [nid])  # marks the plan's notice read
+    assert m.buttons == (notify.Button("Open the plan", opens, post=False),)
+    assert (m.agent, m.click) == ("planner", opens)
     assert store.has_plan(tools.app, site_id=1, week="2026-11-16")
     assert not jobs._plan_due(tools.app, 1, EVENING, evals.TZ)  # pyright: ignore[reportPrivateUsage]
 

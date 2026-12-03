@@ -42,7 +42,7 @@ def test_a_tap_switches_off_and_offers_the_undo_on_page_and_phone(live):
     assert "Done: Desk 2 is off." in r.text and not plug.relay_on
     ((wid, _),) = store.undoable(db, site_id=1, since=NOW)
     url = notify.undo_url("", KEY, wid)
-    assert f'action="{url}"' in r.text and "Switch Desk 2 back on" in r.text
+    assert f'action="{url}"' in r.text and 'Undo<span class="sr">: switch Desk 2 back on' in r.text
     (m,) = said
     assert [(b.label, b.url) for b in m.buttons] == [
         ("Switch Desk 2 back on", f"http://192.0.2.50:8765{url}")
@@ -74,29 +74,29 @@ def test_in_shadow_mode_a_tap_offers_no_undo(client):  # noqa: F811
     assert "Recorded" in r.text and "back on" not in r.text and said[0].buttons == ()
 
 
-# the shadow mode switch, on the Devices page
+# the watch-only (shadow mode) switch, on Settings (S3b-2)
 
 
-def test_the_devices_page_says_shadow_mode_is_on_and_how_to_turn_it_off(client):  # noqa: F811
+def test_settings_says_watch_only_is_on_and_how_to_turn_it_off(client):  # noqa: F811
     c, _, _ = client
-    page = c.get("/setup").text
-    assert "Shadow mode is on" in page and "set its access to write in config.toml" in page
+    page = c.get("/settings").text
+    assert "Watch-only mode is on" in page and "set its access to write in config.toml" in page
     assert "set a login in .env first" in page and 'action="/shadow"' not in page
 
 
-def test_with_a_login_the_owner_turns_shadow_mode_off_and_on(live):
+def test_with_a_login_the_owner_turns_watch_only_off_and_on(live):
     c, db, _, _ = live
     web.app.dependency_overrides[login.login] = lambda: login.Login("pw")
-    c.post("/login", data={"password": "pw", "next": "/setup"})
+    c.post("/login", data={"password": "pw", "next": "/settings"})
     store.set_shadow(db, site_id=1, on=True, now=NOW)
     tok = notify.token(KEY, "shadow")
-    page = c.get("/setup").text
-    assert "Turn shadow mode off" in page and f'value="{tok}"' in page
+    page = c.get("/settings").text
+    assert 'role="switch" aria-checked="true"' in page and f'value="{tok}"' in page
     r = c.post("/shadow", data={"on": "off", "tok": tok}, follow_redirects=False)
-    assert (r.status_code, r.headers["location"]) == (303, "/setup")
+    assert (r.status_code, r.headers["location"]) == (303, "/settings")
     assert not store.shadow(db, site_id=1)
-    page = c.get("/setup").text
-    assert 'A tap on "Switch off" switches Desk 2.' in page and "Turn shadow mode back on" in page
+    page = c.get("/settings").text
+    assert "A tap on Off switches Desk 2." in page and 'aria-checked="false"' in page
     c.post("/shadow", data={"on": "on", "tok": tok})
     assert store.shadow(db, site_id=1)
 
@@ -127,14 +127,12 @@ def test_the_devices_page_shows_state_power_and_timers(live):
     with sqlite3.connect(energy) as e:
         e.execute("INSERT INTO readings VALUES (?, 'Plug-1', 2.4, NULL)",
                   ((NOW - timedelta(minutes=1)).isoformat(),))  # fmt: skip
-    page = c.get("/setup").text
-    assert "On · " in page and "about 2 W" in page
-    assert "Timer 1: On at 06:00, every day" in page and "· yours" in page
-    assert 'Timer 9: Off at 01:30, Monday to Friday <span class="muted">(set by AgentC)' in page
-    assert (
-        f'value="{notify.token(KEY, "switch", "Plug-1")}"' in page
-        and ">Switch off</button>" in page
-    )
+    page = " ".join(c.get("/setup").text.split())
+    assert 'aria-checked="true"' in page and ">2 W<" in page
+    assert f'value="{notify.token(KEY, "switch", "Plug-1")}"' in page
+    page = " ".join(c.get("/devices/Plug-1").text.split())
+    assert '<b class="num">06:00</b> daily' in page and "set by you" in page
+    assert '<b class="num">01:30</b> weekdays' in page and "set by AgentC" in page
 
 
 def test_the_switch_goes_through_the_actuator_then_back_to_the_page(live):
@@ -147,7 +145,7 @@ def test_the_switch_goes_through_the_actuator_then_back_to_the_page(live):
     )
     assert not plug.relay_on  # a reload now reloads the page, not the switch
     page = c.get(r.headers["location"]).text
-    assert '<p class="card" role="status">Done: Desk 2 is off.</p>' in page
+    assert "<span>Done: Desk 2 is off.</span>" in page
     assert "Done: Desk 2 is on." in c.post("/switch/Plug-1", data={"on": "on", "tok": tok}).text
     why = [d for (d,) in db.execute("SELECT detail FROM audit WHERE action = 'write'")]
     assert all('"why": "devices"' in d for d in why) and len(why) == 2
@@ -173,7 +171,7 @@ def test_a_write_device_that_does_not_answer_shows_no_switch(live):
     web.app.dependency_overrides[web.connect] = lambda: lambda ip: TasmotaPlug(ip, timeout_s=0.3)
     page = c.get("/setup").text
     assert "Not answering" in page and ">Switch off</button>" not in page
-    assert "no reading now" in page
+    assert 'role="switch"' not in page
 
 
 def test_the_saved_card_lists_the_plugs_timers(live):
@@ -192,7 +190,8 @@ def test_before_the_logger_starts_the_devices_page_shows_no_reading(client, tmp_
     cfg = web.app.dependency_overrides[web.settings]()
     cfg = replace(cfg, energy_db=tmp_path / "none.db")
     web.app.dependency_overrides[web.settings] = lambda: cfg
-    assert "no reading now" in c.get("/setup").text
+    assert "No reading now" in c.get("/setup").text
+    assert c.get("/devices/Plug-1").status_code == 200  # its chart is empty, not an error
 
 
 def test_the_switch_needs_the_login_too(live):

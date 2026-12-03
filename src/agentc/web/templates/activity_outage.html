@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "_agent.html" import agent %}
+{#- One outage (Minimal, S3b-4): the hub (the tortoise) could not do its work. When it
+    started and ended, and what happened in it. -#}
+{% block main %}
+<div class="activity trace">
+<a class="back" href="/activity">‹ Activity</a>
+<header class="trace-head"><span class="who-ic">{{ agent("hub", 40) }}</span><div class="head-text"><h1>{{ title }}</h1><span class="caption">Hub · {{ when }}</span></div><span class="chip out">outage</span></header>
+<section class="rows timeline-list">
+  {% for s in steps %}<div class="row"><span class="caption mono at">{{ s.at }}</span><span class="main">{{ s.text }}{% if s.href %}<span class="caption"><a href="/activity/runs/{{ s.href | urlencode }}">{{ s.run }}</a></span>{% endif %}</span></div>{% endfor %}
+  {% if going %}<div class="row"><span class="caption mono at">now</span><span class="main">Still going</span></div>{% endif %}
+</section>
+</div>
+{% endblock %}

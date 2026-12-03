@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{#- Edit groups (S3b-2): drag the grip to move a device or a whole group, or use the up and
+    down buttons (keyboards, any phone). A device is in one group only. -#}
+{% block head %}<script src="/static/groups.js?v={{ v }}" defer></script>{% endblock %}
+{% block main %}
+<div class="devices groups-edit">
+<div class="title-row"><h1>Edit groups</h1><a class="btn btn-primary" href="/setup">{{ icon("check") }}Done</a></div>
+<p class="caption">Drag the dots to move a device or a group, or use the arrows. A device is in one group only.</p>
+
+{% macro arrows(what, ref, name, first, last) -%}
+<form method="post" action="/groups/step" class="arrows">
+  <input type="hidden" name="tok" value="{{ tok }}"><input type="hidden" name="what" value="{{ what }}"><input type="hidden" name="ref" value="{{ ref }}">
+  <button class="btn btn-round btn-quiet" name="dir" value="up" aria-label="Move {{ name }} up"{% if first %} disabled{% endif %}>{{ icon("arrow-up") }}</button>
+  <button class="btn btn-round btn-quiet" name="dir" value="down" aria-label="Move {{ name }} down"{% if last %} disabled{% endif %}>{{ icon("arrow-down") }}</button>
+</form>
+{%- endmacro %}
+
+{% for g in groups %}{% set outer = loop %}
+<section class="group" id="group-{{ g.id }}" data-group="{{ g.id }}" draggable="true">
+  <div class="ghead">
+    <span class="grip">{{ icon("grip") }}</span>
+    <details class="rename">
+      <summary><span class="gname">{{ g.name }}</span><span class="btn btn-round btn-quiet" aria-hidden="true">{{ icon("pencil") }}</span><span class="sr">Rename {{ g.name }}</span></summary>
+      <form method="post" action="/groups/{{ g.id }}/name" class="name-form">
+        <input type="hidden" name="tok" value="{{ tok }}">
+        <label class="sr" for="name-{{ g.id }}">New name for {{ g.name }}</label>
+        <input class="field" id="name-{{ g.id }}" name="name" value="{{ g.name }}" maxlength="40" required>
+        <button class="btn btn-secondary">{{ icon("check") }}Save</button>
+      </form>
+    </details>
+    {% if g.empty %}
+    <form class="remove" method="post" action="/groups/{{ g.id }}/remove"><input type="hidden" name="tok" value="{{ tok }}"><button class="btn btn-round btn-quiet" aria-label="Remove {{ g.name }}">{{ icon("trash") }}</button></form>
+    {% endif %}
+    {{ arrows("group", g.id, "group " ~ g.name, outer.first, outer.last) }}
+  </div>
+  <ul class="rows devlist">
+    {% for t in g.rows %}
+    <li class="row{% if t.look %} kind-{{ t.look }}{% endif %}" id="plug-{{ t.plug }}" data-plug="{{ t.plug }}" draggable="true">
+      <span class="grip">{{ icon("grip") }}</span>
+      <span class="ic">{{ icon(t.icon) }}</span>
+      <span class="main">{{ t.name }}</span>
+      {{ arrows("plug", t.plug, t.name, outer.first and loop.first, outer.last and loop.last) }}
+    </li>
+    {% else %}
+    <li class="row empty-drop caption">No devices. Drop one here.</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endfor %}
+
+<details class="new-group">
+  <summary class="btn btn-secondary">{{ icon("plus") }}New group</summary>
+  <form method="post" action="/groups/new" class="name-form">
+    <input type="hidden" name="tok" value="{{ tok }}">
+    <label class="sr" for="new-name">Name of the new group</label>
+    <input class="field" id="new-name" name="name" maxlength="40" placeholder="Garage" required>
+    <button class="btn btn-primary">{{ icon("plus") }}Add</button>
+  </form>
+</details>
+
+<form id="drop" method="post" action="/groups/drop" hidden>
+  <input type="hidden" name="tok" value="{{ tok }}"><input type="hidden" name="what"><input type="hidden" name="ref"><input type="hidden" name="to"><input type="hidden" name="before">
+</form>
+</div>
+{% endblock %}

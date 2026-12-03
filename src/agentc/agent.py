@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from agentc import config, store
+from agentc import config, store, trace
 from agentc.agent_tools import Tools, card
 from agentc.checks import made_up
 from agentc.config import Device
@@ -156,7 +156,9 @@ def look(signal: str, plug: str, *, tools: Tools, llm: Llm, run_id: str) -> Look
         results, decided = [], None
         for c in calls:
             if c["name"] == "decide":
-                d, why = _decide(c["input"], tools, plug, facts)
+                with trace.step("check", "check decision", c["input"]) as s:
+                    d, why = _decide(c["input"], tools, plug, facts)
+                    s.blocked(why or "")
                 if why is None:
                     decided = d
                     out, error = "Saved.", False

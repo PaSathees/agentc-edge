@@ -1,7 +1,8 @@
 """The owner loop's rules: when a question may reach the owner, and what a tap does (FR-36).
 
-Code only, no AI. Quiet hours hold small night questions until morning; a tap on "that's
-normal" becomes a habit with a scope code builds from the signal, shown back to the owner.
+Code only, no AI. Quiet hours hold small night questions until they end (the owner sets
+them in Settings; NIGHT by default); a tap on "that's normal" becomes a habit with a scope code
+builds from the signal, shown back to the owner.
 """
 
 from dataclasses import dataclass
@@ -13,6 +14,36 @@ from agentc.house import Habit
 QUIET_FROM, QUIET_TO = time(23, 30), time(7, 0)  # night: ask only above night_wake_w
 DAY_WINDOW = timedelta(hours=3)  # a habit from a daytime signal covers this long
 WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
+@dataclass(frozen=True)
+class Quiet:
+    """Quiet hours, from start to end; over midnight when start is later than end."""
+
+    start: time
+    end: time
+
+    def holds(self, at: time) -> bool:
+        if self.start > self.end:
+            return at >= self.start or at < self.end
+        return self.start <= at < self.end
+
+    def __str__(self) -> str:
+        return f"{self.start:%H:%M}-{self.end:%H:%M}"
+
+    @classmethod
+    def parse(cls, text: str) -> "Quiet":
+        """ "22:00-06:30". Start and end must differ."""
+        try:
+            start, end = (time.fromisoformat(t) for t in text.split("-"))
+        except ValueError:
+            raise ValueError(f"quiet hours as HH:MM-HH:MM, not {text!r}") from None
+        if start == end or len(text) != 11:  # noqa: PLR2004 (HH:MM-HH:MM)
+            raise ValueError(f"quiet hours as HH:MM-HH:MM, two different times, not {text!r}")
+        return cls(start, end)
+
+
+NIGHT = Quiet(QUIET_FROM, QUIET_TO)  # the default quiet hours
 
 
 @dataclass(frozen=True)
@@ -52,26 +83,28 @@ class Outcome:
     why: str  # skipped or dropped: why; asked: when it reaches the owner; else ""
     looked: bool = True  # False: code skipped it, no model call
     question_id: int | None = None
+    habit_id: int | None = None  # the habit that explained it, so code skipped it
 
 
-def held_for_morning(q: Question, *, tz: str) -> bool:
-    """Did this question come up at night and wait for 07:00? (A reminder is never due at
-    exactly 07:00:00.)"""
-    return q.send_at.astimezone(ZoneInfo(tz)).time() == QUIET_TO
+def held_for_morning(q: Question, *, tz: str, hours: Quiet = NIGHT) -> bool:
+    """Did this question come up in quiet hours and wait for their end? (A reminder is never
+    due at exactly that second.)"""
+    return q.send_at.astimezone(ZoneInfo(tz)).time() == hours.end
 
 
 def quiet(local: datetime) -> bool:
-    """Is it night: 23:30 to 07:00?"""
-    return local.time() >= QUIET_FROM or local.time() < QUIET_TO
+    """Is it night: 23:30 to 07:00? (The habit's shape keeps this fixed window.)"""
+    return NIGHT.holds(local.time())
 
 
-def send_at(local: datetime, watts: float, *, night_wake_w: float) -> datetime:
-    """When a question may reach the owner: now, or 07:00 if it is night and the device
-    draws night_wake_w or less. Waking someone for 5 W is worse than the waste."""
-    if not quiet(local) or watts > night_wake_w:
+def send_at(local: datetime, watts: float, *, night_wake_w: float, hours: Quiet = NIGHT
+            ) -> datetime:  # fmt: skip
+    """When a question may reach the owner: now, or when quiet hours end if it is quiet and
+    the device draws night_wake_w or less. Waking someone for 5 W is worse than the waste."""
+    if not hours.holds(local.time()) or watts > night_wake_w:
         return local
-    morning = local.replace(hour=QUIET_TO.hour, minute=0, second=0, microsecond=0)
-    return morning if local.time() < QUIET_TO else morning + timedelta(days=1)
+    end = local.replace(hour=hours.end.hour, minute=hours.end.minute, second=0, microsecond=0)
+    return end if end > local else end + timedelta(days=1)
 
 
 def habit(device: str, start: datetime) -> Habit:

@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "_agent.html" import agent %}
+{#- Activity (Minimal, S3b-4), for checking the agents: the period's cost and numbers, cost by
+    model and by agent, then every run and outage, newest first, by day. Each row opens what
+    is stored about it; step by step traces come in S6. -#}
+{% block main %}
+<div class="activity">
+<div class="title-row"><h1>Activity</h1><span class="caption">for checking the agents</span></div>
+
+<nav class="seg period" aria-label="Period">
+  {% for k, label in periods.items() %}<a href="/activity?period={{ k }}&amp;show={{ show | urlencode }}"{% if k == period %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+
+<section class="card sumcard">
+  <div class="cost"><b class="num big">{{ sum.usd }}</b><span class="caption">{{ {"today": "today", "week": "last 7 days", "month": "this month"}[period] }}</span><span class="caption limit">{{ month }} of {{ limit }} this month</span></div>
+  <div class="limit-bar" role="img" aria-label="{{ month }} of the {{ limit }} monthly AI limit used"><div style="width:{{ used }}%"></div></div>
+  <div class="cbars" role="img" aria-label="Cost per {{ 'hour' if period == 'today' else 'day' }}">
+    {% for name, h, cost in sum.bars.bars %}<span class="cbar" style="height:{{ h }}%" title="{{ name }}: {{ cost }}"></span>{% endfor %}
+  </div>
+  <div class="caption cbar-marks"><span>{{ sum.bars.first }}</span><span>cost per {{ "hour" if period == "today" else "day" }}</span><span>{{ sum.bars.last }}</span></div>
+  <div class="stats-grid">
+    {% for key, label, value, sub in sum.stats %}<div class="stat" data-stat="{{ key }}"><span class="caption">{{ label }}</span><b class="num">{{ value }}</b>{% if sub %}<span class="caption">{{ sub }}</span>{% endif %}</div>{% endfor %}
+  </div>
+</section>
+
+{% if by_model %}
+<p class="grp">By model</p>
+<section class="card bymodel">
+  {% for m in by_model %}<div class="mrow"><div class="mhead"><span>{{ m.model }}</span><span class="num">{{ m.cost }}</span></div><div class="mbar"><div style="width:{{ m.share }}%"></div></div><span class="caption">{{ m.line }}</span></div>{% endfor %}
+</section>
+{% endif %}
+
+{% if by_agent %}
+<p class="grp">By agent</p>
+<section class="rows">
+  {% for a in by_agent %}<div class="row"><span class="who-ic">{{ agent(a.animal, 32) }}</span><span class="main">{{ a.name }}<span class="caption">{{ a.line }}</span></span><b class="num">{{ a.cost }}</b></div>{% endfor %}
+</section>
+{% endif %}
+
+<nav class="filters" aria-label="Show">
+  {% for k, label in filters %}<a class="filter" href="/activity?period={{ period }}&amp;show={{ k | urlencode }}"{% if k == show %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+
+{% for day, rows in days %}
+<p class="grp">{{ day }}</p>
+<section class="rows">
+  {% for r in rows %}<a class="row {{ r.kind }}" href="/activity/{{ 'runs' if r.kind == 'run' else 'outages' }}/{{ r.href | urlencode }}"><span class="who-ic">{{ agent(r.animal, 32) }}</span><span class="main">{{ r.title }}<span class="caption{% if r.kind == 'run' %} mono{% endif %}">{{ r.line }}</span></span><span class="chip{% if r.look %} {{ r.look }}{% endif %}">{{ r.chip }}</span></a>{% endfor %}
+</section>
+{% else %}
+<div class="card empty"><span class="caption">{{ "No runs match." if any_runs else "No runs yet." }}</span></div>
+{% endfor %}
+{% if cut %}<p class="caption">The newest {{ most }} of {{ cut }} runs.</p>{% endif %}
+<p class="caption">Tap a run to see each AI call, its tokens and cost.</p>
+</div>
+{% endblock %}

@@ -1,31 +1,90 @@
 {% extends "base.html" %}
+{% from "_agent.html" import agent %}
+{% block body_class %}wide-page{% endblock %}
 {% block main %}
-<h1>Inbox</h1>
-{% if goal %}<p class="card goal {{ goal_state | replace(' ', '-') }}">{{ goal }}</p>{% endif %}
-{% if plan_open %}<p class="card">This week's plan: {{ plan_open }} of {{ plan_all }} open. <a href="/plan">Open the plan</a></p>{% endif %}
+<div class="home">
+<h1 class="brandline"><img src="/static/logo.svg" alt="" width="34" height="34">Wattsitter</h1>
+
+{#- Banners only when something is wrong; each goes away on its own -#}
+{% if down %}<div class="banner offline" role="status">{{ agent("hub", 28) }}<span class="say"><b>AI offline since {{ down }}</b><span>Alerts are waiting. None are lost. Timers still run.</span></span><a href="/activity">Details</a></div>{% endif %}
+{% if shadow %}<div class="banner shadow" role="status">{{ icon("eye", "i i-lg") }}<span class="say"><b>Watch-only mode is on</b><span>Wattsitter asks but never switches.{% if until %} {{ until | ends }}{% endif %}</span></span><a href="/settings">Change</a></div>{% endif %}
+{% if stale %}<div class="banner stale" role="status">{{ icon("alert", "i i-lg") }}<span class="say"><b>No readings since {{ stale }}</b><span>The logger may have stopped.</span></span></div>{% endif %}
+{% for plug, name, at in stale_plugs %}<div class="banner stale" role="status">{{ icon("alert", "i i-lg") }}<span class="say"><b>{{ name }}: no reading since {{ at }}</b><span>The plug may be off or out of Wi-Fi.</span></span><a href="/devices/{{ plug }}">Check</a></div>{% endfor %}
+
+{#- The panes stack on a phone (display: contents) and sit in a grid on a desktop -#}
+<div class="dash">
+{% if month or today or plan_open %}
+<a class="card summary pane" href="/plan">
+  {% if month %}
+  <span class="goal-head"><b class="num big">{{ "%.1f" | format(month.used_kg) }}</b><span class="of">of {{ "%.1f" | format(month.goal_kg) }} kg ·{{ icon("trend", "i i-sm", "heading to") }}<b class="num">{{ "%.1f" | format(month.projected_kg) }}</b></span><span class="risk {{ month.state | replace(' ', '-') }}">{{ month.state | capitalize }}</span></span>
+  <span class="goal-bar" role="img" aria-label="{{ '%.1f' | format(month.used_kg) }} of {{ '%.1f' | format(month.goal_kg) }} kg used, heading to {{ '%.1f' | format(month.projected_kg) }}"><span class="heading" style="width:{{ month.heading }}%"></span><span class="used" style="width:{{ month.used }}%"></span><span class="mark" style="left:{{ month.goal }}%"></span></span>
+  {% endif %}
+  <span class="power-line">
+    {% if today %}
+    <span class="now">{{ icon("bolt", "i i-sm") }}{% if today.now_w is not none %}<b class="num">{{ today.now_w }} W</b> now{% else %}Today{% endif %}</span>
+    <svg class="spark" width="64" height="18" viewBox="0 0 64 18" preserveAspectRatio="none" role="img" aria-label="Today so far{% if today.usual %} against a usual day{% endif %}">{% if today.usual %}<path class="usual" d="{{ today.usual }}"/>{% endif %}<path class="line" d="{{ today.line }}"/></svg>
+    {% if today.change is not none %}<span class="change {{ 'down' if today.change < 0 else 'up' }}">{{ icon("down" if today.change < 0 else "trend", "i i-xs") }}{{ today.change | abs }}%<span class="sr"> {{ "below" if today.change < 0 else "above" }} usual</span></span>{% endif %}
+    {% endif %}
+    {% if plan_open %}<span class="fixes">Plan: {{ plan_open }} to do ›</span>{% endif %}
+  </span>
+</a>
+{% endif %}
+
+<section class="pane needs-you">
+{% if questions or undo or unknown %}
+<h2 class="grp">Needs you</h2>
 {% for q in questions %}
-<section class="card">
-  <b>{{ q.device }}</b>
+<section class="card question {% if q.look %}kind-{{ q.look }}{% endif %}">
+  <div class="head"><span class="ic">{{ icon(q.icon) }}</span><b>{{ q.name }}</b><span class="who">{{ agent("housemate", 18) }}Housemate · {{ q.at }}</span></div>
   <p>{{ q.text }}</p>
-  {% for c in q.choices %}<form class="inline" method="post" action="{{ c.url }}"><button>{{ c.label }}</button></form>{% endfor %}
+  <div class="actions">
+    {% for c in q.choices %}<form method="post" action="{{ c.url }}"><button class="btn {{ 'btn-primary' if c.primary else 'btn-secondary' }}">{{ icon(c.icon) }}<span>{{ c.label }}</span></button></form>{% endfor %}
+    <form method="post" action="{{ q.why }}"><input type="hidden" name="tok" value="{{ ask_tok }}"><button class="btn btn-quiet">{{ icon("ask") }}<span>Why?</span></button></form>
+  </div>
 </section>
-{% else %}
-<p>No open questions.</p>
 {% endfor %}
 {% if undo %}
-<h2>Switched off, last day</h2>
-<ul class="plain">
-  {% for name, url in undo %}<li><span>{{ name }}</span><form class="inline" method="post" action="{{ url }}"><button>Switch back on</button></form></li>{% endfor %}
-</ul>
+<div class="rows">
+  {% for name, url in undo %}<div class="row"><span class="ic">{{ icon("power") }}</span><span class="main"><b>{{ name }}</b><br><span class="caption">Switched off in the last day</span></span><form method="post" action="{{ url }}"><button class="btn btn-secondary">{{ icon("undo") }}Switch back on</button></form></div>{% endfor %}
+</div>
 {% endif %}
 {% if unknown %}
-<h2>Devices to set up</h2>
-<ul class="plain">
-  {% for plug, name in unknown %}<li><span>{{ name }} <span class="muted">{{ plug }}</span></span><a class="button" href="/setup/{{ plug }}">Set up</a></li>{% endfor %}
-</ul>
+<div class="rows">
+  {% for plug, name in unknown %}<a class="row" href="/setup/{{ plug }}"><span class="ic">{{ icon("plug") }}</span><span class="main"><b>{{ name }}</b><br><span class="caption">Not set up yet</span></span><span class="btn btn-quiet">{{ icon("settings") }}Set up</span></a>{% endfor %}
+</div>
 {% endif %}
+{% endif %}
+{% if not questions %}
+<div class="card quiet">{{ agent("housemate", 48) }}<b>All quiet</b><span class="caption">Nothing needs you. Housemate is watching {{ watching }} plug{{ "s" if watching != 1 }}.</span></div>
+{% endif %}
+</section>
+
+<section class="pane on-now wide-only">
+<div class="pane-head"><h2 class="grp">Devices on now</h2><a class="caption" href="/setup">all {{ watching }} ›</a></div>
+{% for d in on_now %}<a class="row {% if d.look %}kind-{{ d.look }}{% endif %}" href="/devices/{{ d.plug }}"><span class="ic">{{ icon(d.icon) }}</span><span class="main"><b>{{ d.name }}</b>{% if d.what %}<span class="caption">{{ d.what }}</span>{% endif %}</span><b class="num">{{ d.w }} W</b>{{ icon("power", "i on", "on") }}</a>{% else %}<p class="caption">Nothing is on now.</p>{% endfor %}
+</section>
+
+<section class="pane notes-pane">
+<h2 class="grp"><span class="narrow-only">Notes</span><span class="wide-only">Activity</span></h2>
 {% if notes %}
-<h2>Notes, last day</h2>
-<ul>{% for n in notes %}<li>{{ n }}</li>{% endfor %}</ul>
+<div class="notes">
+  {% for n in notes %}<div class="note {% if n.look %}kind-{{ n.look }}{% endif %}"><span class="ic">{{ icon(n.icon) }}<span class="agent-badge">{{ agent(n.agent, 15) }}</span></span><span class="main">{{ n.text }}</span><span class="caption">{{ n.at }}</span></div>{% endfor %}
+</div>
+{% else %}
+<div class="card empty"><span class="caption">No notes yet today.</span></div>
 {% endif %}
+<a class="more" href="/activity">All activity ›</a>
+</section>
+
+<section class="pane spend wide-only">
+<div class="pane-head"><h2 class="grp">AI this month</h2><a class="caption" href="/activity?period=month">details ›</a></div>
+<span><b class="num">{{ spend.used }}</b> of {{ spend.limit }}</span>
+<span class="spend-bar" role="img" aria-label="{{ spend.part }}% of this month's AI limit used"><span style="width:{{ spend.part }}%"></span></span>
+<span class="caption">Model calls stop for the month at the limit.</span>
+</section>
+</div>
+
+<a class="row patterns-link" href="/patterns"><span class="ic">{{ icon("trend") }}</span><span class="main"><b>Patterns</b><span class="caption">Charts from the last 30 days</span></span>{{ icon("chevron") }}</a>
+<div class="patterns-slot" hx-get="/patterns" hx-trigger="load[matchMedia('(min-width: 768px)').matches]" hx-swap="outerHTML"></div>
+</div>
 {% endblock %}

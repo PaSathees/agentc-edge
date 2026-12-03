@@ -1,0 +1,269 @@
+"""The Settings page with real controls (UI v2 S6b): watch-only mode and its end date, quiet
+hours, which kinds reach the phone, a test push, the monthly goal, what config.toml sets (with a
+lock), who is signed in, and the version."""
+
+from dataclasses import replace
+from datetime import date, time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from agentc import app as web
+from agentc import limits, notify, prefs, store
+from agentc.owner import Quiet
+from agentc.web import login
+from agentc.web.settings import up_words
+from tests.test_app import KEY, NOW, client  # noqa: F401 (a fixture)
+
+TOK = notify.token(KEY, "settings")
+
+
+def flat(text):
+    return " ".join(text.split())
+
+
+@pytest.fixture
+def signed_in(client, monkeypatch):  # noqa: F811
+    """The app with a password, signed in."""
+    c, db, said = client
+    monkeypatch.setattr(login, "LAST_WRONG", [0.0])
+    web.app.dependency_overrides[login.login] = lambda: login.Login("pw")
+    c.post("/login", data={"password": "pw", "next": "/"})
+    return c, db, said
+
+
+def section(page, name):
+    start = page.index(f'<p class="grp">{name}</p>')
+    end = page.find('<p class="grp">', start + 1)
+    return page[start : end if end > 0 else len(page)]
+
+
+def test_the_sections_come_in_the_boards_order(client):  # noqa: F811
+    c, _, _ = client
+    page = flat(c.get("/settings").text)
+    names = ["Agents", "Phone pushes", "Goal and rates", "You"]
+    assert sorted(names, key=lambda n: page.index(f'<p class="grp">{n}</p>')) == names
+
+
+def test_what_config_sets_is_read_only_with_a_lock(client):  # noqa: F811
+    c, _, _ = client
+    page = flat(c.get("/settings").text)
+    rates = section(page, "Goal and rates")
+    for words in ("Electricity price", "Grid carbon", "AI spend limit"):
+        row = rates[rates.index(words) :]
+        row = row[: row.index("</div>")]
+        assert "config</span>" in row and "<input" not in row, words
+    assert "LKR 51.28" in rates and "0.4242" in rates and "$3.00" in rates
+    assert "Most Wattsitter may do" in section(page, "Agents") and "config</span>" in section(
+        page, "Agents")  # fmt: skip
+
+
+# quiet hours
+
+
+def test_quiet_hours_show_and_save(client):  # noqa: F811
+    c, db, _ = client
+    page = flat(c.get("/settings").text)
+    assert 'name="start" value="23:30"' in page and 'name="end" value="07:00"' in page
+    r = c.post("/settings/quiet", data={"tok": TOK, "start": "22:00", "end": "06:30"},
+               follow_redirects=False)  # fmt: skip
+    assert (r.status_code, r.headers["location"]) == (303, "/settings")
+    assert prefs.quiet_hours(db, site_id=1) == Quiet(time(22, 0), time(6, 30))
+
+
+@pytest.mark.parametrize(("tok", "start", "end", "code"),
+                         [("bad", "22:00", "06:00", 403), (TOK, "22:00", "22:00", 422),
+                          (TOK, "nope", "06:00", 422)])  # fmt: skip
+def test_quiet_hours_need_the_token_and_2_times(client, tok, start, end, code):  # noqa: F811
+    c, db, _ = client
+    data = {"tok": tok, "start": start, "end": end}
+    assert c.post("/settings/quiet", data=data).status_code == code
+    assert prefs.quiet_hours(db, site_id=1) == Quiet.parse("23:30-07:00")
+
+
+# which kinds reach the phone
+
+
+def test_each_push_kind_is_a_switch(client):  # noqa: F811
+    c, db, _ = client
+    pushes = section(flat(c.get("/settings").text), "Phone pushes")
+    for label in ("Needs you", "Outages and plan", "Notes"):
+        assert f'aria-label="Push {label}"' in pushes
+    assert pushes.count('aria-checked="true"') == 3
+    r = c.post("/settings/push", data={"tok": TOK, "kind": "note", "on": "off"},
+               follow_redirects=False)  # fmt: skip
+    assert r.status_code == 303 and not prefs.pushes(db, site_id=1)["note"]
+    pushes = section(flat(c.get("/settings").text), "Phone pushes")
+    assert pushes.count('aria-checked="true"') == 2
+
+
+@pytest.mark.parametrize(("tok", "kind", "on", "code"), [("bad", "note", "off", 403),
+                                                         (TOK, "plan", "off", 422),
+                                                         (TOK, "note", "maybe", 422)])  # fmt: skip
+def test_a_push_switch_needs_the_token_a_kind_and_on_or_off(client, tok, kind, on, code):  # noqa: F811
+    c, _, _ = client
+    data = {"tok": tok, "kind": kind, "on": on}
+    assert c.post("/settings/push", data=data).status_code == code
+
+
+# a test push
+
+
+def test_send_a_test_pushes_the_hubs_ping(client):  # noqa: F811
+    c, _, said = client
+    r = c.post("/settings/test", data={"tok": TOK}, follow_redirects=False)
+    assert (r.status_code, r.headers["location"]) == (303, "/settings?said=sent")
+    (m,) = said
+    assert m.title == "AgentC test" and m.agent == "hub"
+    assert "Sent. Check your phone." in c.get(r.headers["location"]).text
+
+
+def test_a_test_push_needs_the_token_and_says_when_it_cannot_go(client):  # noqa: F811
+    c, _, said = client
+    assert c.post("/settings/test", data={"tok": "bad"}).status_code == 403
+    web.app.dependency_overrides[web.publisher] = lambda: None
+    page = c.post("/settings/test", data={"tok": TOK}).text
+    assert "Not sent: set AGENTC_HUB in .env first." in page and said == []
+
+    def down(m):
+        raise notify.NotSent("ntfy at x: refused")
+
+    web.app.dependency_overrides[web.publisher] = lambda: down
+    assert "Not sent: ntfy did not take it." in c.post("/settings/test", data={"tok": TOK}).text
+
+
+# the monthly goal
+
+
+def test_the_goal_is_set_in_the_app_and_used_everywhere(client):  # noqa: F811
+    c, db, _ = client
+    rates = section(flat(c.get("/settings").text), "Goal and rates")
+    goal = rates[rates.index("Monthly goal") :]
+    assert "<input" in goal[: goal.index("</form>")] and "Not set" in goal
+    r = c.post("/settings/goal", data={"tok": TOK, "kg": "58"}, follow_redirects=False)
+    assert r.status_code == 303 and prefs.goal_kg(db, site_id=1) == 58.0
+    cfg = web.app.dependency_overrides[web.settings]()
+    got = limits.limited(cfg, db, 1).goal
+    assert got and got.month_kg == 58.0
+    assert 'name="kg" value="58"' in flat(c.get("/settings").text)
+
+
+def test_the_apps_goal_replaces_configs_and_keeps_its_at_risk(client):  # noqa: F811
+    _, db, _ = client
+    cfg = web.app.dependency_overrides[web.settings]()
+    prefs.set_goal_kg(db, site_id=1, kg=58.0)
+    got = limits.limited(replace(cfg, goal=limits.config.Goal(4.0, 0.8)), db, 1).goal
+    assert got == limits.config.Goal(58.0, 0.8)
+    assert limits.limited(replace(cfg, factor=None), db, 1).goal is None  # needs [carbon]
+
+
+@pytest.mark.parametrize(("kg", "code"), [("0", 422), ("10001", 422), ("x", 422)])
+def test_the_goal_must_be_a_sane_number(client, kg, code):  # noqa: F811
+    c, db, _ = client
+    assert c.post("/settings/goal", data={"tok": TOK, "kg": kg}).status_code == code
+    assert c.post("/settings/goal", data={"tok": "bad", "kg": "5"}).status_code == 403
+    assert prefs.goal_kg(db, site_id=1) is None
+
+
+def test_no_goal_without_carbon(client):  # noqa: F811
+    c, _, _ = client
+    cfg = web.app.dependency_overrides[web.settings]()
+    web.app.dependency_overrides[web.settings] = lambda: replace(cfg, factor=None)
+    assert "Needs [carbon] in config.toml" in c.get("/settings").text
+    assert c.post("/settings/goal", data={"tok": TOK, "kg": "5"}).status_code == 409
+
+
+# watch-only mode and its end date
+
+
+def test_an_end_date_needs_a_login_first(client):  # noqa: F811
+    c, db, _ = client
+    data = {"tok": notify.token(KEY, "shadow"), "until": "2026-11-07"}
+    assert c.post("/shadow/until", data=data).status_code == 409
+    assert prefs.shadow_until(db, site_id=1) is None
+
+
+def test_with_a_login_the_end_date_shows_on_settings_and_home(signed_in):  # noqa: F811
+    c, db, _ = signed_in
+    data = {"tok": notify.token(KEY, "shadow"), "until": "2026-11-07"}
+    r = c.post("/shadow/until", data=data, follow_redirects=False)
+    assert (r.status_code, r.headers["location"]) == (303, "/settings")
+    assert prefs.shadow_until(db, site_id=1) == date(2026, 11, 7)
+    assert "Ask, never switch. Ends 7 Nov." in flat(c.get("/settings").text)
+    assert "Wattsitter asks but never switches. Ends 7 Nov." in flat(c.get("/").text)
+    c.post("/shadow/until", data={**data, "until": ""})  # cleared
+    assert prefs.shadow_until(db, site_id=1) is None
+    assert "Ends" not in flat(c.get("/").text)
+
+
+@pytest.mark.parametrize(("until", "code"), [("2026-11-02", 422), ("2027-12-01", 422),
+                                             ("soon", 422)])  # fmt: skip
+def test_an_end_date_is_a_day_ahead_within_a_year(signed_in, until, code):  # noqa: F811
+    c, db, _ = signed_in
+    data = {"tok": notify.token(KEY, "shadow"), "until": until}
+    assert c.post("/shadow/until", data=data).status_code == code
+    assert c.post("/shadow/until", data={**data, "tok": "bad"}).status_code == 403
+    assert prefs.shadow_until(db, site_id=1) is None
+
+
+def test_turning_watch_only_off_clears_its_end_date(signed_in):  # noqa: F811
+    c, db, _ = signed_in
+    prefs.set_shadow_until(db, site_id=1, day=date(2026, 11, 7))
+    c.post("/shadow", data={"on": "off", "tok": notify.token(KEY, "shadow")})
+    assert not store.shadow(db, site_id=1) and prefs.shadow_until(db, site_id=1) is None
+    assert 'name="until"' not in flat(c.get("/settings").text)  # only while it is on
+
+
+# you: signed in, sign out, version
+
+
+def test_signed_in_shows_until_when_and_signs_out_with_its_token(signed_in):  # noqa: F811
+    c, _, _ = signed_in
+    you = section(flat(c.get("/settings").text), "You")
+    assert "until 2 Dec, on this browser" in you and 'action="/logout"' in you
+    assert c.post("/logout", data={"tok": "bad"}).status_code == 403
+    r = c.post("/logout", data={"tok": notify.token(KEY, "logout")}, follow_redirects=False)
+    assert (r.status_code, r.headers["location"]) == (303, "/login")
+    assert 'agentc_login=""' in r.headers["set-cookie"]
+    assert c.get("/settings", follow_redirects=False).status_code == 303  # signed out
+
+
+def test_with_no_login_the_page_says_it_is_open(client):  # noqa: F811
+    c, _, _ = client
+    you = section(flat(c.get("/settings").text), "You")
+    assert "No login is set: anyone on your network can open these pages." in you
+    assert 'action="/logout"' not in you
+
+
+def test_through_tailscale_there_is_no_sign_out(client):  # noqa: F811
+    _, _, _ = client
+    web.app.dependency_overrides[login.login] = lambda: login.Login("", frozenset({"me@x.com"}))
+    page = TestClient(web.app, client=("127.0.0.1", 50000)).get(
+        "/settings", headers={"Tailscale-User-Login": "me@x.com"}).text  # fmt: skip
+    you = section(flat(page), "You")
+    assert "through Tailscale as me@x.com" in you and 'action="/logout"' not in you
+
+
+def test_the_version_and_how_long_the_app_is_up(client):  # noqa: F811
+    c, _, _ = client
+    assert "Wattsitter 0.1.0" in section(flat(c.get("/settings").text), "You")
+
+
+@pytest.mark.parametrize(("s", "words"), [(-5, "just started"), (59, "just started"),
+                                          (3600 * 5, "up 5 hours"), (3600, "up 1 hour"),
+                                          (86400 * 3 + 7200, "up 3 days"),
+                                          (86400, "up 1 day")])  # fmt: skip
+def test_up_words(s, words):
+    assert up_words(s) == words
+
+
+def test_said_shows_only_known_words(client):  # noqa: F811
+    c, _, _ = client
+    assert "Pay here" not in c.get("/settings?said=Pay%20here").text
+
+
+def test_the_settings_page_is_under_devices(client):  # noqa: F811
+    c, _, _ = client
+    page = flat(c.get("/settings").text)
+    assert 'href="/setup" aria-current="page"' in page and "‹ Devices" in page
+    assert NOW  # the fixture's clock

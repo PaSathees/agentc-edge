@@ -23,6 +23,7 @@ from agentc import (
     goal,
     house,
     jobs,
+    limits,
     llm,
     logger,
     notify,
@@ -70,6 +71,7 @@ def main(
         return 0
     db = store.connect(cfg.app_db)
     site_id = store.add_site(db, name=cfg.site, tz=cfg.tz)
+    cfg = limits.limited(cfg, db, site_id)  # the owner's limits from the app (limits.py)
     if args.command == "policy":
         return show_policy(db, cfg, args.plug)
     if args.command == "look":

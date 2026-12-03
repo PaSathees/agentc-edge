@@ -14,7 +14,7 @@ from datetime import datetime
 from sqlite3 import Connection
 from typing import Any
 
-from agentc import config, house, store
+from agentc import config, house, store, trace
 from agentc.agent import TOOLS as LOOK_TOOLS
 from agentc.agent import tool
 from agentc.agent_tools import Tools, card
@@ -170,11 +170,15 @@ def reply(
         results = []
         for c in calls:
             if c["name"] == "propose_card":
-                try:
-                    return Reply(str(c["input"]["message"]), parse(c["input"], base=base),
-                                 tuple(used), tuple(new))  # fmt: skip
-                except (KeyError, TypeError, ValueError) as err:
-                    out, error = f"Not saved: {err}. Fix it and call propose_card again.", True
+                with trace.step("check", "check card", c["input"]) as s:
+                    try:
+                        message = str(c["input"]["message"])  # the same order as before S6
+                        card = parse(c["input"], base=base)
+                        s.blocked("")
+                        return Reply(message, card, tuple(used), tuple(new))
+                    except (KeyError, TypeError, ValueError) as err:
+                        s.blocked(str(err))
+                        out, error = f"Not saved: {err}. Fix it and call propose_card again.", True
             elif (asked := _asked(c["name"], c["input"])) in read:
                 out, error = "You read this already in this chat. Use that result.", False
             else:

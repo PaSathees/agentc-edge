@@ -12,6 +12,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from agentc import trace
 from agentc.agent import system_word
 from agentc.checks import made_up
 from agentc.llm import Llm, Schema, private
@@ -73,7 +74,9 @@ def reply(spec: Spec, talk: list[tuple[str, str]], *, tools: Any, llm: Llm, run_
         if not calls:
             if not text or r.stop_reason == "refusal":
                 return Reply(LOST, None, tuple(used), tuple(new))
-            if not (bad := words(text, spec.names, facts)):
+            with trace.step("check", "fact check", text) as s:
+                s.blocked(bad := words(text, spec.names, facts))
+            if not bad:
                 return Reply(text, None, tuple(used), tuple(new))
             say("step", "checking its numbers")
             messages.append(
@@ -87,14 +90,17 @@ def reply(spec: Spec, talk: list[tuple[str, str]], *, tools: Any, llm: Llm, run_
         results = []
         for c in calls:
             if c["name"] == "propose":
-                try:
-                    draft = spec.parse(c["input"])
-                    message = str(c["input"]["message"]).strip()
-                    if bad := words(message, spec.names, facts):
-                        raise ValueError(bad)
-                    return Reply(message, draft, tuple(used), tuple(new))
-                except (KeyError, TypeError, ValueError) as err:
-                    out, error = f"Not shown: {err}. Fix it and call propose again.", True
+                with trace.step("check", "check draft", c["input"]) as s:
+                    try:
+                        draft = spec.parse(c["input"])
+                        message = str(c["input"]["message"]).strip()
+                        if bad := words(message, spec.names, facts):
+                            raise ValueError(bad)
+                        s.blocked("")
+                        return Reply(message, draft, tuple(used), tuple(new))
+                    except (KeyError, TypeError, ValueError) as err:
+                        s.blocked(str(err))
+                        out, error = f"Not shown: {err}. Fix it and call propose again.", True
             else:
                 out, error = _look(c, spec, tools, facts, (read, used, new), say)
             results.append({"type": "tool_result", "tool_use_id": c["id"],
@@ -113,7 +119,9 @@ def _look(c: dict[str, Any], spec: Spec, tools: Any, facts: list[str],  # noqa: 
     name = c["name"]
     if name in spec.own:
         say("step", spec.steps.get(name, "working it out"))
-        out = spec.own[name](c["input"])
+        with trace.step("tool", name, c["input"]) as s:
+            out = spec.own[name](c["input"])
+            s.done(out, error=out.startswith("Error:"))
         facts.append(out)
         used.append(name)
         return out, out.startswith("Error:")

@@ -5,10 +5,11 @@ JSON columns hold text written with json.dumps.
 """
 
 import json
+import re
 import sqlite3
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -22,8 +23,9 @@ from agentc.watcher import Event
 # 2: thresholds a row. 3: events.tries. 4: cards, habits. 5: automations. 6: questions.
 # 7: questions.sent. 8: unused v1 tables dropped. 9: chats. 10: chats.reads. 11: plans
 # 12: plan_items.was and becomes. 13: review chats (chats.plan_id, item_id), plan_items.reason
-# 14: assistant chats
-SCHEMA_VERSION = 14
+# 14: assistant chats. 15: groups, group_plugs. 16: habits.matched. 17: plan_items.wh, draws
+# 18: chat_turns.steps, run_id. 19: traces, steps. 20: notices
+SCHEMA_VERSION = 20
 UNUSED = ("writes", "proposals", "placements", "rules", "weather", "goals", "factors")
 
 SCHEMA = """
@@ -151,7 +153,8 @@ CREATE TABLE IF NOT EXISTS habits (
     end_hm   TEXT NOT NULL,  -- local HH:MM; earlier than start = the next day
     source   TEXT NOT NULL CHECK (source IN ('tap', 'chat', 'setup')),
     created  TEXT NOT NULL,
-    ended    TEXT  -- set when the owner ends it; NULL = active
+    ended    TEXT,  -- set when the owner ends it; NULL = active
+    matched  INTEGER NOT NULL DEFAULT 0  -- signals it explained, so none was looked at
 );
 -- What the housemate asks or proposes, and the owner's answer (FR-36)
 CREATE TABLE IF NOT EXISTS questions (
@@ -174,7 +177,7 @@ CREATE TABLE IF NOT EXISTS questions (
 CREATE TABLE IF NOT EXISTS chats (
     id       INTEGER PRIMARY KEY,
     site_id  INTEGER NOT NULL REFERENCES sites(id),
-    plug_mac TEXT REFERENCES plugs(mac),  -- setup: its plug; review, assistant: NULL
+    plug_mac TEXT REFERENCES plugs(mac),  -- setup: its plug; assistant: the device it is about
     kind     TEXT NOT NULL CHECK (kind IN ('setup', 'review', 'assistant')),
     status   TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'saved', 'closed')),
     draft    TEXT,  -- JSON: what the agent proposed last (a card, or a plan change); NULL: none
@@ -190,7 +193,9 @@ CREATE TABLE IF NOT EXISTS chat_turns (
     site_id INTEGER NOT NULL REFERENCES sites(id),
     role    TEXT NOT NULL CHECK (role IN ('owner', 'agent')),
     text    TEXT NOT NULL,
-    ts_utc  TEXT NOT NULL
+    ts_utc  TEXT NOT NULL,
+    steps   TEXT NOT NULL DEFAULT '[]',  -- JSON: the tools the agent used for this answer
+    run_id  TEXT NOT NULL DEFAULT ''  -- its run in llm_calls; '': none (code wrote it)
 );
 -- The weekly Planner's plan (ADR-010): a few items, each one change to one plug's timers
 CREATE TABLE IF NOT EXISTS plans (
@@ -213,9 +218,70 @@ CREATE TABLE IF NOT EXISTS plan_items (
     was      TEXT NOT NULL DEFAULT '',  -- the timer as it was when planned, in words
     becomes  TEXT NOT NULL DEFAULT '',  -- the timer after the change, in words
     reason   TEXT NOT NULL DEFAULT '',  -- the owner's reason for Not now, from the chat
+    wh       INTEGER,  -- Wh a month it saves (net; below 0 it costs); NULL: not known
+    draws    TEXT NOT NULL DEFAULT '',  -- the watts behind the saving, in words
     status   TEXT NOT NULL DEFAULT 'open'
              CHECK (status IN ('open', 'done', 'not_now', 'failed', 'expired')),
     decided  TEXT
+);
+-- The owner's groups on the Devices page, in their order (UI v2 S3b-2)
+CREATE TABLE IF NOT EXISTS groups (
+    id      INTEGER PRIMARY KEY,
+    site_id INTEGER NOT NULL REFERENCES sites(id),
+    name    TEXT NOT NULL,
+    pos     INTEGER NOT NULL,
+    UNIQUE (site_id, name)
+);
+-- Which group each plug is in: one row a plug, so a device is in one group only
+CREATE TABLE IF NOT EXISTS group_plugs (
+    plug_mac TEXT PRIMARY KEY REFERENCES plugs(mac),
+    group_id INTEGER NOT NULL REFERENCES groups(id),
+    pos      INTEGER NOT NULL
+);
+-- One try of an agent run: what started it, what came of it, how long (S6, ADR-012)
+CREATE TABLE IF NOT EXISTS traces (
+    id      INTEGER PRIMARY KEY,
+    site_id INTEGER NOT NULL REFERENCES sites(id),
+    run_id  TEXT NOT NULL,
+    agent   TEXT NOT NULL,
+    cause   TEXT NOT NULL,
+    outcome TEXT NOT NULL DEFAULT '',
+    repeats TEXT NOT NULL DEFAULT '',
+    ts_utc  TEXT NOT NULL,
+    ms      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS traces_run ON traces (site_id, run_id);
+CREATE INDEX IF NOT EXISTS traces_time ON traces (site_id, ts_utc);
+-- Its steps in order; a model step links its llm_calls row (tokens and cost live there)
+CREATE TABLE IF NOT EXISTS steps (
+    trace_id INTEGER NOT NULL REFERENCES traces(id) ON DELETE CASCADE,
+    seq      INTEGER NOT NULL,
+    kind     TEXT NOT NULL
+             CHECK (kind IN ('trigger', 'model', 'tool', 'check', 'send', 'skip')),
+    name     TEXT NOT NULL,
+    at_ms    INTEGER NOT NULL,
+    ms       INTEGER NOT NULL,
+    call_id  INTEGER,
+    status   TEXT NOT NULL CHECK (status IN ('ok', 'error', 'blocked')),
+    given    TEXT NOT NULL DEFAULT '',
+    output   TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (trace_id, seq)
+);
+-- Each thing Wattsitter told the owner (UI v2 S6b): the bell and the Notifications page
+CREATE TABLE IF NOT EXISTS notices (
+    id       INTEGER PRIMARY KEY,
+    site_id  INTEGER NOT NULL REFERENCES sites(id),
+    at       TEXT NOT NULL,  -- when it reaches the owner (UTC); a question's send_at
+    kind     TEXT NOT NULL CHECK (kind IN ('ask', 'alert', 'plan', 'note')),
+    agent    TEXT NOT NULL,  -- housemate, planner or hub: the animal shown
+    plug_mac TEXT,  -- the device it is about; NULL for the whole home
+    title    TEXT NOT NULL DEFAULT '',  -- '': the device's name
+    text     TEXT NOT NULL,
+    link     TEXT NOT NULL DEFAULT '',  -- the page it opens
+    ref      TEXT NOT NULL,  -- question:N, audit:N, plan:WEEK, outage:KEY
+    phone    TEXT NOT NULL DEFAULT '' CHECK (phone IN ('', 'sent', 'app')),  -- '': not yet
+    read     TEXT,  -- when the owner read it (UTC)
+    UNIQUE (site_id, ref)
 );
 -- Shadow mode, pause, caps; key-value
 CREATE TABLE IF NOT EXISTS settings (
@@ -248,6 +314,8 @@ def connect(path: str | Path) -> sqlite3.Connection:
     if _old_chats(db):  # before 14: a CHECK can change only by a new table
         _rebuild_chats(db)
     db.executescript(SCHEMA)
+    if 0 < version < 20:  # noqa: PLR2004
+        _copy_notices(db)  # 20; the version goes up only after it, so a failed copy runs again
     if "tries" not in [col[1] for col in db.execute("PRAGMA table_info(events)")]:
         db.execute("ALTER TABLE events ADD COLUMN tries INTEGER NOT NULL DEFAULT 0")  # before 3
     if "sent" not in [col[1] for col in db.execute("PRAGMA table_info(questions)")]:
@@ -259,6 +327,12 @@ def connect(path: str | Path) -> sqlite3.Connection:
         db.execute("ALTER TABLE plan_items ADD COLUMN becomes TEXT NOT NULL DEFAULT ''")
     if "reason" not in [col[1] for col in db.execute("PRAGMA table_info(plan_items)")]:
         db.execute("ALTER TABLE plan_items ADD COLUMN reason TEXT NOT NULL DEFAULT ''")  # 13
+    if "matched" not in [col[1] for col in db.execute("PRAGMA table_info(habits)")]:
+        db.execute("ALTER TABLE habits ADD COLUMN matched INTEGER NOT NULL DEFAULT 0")  # 16
+    if not {"wh", "draws"} <= set(_columns(db, "plan_items")):
+        _add_wh(db)  # 17
+    if not {"steps", "run_id"} <= set(_columns(db, "chat_turns")):
+        _add_steps(db)  # 18
     db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     return db
 
@@ -432,13 +506,15 @@ def add_audit(
     detail: dict[str, str],
 ) -> int:  # fmt: skip
     """Add a line to the history of changes, e.g. why a draft was blocked. Never edited.
-    Returns its id."""
+    Returns its id. A note is also a notice for the owner, written with it."""
     with db:
         cur = db.execute(
             "INSERT INTO audit (site_id, ts_utc, actor, action, ref, detail)"
             " VALUES (?, ?, ?, ?, ?, ?)",
             (site_id, at.astimezone(UTC).isoformat(), actor, action, ref, json.dumps(detail)),
         )
+        if action == "note":
+            _note_notice(db, site_id, cur.lastrowid or 0, at, actor, ref, detail.get("text", ""))
     return cur.lastrowid or 0
 
 
@@ -469,6 +545,101 @@ def llm_usd(
     after = since.astimezone(UTC).isoformat() if since else None
     (usd,) = db.execute(sql, (site_id, after, run_id)).fetchone()
     return usd
+
+
+def ai_down_since(db: sqlite3.Connection, *, site_id: int) -> datetime | None:
+    """When the model calls started failing (see ai_down)."""
+    down = ai_down(db, site_id=site_id)
+    return down[1] if down else None
+
+
+def ai_down(db: sqlite3.Connection, *, site_id: int) -> tuple[int, datetime, datetime] | None:
+    """The first failed call after the newest one that worked, its time, and the time of the
+    second failure (when it became an outage: one timeout is not one). None while the
+    newest call worked, or before any call."""
+    sql = """SELECT id, ts_utc FROM llm_calls
+             WHERE site_id = ? AND output IS NULL
+             AND ts_utc > COALESCE((SELECT MAX(ts_utc) FROM llm_calls
+                                    WHERE site_id = ? AND output IS NOT NULL), '')
+             ORDER BY ts_utc, id LIMIT 2"""
+    rows = db.execute(sql, (site_id, site_id)).fetchall()
+    if len(rows) < 2:  # noqa: PLR2004
+        return None
+    return rows[0][0], datetime.fromisoformat(rows[0][1]), datetime.fromisoformat(rows[1][1])
+
+
+CallRow = tuple[int, str, str, str, int | None, int | None, float | None, int, str, bool]
+
+
+def llm_calls(db: sqlite3.Connection, *, site_id: int, since: datetime) -> list[CallRow]:
+    """Model calls since a time, oldest first, without prompt and output (Activity, S3b-4):
+    (id, run_id, agent, model, tokens_in, tokens_out, usd, latency_ms, ts_utc, worked)."""
+    sql = """SELECT id, run_id, agent, model, tokens_in, tokens_out, usd, latency_ms, ts_utc,
+                    output IS NOT NULL FROM llm_calls
+             WHERE site_id = ? AND ts_utc >= ? ORDER BY ts_utc, id"""
+    rows = db.execute(sql, (site_id, since.astimezone(UTC).isoformat()))
+    return [(*row[:9], bool(row[9])) for row in rows]
+
+
+def run_calls(
+    db: sqlite3.Connection, *, site_id: int, run_id: str
+) -> list[tuple[CallRow, str, str | None]]:
+    """One run's calls, oldest first, each with its prompt and output (the run page)."""
+    sql = """SELECT id, run_id, agent, model, tokens_in, tokens_out, usd, latency_ms, ts_utc,
+                    output IS NOT NULL, prompt, output FROM llm_calls
+             WHERE site_id = ? AND run_id = ? ORDER BY ts_utc, id"""
+    rows = db.execute(sql, (site_id, run_id))
+    return [((*row[:9], bool(row[9])), row[10], row[11]) for row in rows]
+
+
+def llm_prompts(db: sqlite3.Connection, *, call_ids: list[int]) -> dict[int, str]:
+    """Some calls' prompts by id, as saved (JSON: system and messages)."""
+    found: dict[int, str] = {}
+    for i in range(0, len(call_ids), 500):  # SQLite caps the number of ? in one query
+        part = call_ids[i : i + 500]
+        sql = f"SELECT id, prompt FROM llm_calls WHERE id IN ({', '.join('?' * len(part))})"
+        found.update(db.execute(sql, part).fetchall())
+    return found
+
+
+def llm_call_at(db: sqlite3.Connection, *, site_id: int, call_id: int) -> datetime | None:
+    """When one call of this site was made; None if there is no such call."""
+    sql = "SELECT ts_utc FROM llm_calls WHERE id = ? AND site_id = ?"
+    row = db.execute(sql, (call_id, site_id)).fetchone()
+    return datetime.fromisoformat(row[0]) if row else None
+
+
+def last_actions(db: sqlite3.Connection, *, site_id: int, refs: list[str]) -> dict[str, str]:
+    """The newest audit action of each ref (a run's id, e.g. event:12): what came of it."""
+    found: dict[str, str] = {}
+    for i in range(0, len(refs), 500):  # SQLite caps the number of ? in one query
+        part = refs[i : i + 500]
+        sql = f"""SELECT ref, action FROM audit WHERE site_id = ?
+                  AND ref IN ({", ".join("?" * len(part))}) ORDER BY id"""
+        found.update(db.execute(sql, (site_id, *part)).fetchall())
+    return found
+
+
+def events_since(
+    db: sqlite3.Connection, *, site_id: int, kinds: tuple[str, ...], since: datetime
+) -> list[tuple[int, Event]]:
+    """Events of these kinds that started since a time, as (id, event), oldest first."""
+    sql = f"""SELECT id, kind, plug_mac, start_utc, facts FROM events
+              WHERE site_id = ? AND kind IN ({", ".join("?" * len(kinds))}) AND start_utc >= ?
+              ORDER BY start_utc, id"""
+    rows = db.execute(sql, (site_id, *kinds, since.astimezone(UTC).isoformat()))
+    return [(eid, _event(*row)) for eid, *row in rows]
+
+
+def events_by_id(db: sqlite3.Connection, *, site_id: int, ids: list[int]) -> dict[int, Event]:
+    """Some events of this site by their ids."""
+    found: dict[int, Event] = {}
+    for i in range(0, len(ids), 500):  # SQLite caps the number of ? in one query
+        part = ids[i : i + 500]
+        sql = f"""SELECT id, kind, plug_mac, start_utc, facts FROM events
+                  WHERE site_id = ? AND id IN ({", ".join("?" * len(part))})"""
+        found.update((eid, _event(*row)) for eid, *row in db.execute(sql, (site_id, *part)))
+    return found
 
 
 def add_event(db: sqlite3.Connection, *, site_id: int, event: Event, dedupe: str) -> bool:
@@ -502,10 +673,15 @@ def new_events(db: sqlite3.Connection, *, site_id: int, kind: str) -> list[tuple
     return [(eid, _event(*row)) for eid, *row in db.execute(sql, (site_id, kind))]
 
 
-def event_done(db: sqlite3.Connection, *, event_id: int, status: str = "done") -> None:
-    """Mark an event handled: done (looked at) or skipped. What came of it is in audit."""
+def event_done(db: sqlite3.Connection, *, event_id: int, status: str = "done",
+               habit_id: int | None = None) -> None:  # fmt: skip
+    """Mark a new event handled: done (looked at) or skipped. What came of it is in audit.
+    A habit that explained it counts one more match, in the same transaction and only if
+    the event was still new, so a second pass over the same event never counts it twice."""
     with db:
-        db.execute("UPDATE events SET status = ? WHERE id = ?", (status, event_id))
+        sql = "UPDATE events SET status = ? WHERE id = ? AND status = 'new'"
+        if db.execute(sql, (status, event_id)).rowcount and habit_id is not None:
+            db.execute("UPDATE habits SET matched = matched + 1 WHERE id = ?", (habit_id,))
 
 
 def recent_events(
@@ -590,7 +766,7 @@ def add_habit(
 
 def habits(db: sqlite3.Connection, *, mac: str) -> list[tuple[int, Habit]]:
     """A plug's active habits as (id, habit), oldest first."""
-    sql = """SELECT id, text, days, start, end_hm, source FROM habits
+    sql = """SELECT id, text, days, start, end_hm, source, matched FROM habits
              WHERE plug_mac = ? AND ended IS NULL ORDER BY id"""
     return [(hid, Habit(*row)) for hid, *row in db.execute(sql, (mac,))]
 
@@ -621,6 +797,8 @@ def add_question(
             (site_id, event_id, mac, decision.action, decision.text, choices,
              send_at.astimezone(UTC).isoformat(), now.astimezone(UTC).isoformat()),
         )  # fmt: skip
+        _add_notice(db, site_id, send_at, "ask", "housemate", f"question:{cur.lastrowid}",
+                    decision.text, mac=mac, link=f"/activity/runs/event:{event_id}")  # fmt: skip
     return cur.lastrowid or 0
 
 
@@ -657,6 +835,8 @@ def answer_question(
         cur = db.execute("UPDATE questions SET status = 'answered', answer = ?, answered = ?"
                          " WHERE id = ? AND status = 'open'",
                          (answer, now.astimezone(UTC).isoformat(), question_id))  # fmt: skip
+        if cur.rowcount == 1:
+            _read_questions(db, now, "id = ?", (question_id,))
     return cur.rowcount == 1
 
 
@@ -665,14 +845,20 @@ def ask_again(db: sqlite3.Connection, *, question_id: int, at: datetime) -> None
     with db:
         db.execute("UPDATE questions SET status = 'open', send_at = ?, sent = NULL WHERE id = ?",
                    (at.astimezone(UTC).isoformat(), question_id))  # fmt: skip
+        db.execute("""UPDATE notices SET at = ?, read = NULL, phone = '' WHERE ref = ?
+                      AND site_id = (SELECT site_id FROM questions WHERE id = ?)""",
+                   (at.astimezone(UTC).isoformat(), f"question:{question_id}",
+                    question_id))  # fmt: skip
 
 
 def expire_questions(db: sqlite3.Connection, *, site_id: int, before: datetime) -> int:
-    """Open questions due before `before` are stale: expire them. How many."""
+    """Open questions due before `before` are stale: expire them, and read their notices.
+    How many."""
+    stale = "site_id = ? AND status = 'open' AND send_at < ?"
+    args = (site_id, before.astimezone(UTC).isoformat())
     with db:
-        cur = db.execute("UPDATE questions SET status = 'expired' WHERE site_id = ?"
-                         " AND status = 'open' AND send_at < ?",
-                         (site_id, before.astimezone(UTC).isoformat()))  # fmt: skip
+        _read_questions(db, before, stale, args)
+        cur = db.execute(f"UPDATE questions SET status = 'expired' WHERE {stale}", args)
     return cur.rowcount
 
 
@@ -698,8 +884,12 @@ def mark_sent(db: sqlite3.Connection, *, question_ids: list[int], now: datetime)
 def close_question(db: sqlite3.Connection, *, question_id: int) -> None:
     """Expire one open question: it no longer needs an answer (e.g. off by morning)."""
     with db:
-        db.execute("UPDATE questions SET status = 'expired' WHERE id = ? AND status = 'open'",
-                   (question_id,))  # fmt: skip
+        cur = db.execute("UPDATE questions SET status = 'expired' WHERE id = ? AND status = 'open'",
+                         (question_id,))  # fmt: skip
+        if cur.rowcount:
+            row = db.execute("SELECT send_at FROM questions WHERE id = ?", (question_id,))
+            _read_questions(db, datetime.fromisoformat(row.fetchone()[0]), "id = ?",
+                            (question_id,))  # fmt: skip
 
 
 def audit_since(
@@ -710,6 +900,22 @@ def audit_since(
              ORDER BY id"""
     rows = db.execute(sql, (site_id, action, since.astimezone(UTC).isoformat()))
     return [json.loads(d) for (d,) in rows]
+
+
+def notes_since(
+    db: sqlite3.Connection, *, site_id: int, since: datetime
+) -> list[tuple[datetime, str | None, str, str]]:
+    """Notes since a time, oldest first, as (when, the plug's mac or None, text, who wrote
+    it). An agent's note names its event, the Actuator's its plug, and the goal job's the
+    site. Who: "agent" (the housemate) or "code" (the hub)."""
+    sql = """SELECT a.ts_utc, COALESCE(e.plug_mac, p.mac), json_extract(a.detail, '$.text'),
+                    a.actor
+             FROM audit a
+             LEFT JOIN events e ON a.ref = 'event:' || e.id
+             LEFT JOIN plugs p ON a.ref = 'plug:' || p.name AND p.site_id = a.site_id
+             WHERE a.site_id = ? AND a.action = 'note' AND a.ts_utc >= ? ORDER BY a.id"""
+    rows = db.execute(sql, (site_id, since.astimezone(UTC).isoformat()))
+    return [(datetime.fromisoformat(ts), mac, text, who) for ts, mac, text, who in rows]
 
 
 def has_event(db: sqlite3.Connection, *, site_id: int, kind: str, since: datetime) -> bool:
@@ -803,11 +1009,13 @@ def open_assistant(db: sqlite3.Connection, *, site_id: int, now: datetime) -> in
 
 
 def add_turn(db: sqlite3.Connection, *, chat_id: int, site_id: int, role: str, text: str,
-             now: datetime) -> int:  # fmt: skip
+             now: datetime, steps: Sequence[str] = (), run_id: str = "") -> int:  # fmt: skip
+    """One message. An agent's answer keeps the tools it used and its run."""
     with db:
         at = now.astimezone(UTC).isoformat()
-        cur = db.execute("INSERT INTO chat_turns (chat_id, site_id, role, text, ts_utc)"
-                         " VALUES (?, ?, ?, ?, ?)", (chat_id, site_id, role, text, at))  # fmt: skip
+        row = (chat_id, site_id, role, text, at, json.dumps(list(steps)), run_id)
+        cur = db.execute("INSERT INTO chat_turns (chat_id, site_id, role, text, ts_utc, steps,"
+                         " run_id) VALUES (?, ?, ?, ?, ?, ?, ?)", row)  # fmt: skip
     return cur.lastrowid or 0
 
 
@@ -815,6 +1023,125 @@ def turns(db: sqlite3.Connection, *, chat_id: int) -> list[tuple[int, str, str]]
     """A chat's messages as (id, role, text), oldest first."""
     sql = "SELECT id, role, text FROM chat_turns WHERE chat_id = ? ORDER BY id"
     return [tuple(r) for r in db.execute(sql, (chat_id,))]  # type: ignore[misc]
+
+
+@dataclass(frozen=True)
+class ChatTurn:
+    """One message as the page shows it."""
+
+    role: str  # owner or agent
+    text: str
+    steps: tuple[str, ...] = ()  # the tools the agent used, in order
+    run_id: str = ""  # its run on the Activity page; "": none
+
+
+def chat_log(db: sqlite3.Connection, *, chat_id: int) -> list[ChatTurn]:
+    """A chat's messages with their steps and runs, oldest first."""
+    sql = "SELECT role, text, steps, run_id FROM chat_turns WHERE chat_id = ? ORDER BY id"
+    return [ChatTurn(role, text, tuple(json.loads(steps)), run_id)
+            for role, text, steps, run_id in db.execute(sql, (chat_id,))]  # fmt: skip
+
+
+def run_seconds(db: sqlite3.Connection, *, site_id: int, run_ids: Sequence[str]
+                ) -> dict[str, float]:  # fmt: skip
+    """Each run's model time in seconds, the sum of its calls; a run with no calls is left out."""
+    if not run_ids:
+        return {}
+    marks = ", ".join("?" * len(run_ids))  # a chat holds far fewer than SQLite's 999
+    sql = f"""SELECT run_id, SUM(latency_ms) FROM llm_calls WHERE site_id = ?
+               AND run_id IN ({marks}) GROUP BY run_id"""
+    return {run: round(ms / 1000, 1) for run, ms in db.execute(sql, (site_id, *run_ids))}
+
+
+@dataclass(frozen=True)
+class StepRow:
+    """One step of a run (ADR-012). at_ms: from the run's start. call_id: its llm_calls row,
+    for a model step. given and output: short, with addresses and secrets hidden."""
+
+    seq: int
+    kind: str  # trigger, model, tool, check, send or skip
+    name: str
+    at_ms: int
+    ms: int
+    call_id: int | None
+    status: str  # ok, error or blocked
+    given: str
+    output: str
+
+
+@dataclass(frozen=True)
+class TraceRow:
+    """One try of a run, with its steps (empty when listed without them)."""
+
+    id: int
+    run_id: str
+    agent: str
+    cause: str
+    outcome: str
+    repeats: str  # the run a skipped run repeats; "" if none
+    at: datetime
+    ms: int
+    steps: tuple[StepRow, ...] = ()
+
+
+TRACE_FIELDS = "id, run_id, agent, cause, outcome, repeats, ts_utc, ms"
+STEP_FIELDS = "seq, kind, name, at_ms, ms, call_id, status, given, output"
+
+
+def add_trace(
+    db: sqlite3.Connection, *, site_id: int, run_id: str, agent: str, cause: str, outcome: str,
+    repeats: str, at: datetime, ms: int, steps: Sequence[StepRow],
+) -> int:  # fmt: skip
+    """Keep one run try and all its steps, in one transaction; return its id."""
+    with db:
+        (tid,) = db.execute(
+            "INSERT INTO traces (site_id, run_id, agent, cause, outcome, repeats, ts_utc, ms)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+            (site_id, run_id, agent, cause, outcome, repeats, at.astimezone(UTC).isoformat(), ms),
+        ).fetchone()
+        db.executemany(
+            f"INSERT INTO steps (trace_id, {STEP_FIELDS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [(tid, *(getattr(s, f) for f in STEP_FIELDS.split(", "))) for s in steps],
+        )
+    return tid
+
+
+def _trace(row: tuple[Any, ...], steps: tuple[StepRow, ...] = ()) -> TraceRow:
+    tid, run, agent, cause, outcome, repeats, ts, ms = row
+    return TraceRow(tid, run, agent, cause, outcome, repeats, datetime.fromisoformat(ts), ms, steps)
+
+
+def run_traces(db: sqlite3.Connection, *, site_id: int, run_id: str) -> list[TraceRow]:
+    """Every try of one run, oldest first, each with its steps in order."""
+    sql = f"SELECT {TRACE_FIELDS} FROM traces WHERE site_id = ? AND run_id = ? ORDER BY ts_utc, id"
+    found = []
+    for row in db.execute(sql, (site_id, run_id)).fetchall():
+        rows = db.execute(f"SELECT {STEP_FIELDS} FROM steps WHERE trace_id = ? ORDER BY seq",
+                          (row[0],))  # fmt: skip
+        found.append(_trace(row, tuple(StepRow(*s) for s in rows)))
+    return found
+
+
+def traces_since(db: sqlite3.Connection, *, site_id: int, since: datetime) -> list[TraceRow]:
+    """Run tries since a time, oldest first, without their steps (the Activity list)."""
+    sql = f"""SELECT {TRACE_FIELDS} FROM traces WHERE site_id = ? AND ts_utc >= ?
+              ORDER BY ts_utc, id"""
+    return [_trace(r) for r in db.execute(sql, (site_id, since.astimezone(UTC).isoformat()))]
+
+
+def prune_traces(db: sqlite3.Connection, *, site_id: int, before: datetime) -> int:
+    """Delete the run tries older than `before`, with their steps; return how many."""
+    old = "SELECT id FROM traces WHERE site_id = ? AND ts_utc < ?"
+    args = (site_id, before.astimezone(UTC).isoformat())
+    with db:
+        db.execute(f"DELETE FROM steps WHERE trace_id IN ({old})", args)
+        return db.execute("DELETE FROM traces WHERE site_id = ? AND ts_utc < ?", args).rowcount
+
+
+def set_focus(db: sqlite3.Connection, *, chat_id: int, mac: str | None) -> None:
+    """The device an Ask chat is about; None: any device."""
+    with db:
+        db.execute("UPDATE chats SET plug_mac = ? WHERE id = ?", (mac, chat_id))
 
 
 def set_draft(db: sqlite3.Connection, *, chat_id: int, draft: dict[str, Any] | None) -> None:
@@ -925,10 +1252,15 @@ class PlanItem:
     was: str = ""  # the timer as it was when planned, in words ("" for an action)
     becomes: str = ""  # the timer after the change, in words
     decided: str = ""  # when it was done, said Not now to, failed or expired (UTC ISO)
+    wh: int | None = None  # Wh a month it saves (net); None for an old item with no number
+    draws: str = ""  # the watts behind the saving, in words
 
 
-PlanRow = tuple[str, str, str, str, bool, str, str]  # mac, change, why, saving, ready, was, becomes
-ITEM_FIELDS = "id, plan_id, plug_mac, change, why, saving, status, ready, was, becomes, decided"
+# mac, change, why, saving, ready, was, becomes, wh, draws
+PlanRow = tuple[str, str, str, str, bool, str, str, int | None, str]
+ITEM_FIELDS = ("id, plan_id, plug_mac, change, why, saving, status, ready, was, becomes, decided,"
+               " wh, draws")  # fmt: skip
+SAVING = re.compile(r"\b(Saves|Costs) about (\d+(?:\.\d+)?) kWh")  # an old item's words
 
 
 def add_plan(db: sqlite3.Connection, *, site_id: int, week: str, summary: str,
@@ -945,7 +1277,7 @@ def add_plan(db: sqlite3.Connection, *, site_id: int, week: str, summary: str,
                    " AND status = 'open' AND plan_id != ?",
                    (now.isoformat(), site_id, plan))  # fmt: skip
         db.executemany("INSERT INTO plan_items (plan_id, site_id, plug_mac, change, why, saving,"
-                       " ready, was, becomes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                       " ready, was, becomes, wh, draws) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                        [(plan, site_id, *item) for item in items])  # fmt: skip
     return plan
 
@@ -964,13 +1296,62 @@ def has_plan(db: sqlite3.Connection, *, site_id: int, week: str) -> bool:
 
 
 def _item(row: tuple[Any, ...]) -> PlanItem:
-    i, p, mac, c, why, saving, status, ready, was, becomes, decided = row
-    return PlanItem(i, p, mac, c, why, saving, status, bool(ready), was, becomes, decided or "")
+    i, p, mac, c, why, saving, status, ready, was, becomes, decided, wh, draws = row
+    return PlanItem(i, p, mac, c, why, saving, status, bool(ready), was, becomes, decided or "",
+                    wh, draws)  # fmt: skip
+
+
+def _columns(db: sqlite3.Connection, table: str) -> list[str]:
+    return [col[1] for col in db.execute(f"PRAGMA table_info({table})")]
+
+
+def _add_wh(db: sqlite3.Connection) -> None:
+    """Schema 17: each item's saving as a number. Older items get it from their words
+    ("Saves about 0.95 kWh": 950 Wh); words with no kWh leave it NULL. One transaction:
+    a stop half way changes nothing, and a second process waits, then finds it done."""
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        have = _columns(db, "plan_items")
+        if "wh" not in have:
+            db.execute("ALTER TABLE plan_items ADD COLUMN wh INTEGER")
+            for item, saving in db.execute("SELECT id, saving FROM plan_items").fetchall():
+                if m := SAVING.search(saving):
+                    wh = round(float(m[2]) * 1000) * (-1 if m[1] == "Costs" else 1)
+                    db.execute("UPDATE plan_items SET wh = ? WHERE id = ?", (wh, item))
+        if "draws" not in have:
+            db.execute("ALTER TABLE plan_items ADD COLUMN draws TEXT NOT NULL DEFAULT ''")
+        db.commit()
+    except BaseException:  # pragma: no cover (a disk or lock error mid-way)
+        db.rollback()
+        raise
+
+
+def _add_steps(db: sqlite3.Connection) -> None:
+    """Schema 18: each message's steps and run, empty for older ones. One locked step, as
+    in _add_wh."""
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        have = _columns(db, "chat_turns")
+        if "steps" not in have:
+            db.execute("ALTER TABLE chat_turns ADD COLUMN steps TEXT NOT NULL DEFAULT '[]'")
+        if "run_id" not in have:
+            db.execute("ALTER TABLE chat_turns ADD COLUMN run_id TEXT NOT NULL DEFAULT ''")
+        db.commit()
+    except BaseException:  # pragma: no cover (a disk or lock error mid-way)
+        db.rollback()
+        raise
 
 
 def plan_items(db: sqlite3.Connection, *, plan_id: int) -> list[PlanItem]:
     sql = f"SELECT {ITEM_FIELDS} FROM plan_items WHERE plan_id = ? ORDER BY id"
     return [_item(row) for row in db.execute(sql, (plan_id,))]
+
+
+def done_items(db: sqlite3.Connection, *, site_id: int, limit: int = 10) -> list[PlanItem]:
+    """The items done, from any plan, the last done first: the Plan page's Earlier."""
+    sql = f"""SELECT {ITEM_FIELDS} FROM plan_items WHERE site_id = ? AND status = 'done'
+              ORDER BY decided DESC, id DESC LIMIT ?"""
+    return [_item(row) for row in db.execute(sql, (site_id, limit))]
 
 
 def plan_item(db: sqlite3.Connection, *, site_id: int, item_id: int) -> PlanItem | None:
@@ -987,6 +1368,22 @@ def decide_item(db: sqlite3.Connection, *, item_id: int, status: str, now: datet
         cur = db.execute("UPDATE plan_items SET status = ?, decided = ?, reason = ? WHERE id = ?"
                          " AND status = 'open'",
                          (status, now.isoformat(), reason, item_id))  # fmt: skip
+    return cur.rowcount == 1
+
+
+def set_item_result(db: sqlite3.Connection, *, item_id: int, change: str, wh: int | None,
+                    becomes: str, draws: str) -> None:  # fmt: skip
+    """What was really done for an item, when the chat changed it before Use this."""
+    with db:
+        db.execute("UPDATE plan_items SET change = ?, wh = ?, becomes = ?, draws = ? WHERE id = ?",
+                   (change, wh, becomes, draws, item_id))  # fmt: skip
+
+
+def reopen_item(db: sqlite3.Connection, *, site_id: int, item_id: int) -> bool:
+    """A done item back to open, after its timer change was undone. False if not done."""
+    with db:
+        cur = db.execute("UPDATE plan_items SET status = 'open', decided = NULL WHERE id = ?"
+                         " AND site_id = ? AND status = 'done'", (item_id, site_id))  # fmt: skip
     return cur.rowcount == 1
 
 
@@ -1026,8 +1423,385 @@ def setting(db: sqlite3.Connection, *, site_id: int, key: str) -> str | None:
     return row[0] if row else None
 
 
+def access_limits(db: sqlite3.Connection, *, site_id: int) -> dict[str, str]:
+    """The owner's access limits set in the app, as {mac: level}. See limits.py."""
+    sql = "SELECT key, value FROM settings WHERE site_id = ? AND key LIKE 'access:%'"
+    return {key.removeprefix("access:"): value for key, value in db.execute(sql, (site_id,))}
+
+
+def set_access_limit(
+    db: sqlite3.Connection, *, site_id: int, mac: str, level: str | None, now: datetime
+) -> None:
+    """Lower a device's access in the app; None goes back to what config.toml says. Audited."""
+    with db:
+        if level is None:
+            db.execute("DELETE FROM settings WHERE site_id = ? AND key = ?",
+                       (site_id, f"access:{mac}"))  # fmt: skip
+        else:
+            db.execute("INSERT INTO settings (site_id, key, value) VALUES (?, ?, ?)"
+                       " ON CONFLICT (site_id, key) DO UPDATE SET value = excluded.value",
+                       (site_id, f"access:{mac}", level))  # fmt: skip
+    add_audit(db, site_id=site_id, at=now, actor="owner", action="access_limit",
+              ref=f"plug_mac:{mac}", detail={"level": level or "config"})  # fmt: skip
+
+
 def set_setting(db: sqlite3.Connection, *, site_id: int, key: str, value: str) -> None:
     with db:
         db.execute("INSERT INTO settings (site_id, key, value) VALUES (?, ?, ?)"
                    " ON CONFLICT (site_id, key) DO UPDATE SET value = excluded.value",
                    (site_id, key, value))  # fmt: skip
+
+
+# notices (UI v2 S6b): each thing told to the owner, read in the app or from the phone
+
+
+@dataclass(frozen=True)
+class Notice:
+    id: int
+    at: datetime
+    kind: str  # ask, alert, plan or note
+    agent: str  # housemate, planner or hub
+    mac: str | None
+    title: str  # "": the device's name
+    text: str
+    link: str
+    ref: str
+    phone: str  # "": not decided yet; "sent"; "app": kept in the app only
+    read: datetime | None
+
+
+NOTICE = "SELECT id, at, kind, agent, plug_mac, title, text, link, ref, phone, read FROM notices"
+NOTE_LINKS = {"site": "/plan", "settings": "/settings"}  # a whole-home note opens this page
+
+
+def add_notice(
+    db: sqlite3.Connection, *, site_id: int, at: datetime, kind: str, agent: str, ref: str,
+    text: str, title: str = "", mac: str | None = None, link: str = "",
+) -> int | None:  # fmt: skip
+    """Keep a notice; its id. None: this ref has one already."""
+    with db:
+        return _add_notice(db, site_id, at, kind, agent, ref, text, title=title, mac=mac,
+                           link=link)  # fmt: skip
+
+
+def _add_notice(
+    db: sqlite3.Connection, site_id: int, at: datetime, kind: str, agent: str, ref: str,
+    text: str, *, title: str = "", mac: str | None = None, link: str = "", read: str | None = None,
+) -> int | None:  # fmt: skip
+    row = db.execute(
+        "INSERT OR IGNORE INTO notices (site_id, at, kind, agent, plug_mac, title, text, link,"
+        " ref, read) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+        (site_id, at.astimezone(UTC).isoformat(), kind, agent, mac, title, text, link, ref, read),
+    ).fetchone()  # fmt: skip
+    return row[0] if row else None
+
+
+def _note_notice(db: sqlite3.Connection, site_id: int, audit_id: int, at: datetime, actor: str,
+                 ref: str, text: str, read: str | None = None) -> None:  # fmt: skip
+    """A note as a notice: the housemate's opens its run, a plug's its device, the rest
+    their page. Its device comes from its event or its plug."""
+    kind, _, key = ref.partition(":")
+    mac, link = None, NOTE_LINKS.get(ref, "")
+    if kind == "event":
+        row = db.execute("SELECT plug_mac FROM events WHERE id = ?", (key,)).fetchone()
+        mac, link = row and row[0], f"/activity/runs/{ref}"
+    elif kind == "plug":
+        row = db.execute("SELECT mac FROM plugs WHERE name = ? AND site_id = ?",
+                         (key, site_id)).fetchone()  # fmt: skip
+        mac, link = row and row[0], f"/devices/{key}"
+    _add_notice(db, site_id, at, "note", "housemate" if actor == "agent" else "hub",
+                f"audit:{audit_id}", text, mac=mac, link=link, read=read)  # fmt: skip
+
+
+def _read_questions(db: sqlite3.Connection, at: datetime, where: str, args: Sequence[Any]
+                    ) -> None:  # fmt: skip
+    """Read the notices of the questions that match `where`: they need no answer now."""
+    db.execute(f"""UPDATE notices SET read = ? WHERE read IS NULL AND ref IN
+                   (SELECT 'question:' || id FROM questions WHERE {where})""",
+               (at.astimezone(UTC).isoformat(), *args))  # fmt: skip
+
+
+def _copy_notices(db: sqlite3.Connection) -> None:
+    """Schema 20: the open questions and the last day's notes become notices; notes from
+    before the owner last opened the bell are read already."""
+    now = datetime.now(UTC)
+    with db:
+        for site_id, qid, eid, mac, text, send_at in db.execute(
+            "SELECT site_id, id, event_id, plug_mac, text, send_at FROM questions"
+            " WHERE status = 'open'"
+        ).fetchall():  # fmt: skip
+            _add_notice(db, site_id, datetime.fromisoformat(send_at), "ask", "housemate",
+                        f"question:{qid}", text, mac=mac,
+                        link=f"/activity/runs/event:{eid}")  # fmt: skip
+        for aid, site_id, ts, actor, ref, text, seen in db.execute(
+            """SELECT a.id, a.site_id, a.ts_utc, a.actor, a.ref, json_extract(a.detail, '$.text'),
+                      s.value FROM audit a
+               LEFT JOIN settings s ON s.site_id = a.site_id AND s.key = 'notifications_seen'
+               WHERE a.action = 'note' AND a.ts_utc >= ?""",
+            ((now - timedelta(days=1)).isoformat(),),
+        ).fetchall():  # fmt: skip
+            read = seen if seen and seen >= ts else None
+            _note_notice(db, site_id, aid, datetime.fromisoformat(ts), actor, ref, text or "",
+                         read)  # fmt: skip
+
+
+def notices(db: sqlite3.Connection, *, site_id: int, now: datetime, kind: str | None = None,
+            limit: int = 200) -> list[Notice]:  # fmt: skip
+    """Notices due by now, newest first: all, or one kind."""
+    sql = f"""{NOTICE} WHERE site_id = ? AND at <= ? AND kind = COALESCE(?, kind)
+              ORDER BY at DESC, id DESC LIMIT ?"""
+    return [_notice(row) for row in db.execute(sql, (site_id, now.astimezone(UTC).isoformat(),
+                                                      kind, limit))]  # fmt: skip
+
+
+def _notice(row: tuple[Any, ...]) -> Notice:
+    nid, at, kind, agent, mac, title, text, link, ref, phone, read = row
+    return Notice(nid, datetime.fromisoformat(at), kind, agent, mac, title, text, link, ref,
+                  phone, datetime.fromisoformat(read) if read else None)  # fmt: skip
+
+
+def unread_notices(db: sqlite3.Connection, *, site_id: int, now: datetime) -> int:
+    """The bell: notices due by now that the owner has not read."""
+    sql = "SELECT COUNT(*) FROM notices WHERE site_id = ? AND at <= ? AND read IS NULL"
+    return db.execute(sql, (site_id, now.astimezone(UTC).isoformat())).fetchone()[0]
+
+
+def read_notices(db: sqlite3.Connection, *, site_id: int, now: datetime,
+                 ids: Sequence[int] | None = None) -> int:  # fmt: skip
+    """Mark these notices read (None: every one due by now); how many were unread."""
+    sql = "UPDATE notices SET read = ? WHERE site_id = ? AND read IS NULL AND at <= ?"
+    args: list[Any] = [now.astimezone(UTC).isoformat(), site_id, now.astimezone(UTC).isoformat()]
+    if ids is not None and not ids:
+        return 0
+    if ids is not None:
+        sql += f" AND id IN ({', '.join('?' * len(ids))})"
+        args += ids
+    with db:
+        return db.execute(sql, args).rowcount
+
+
+def notice_ids(db: sqlite3.Connection, *, site_id: int, refs: Sequence[str]) -> list[int]:
+    """The ids of the notices with these refs, in id order."""
+    if not refs:
+        return []
+    sql = f"SELECT id FROM notices WHERE site_id = ? AND ref IN ({', '.join('?' * len(refs))})"
+    return sorted(i for (i,) in db.execute(sql, (site_id, *refs)))
+
+
+def notices_by_id(db: sqlite3.Connection, *, site_id: int, ids: Sequence[int]) -> list[Notice]:
+    sql = f"{NOTICE} WHERE site_id = ? AND id IN ({', '.join('?' * len(ids))}) ORDER BY id"
+    return [_notice(row) for row in db.execute(sql, (site_id, *ids))]
+
+
+def pending_notices(db: sqlite3.Connection, *, site_id: int, kinds: Sequence[str]
+                    ) -> list[Notice]:  # fmt: skip
+    """Notices of these kinds not yet sent to the phone or kept in the app, oldest first."""
+    sql = f"""{NOTICE} WHERE site_id = ? AND phone = '' AND kind IN ({", ".join("?" * len(kinds))})
+              ORDER BY at, id"""
+    return [_notice(row) for row in db.execute(sql, (site_id, *kinds))]
+
+
+def set_phone(db: sqlite3.Connection, *, ids: Sequence[int], phone: str) -> None:
+    """Sent to the phone ("sent"), or kept in the app only ("app")."""
+    with db:
+        db.executemany("UPDATE notices SET phone = ? WHERE id = ?", [(phone, i) for i in ids])
+
+
+def prune_notices(db: sqlite3.Connection, *, site_id: int, before: datetime) -> int:
+    with db:
+        return db.execute("DELETE FROM notices WHERE site_id = ? AND at < ?",
+                          (site_id, before.astimezone(UTC).isoformat())).rowcount  # fmt: skip
+
+
+# groups on the Devices page (UI v2 S3b-2): the owner's names and order
+
+
+OTHER = "Other"  # the group for devices with no room on their card
+NAME_MAX = 40
+
+
+@dataclass(frozen=True)
+class Group:
+    id: int
+    name: str
+    macs: list[str]  # its plugs, in the owner's order
+
+
+def groups(db: sqlite3.Connection, *, site_id: int) -> list[Group]:
+    """The site's groups in order, each with its plugs in order."""
+    rows = db.execute("SELECT id, name FROM groups WHERE site_id = ? ORDER BY pos, id",
+                      (site_id,)).fetchall()  # fmt: skip
+    out = [Group(gid, name, []) for gid, name in rows]
+    by_id = {g.id: g for g in out}
+    sql = """SELECT p.group_id, p.plug_mac FROM group_plugs p JOIN groups g ON g.id = p.group_id
+             WHERE g.site_id = ? ORDER BY p.pos, p.plug_mac"""
+    for gid, mac in db.execute(sql, (site_id,)):
+        by_id[gid].macs.append(mac)
+    return out
+
+
+def place(db: sqlite3.Connection, *, site_id: int, rooms: dict[str, str]) -> None:
+    """Put each plug that is in no group yet into the group named like its card's room (any
+    case), else into "Other". The first time, this makes the groups: rooms A to Z, then
+    Other. Later, a missing group is added at the end. `rooms` is {mac: room}, in order, and
+    is every plug shown: a plug left out (gone from config.toml) leaves its group, so a group
+    never looks empty while it holds a hidden plug. One write transaction, so two first
+    opens at once cannot both make the groups."""
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        have = groups(db, site_id=site_id)
+        gone = [mac for g in have for mac in g.macs if mac not in rooms]
+        db.executemany("DELETE FROM group_plugs WHERE plug_mac = ?", [(m,) for m in gone])
+        placed = {mac for g in have for mac in g.macs}
+        new = [mac for mac in rooms if mac not in placed]
+        names = {mac: _title(" ".join(rooms[mac].split())[:NAME_MAX]) or OTHER for mac in new}
+        ids = {g.name.casefold(): g.id for g in have}
+        if not have:  # the first open: every room in order (one per name, any case), Other last
+            firsts = {n.casefold(): n for n in reversed(names.values()) if n != OTHER}
+            for key in sorted(firsts):
+                ids[key] = _insert_group(db, site_id, firsts[key])
+        for mac in new:
+            key = names[mac].casefold()
+            if key not in ids:
+                ids[key] = _insert_group(db, site_id, names[mac])
+            db.execute("INSERT INTO group_plugs (plug_mac, group_id, pos) VALUES (?, ?,"
+                       " (SELECT COALESCE(MAX(pos), -1) + 1 FROM group_plugs WHERE group_id = ?))",
+                       (mac, ids[key], ids[key]))  # fmt: skip
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
+
+
+def add_group(db: sqlite3.Connection, *, site_id: int, name: str) -> int:
+    """A new empty group at the end. ValueError if the name is blank, too long or taken."""
+    name = _name_ok(db, site_id, name, skip=None)
+    with db:
+        return _insert_group(db, site_id, name)
+
+
+def rename_group(db: sqlite3.Connection, *, site_id: int, group_id: int, name: str) -> None:
+    """KeyError if the group is not this site's; ValueError as for add_group."""
+    _group(db, site_id, group_id)
+    name = _name_ok(db, site_id, name, skip=group_id)
+    with db:
+        db.execute("UPDATE groups SET name = ? WHERE id = ?", (name, group_id))
+
+
+def remove_group(db: sqlite3.Connection, *, site_id: int, group_id: int) -> bool:
+    """Remove a group with no devices. False if it has some, or is not this site's."""
+    with db:
+        cur = db.execute("DELETE FROM groups WHERE id = ? AND site_id = ? AND NOT EXISTS"
+                         " (SELECT 1 FROM group_plugs WHERE group_id = groups.id)",
+                         (group_id, site_id))  # fmt: skip
+    return cur.rowcount == 1
+
+
+def move_plug(db: sqlite3.Connection, *, site_id: int, mac: str, group_id: int,
+              before: str | None) -> None:  # fmt: skip
+    """Put a plug into a group, just before another plug there, or last with None. It leaves
+    the group it was in. KeyError for a group, plug or `before` that is not there."""
+    _group(db, site_id, group_id)
+    if mac not in plug_macs(db, site_id=site_id).values():
+        raise KeyError(mac)
+    sql = "SELECT plug_mac FROM group_plugs WHERE group_id = ? ORDER BY pos, plug_mac"
+    order = [m for (m,) in db.execute(sql, (group_id,)) if m != mac]
+    if before is not None and before not in order:
+        if before == mac:
+            return  # dropped on itself
+        raise KeyError(before)
+    order.insert(len(order) if before is None else order.index(before), mac)
+    with db:
+        db.execute("DELETE FROM group_plugs WHERE plug_mac = ?", (mac,))
+        db.executemany("INSERT INTO group_plugs (plug_mac, group_id, pos) VALUES (?, ?, ?)"
+                       " ON CONFLICT (plug_mac) DO UPDATE SET pos = excluded.pos",
+                       [(m, group_id, i) for i, m in enumerate(order)])  # fmt: skip
+
+
+def move_group(db: sqlite3.Connection, *, site_id: int, group_id: int, before: int | None) -> None:
+    """Put a whole group just before another one, or last with None. KeyError if either
+    is not this site's."""
+    order = [g.id for g in groups(db, site_id=site_id)]
+    if group_id not in order or (before is not None and before not in order):
+        raise KeyError(group_id)
+    if before == group_id:
+        return
+    order.remove(group_id)
+    order.insert(len(order) if before is None else order.index(before), group_id)
+    with db:
+        db.executemany("UPDATE groups SET pos = ? WHERE id = ?",
+                       [(i, gid) for i, gid in enumerate(order)])  # fmt: skip
+
+
+def step_plug(db: sqlite3.Connection, *, site_id: int, mac: str, up: bool) -> None:
+    """Move a plug one place up or down: the up and down buttons, for keyboards and any
+    phone. At the top or bottom of its group it goes into the group above or below. KeyError
+    if the plug is in no group."""
+    gs = groups(db, site_id=site_id)
+    gi = next((i for i, g in enumerate(gs) if mac in g.macs), None)
+    if gi is None:
+        raise KeyError(mac)
+    macs = gs[gi].macs
+    at = macs.index(mac)
+    if up and at > 0:
+        move_plug(db, site_id=site_id, mac=mac, group_id=gs[gi].id, before=macs[at - 1])
+    elif up and gi > 0:
+        move_plug(db, site_id=site_id, mac=mac, group_id=gs[gi - 1].id, before=None)
+    elif not up and at < len(macs) - 1:
+        after = macs[at + 2] if at + 2 < len(macs) else None
+        move_plug(db, site_id=site_id, mac=mac, group_id=gs[gi].id, before=after)
+    elif not up and gi < len(gs) - 1:
+        below = gs[gi + 1]
+        move_plug(db, site_id=site_id, mac=mac, group_id=below.id,
+                  before=below.macs[0] if below.macs else None)  # fmt: skip
+
+
+def step_group(db: sqlite3.Connection, *, site_id: int, group_id: int, up: bool) -> None:
+    """Move a group one place up or down; it stays put at the ends. KeyError if not found."""
+    order = [g.id for g in groups(db, site_id=site_id)]
+    if group_id not in order:
+        raise KeyError(group_id)
+    at = order.index(group_id)
+    if up and at > 0:
+        move_group(db, site_id=site_id, group_id=group_id, before=order[at - 1])
+    elif not up and at < len(order) - 1:
+        after = order[at + 2] if at + 2 < len(order) else None
+        move_group(db, site_id=site_id, group_id=group_id, before=after)
+
+
+def last_switch(db: sqlite3.Connection, *, site_id: int, plug: str) -> tuple[datetime, bool] | None:
+    """When Wattsitter last switched this plug, and to on (True) or off. None if never."""
+    sql = """SELECT ts_utc, json_extract(detail, '$.does') FROM audit
+             WHERE site_id = ? AND action = 'write' AND ref = ?
+             AND json_extract(detail, '$.does') IN ('switch_on', 'switch_off')
+             ORDER BY ts_utc DESC LIMIT 1"""
+    row = db.execute(sql, (site_id, f"plug:{plug}")).fetchone()
+    return (datetime.fromisoformat(row[0]), row[1] == "switch_on") if row else None
+
+
+def _insert_group(db: sqlite3.Connection, site_id: int, name: str) -> int:
+    cur = db.execute("INSERT INTO groups (site_id, name, pos) VALUES (?, ?,"
+                     " (SELECT COALESCE(MAX(pos), -1) + 1 FROM groups WHERE site_id = ?))",
+                     (site_id, name, site_id))  # fmt: skip
+    return cur.lastrowid or 0
+
+
+def _group(db: sqlite3.Connection, site_id: int, group_id: int) -> None:
+    row = db.execute("SELECT 1 FROM groups WHERE id = ? AND site_id = ?", (group_id, site_id))
+    if row.fetchone() is None:
+        raise KeyError(group_id)
+
+
+def _name_ok(db: sqlite3.Connection, site_id: int, name: str, *, skip: int | None) -> str:
+    name = " ".join(name.split())
+    if not 0 < len(name) <= NAME_MAX:
+        raise ValueError(f"A group name is 1 to {NAME_MAX} letters")
+    for gid, other in db.execute("SELECT id, name FROM groups WHERE site_id = ?", (site_id,)):
+        if gid != skip and other.casefold() == name.casefold():
+            raise ValueError(f"There is a group called {other} already")
+    return name
+
+
+def _title(room: str) -> str:
+    """A room as a group name: its first letter in capitals, "living room" to "Living room"."""
+    return room[:1].upper() + room[1:]

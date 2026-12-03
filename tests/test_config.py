@@ -240,3 +240,18 @@ def test_the_secret_file_is_made_once_and_only_the_owner_can_read_it(tmp_path, m
     first = config.secret(c)
     assert len(first) == 64 and config.secret(c) == first
     assert oct((tmp_path / "secret").stat().st_mode)[-3:] == "600"
+
+
+def test_rates_per_kwh_come_from_the_tariff_and_the_carbon_factor():
+    from dataclasses import replace  # noqa: PLC0415
+
+    cfg = config.load(EXAMPLE)
+    r = config.rates(cfg)  # 150 kWh a month: the last unit is in the 50 LKR band, levy 2.5%
+    assert r.lkr == pytest.approx(50 / 0.975) and r.kg == 0.4242
+    assert config.rates(replace(cfg, tariff=None, factor=None)) == config.Rates(None, None)
+    tou = TimeOfUse((Period("05:30", 30.0), Period("18:30", 60.0), Period("22:30", 20.0)))
+    by_hours = (13 * 30 + 4 * 60 + 7 * 20) / 24  # each rate for the hours it runs
+    assert config.rates(replace(cfg, tariff=tou, levy=0.0)).lkr == pytest.approx(by_hours)
+    # the band the month sits in, never a fixed charge or the move to the next schedule
+    for month, band in ((60, 20.0), (61, 40.0), (91, 50.0), (0, 10.0)):
+        assert config.rates(replace(cfg, month_kwh=month)).lkr == pytest.approx(band / 0.975)

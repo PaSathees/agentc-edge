@@ -121,8 +121,9 @@ class Draft:
         return cls(**{**raw, "change": change, "habit": habit})
 
 
-def brief(t: PlanTools) -> str:
-    """What the agent reads first, written by code: the time, the month, every device."""
+def brief(t: PlanTools, device: str = "") -> str:
+    """What the agent reads first, written by code: the time, the month, every device, and
+    the device the chat is about, if any."""
     b = t.base
     status = goal.status(b.energy, b.cfg, now=b.now)
     zone = ZoneInfo(b.cfg.tz)
@@ -140,6 +141,8 @@ def brief(t: PlanTools) -> str:
         timers = [f"timer {x.slot}: {describe(x)}" for x in store.load_timers(b.app, mac=mac)
                   if x.enable] or ["no timers"]  # fmt: skip
         lines.append(f"- {dev.name} ({can}{must}): {'; '.join(timers)}")
+    if device:
+        lines.append(f'The owner opened this chat about {device}: "it" and "this" mean {device}.')
     return "\n".join(lines)
 
 
@@ -219,10 +222,11 @@ def _habit(raw: dict[str, Any], plug: str, name: str) -> Draft:
 
 def reply(talk: list[tuple[str, str]], *, tools: PlanTools, llm: Llm, run_id: str,
           on_event: loop.Event | None = None,
-          earlier: Sequence[tuple[str, str]] = ()) -> loop.Reply:  # fmt: skip
-    """The Assistant's answer to the owner's last message. Raises OverBudget or Unreachable."""
+          earlier: Sequence[tuple[str, str]] = (), device: str = "") -> loop.Reply:  # fmt: skip
+    """The Assistant's answer to the owner's last message. device: the one the chat is
+    about, "" for any. Raises OverBudget or Unreachable."""
     names = [config.device(tools.base.cfg, p).name for p in tools.base.cfg.plugs]
-    spec = loop.Spec("assistant", VERSION, SYSTEM, TIER, TOOLS, brief(tools),
+    spec = loop.Spec("assistant", VERSION, SYSTEM, TIER, TOOLS, brief(tools, device),
                      lambda raw: parse(raw, tools), names, STEPS,
                      {"try_change": lambda raw: try_change(raw, tools),
                       "month": lambda _raw: month(tools)},

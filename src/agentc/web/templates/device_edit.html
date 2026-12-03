@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{#- Edit a device's card (Minimal, S3b-3): Cancel, the title and Save on top; what the owner
+    may change; the name and plug come from config.toml, so they show without a field. -#}
+{% block main %}
+<div class="device-page device-edit">
+<div class="edit-bar"><a class="cancel" href="/devices/{{ plug }}">Cancel</a><h1>Edit {{ name }}</h1><button class="btn btn-primary" form="card">{{ icon("check") }}Save</button></div>
+<form id="card" class="card list fields" method="post" action="/devices/{{ plug }}/card">
+  <input type="hidden" name="tok" value="{{ card_tok }}">
+  <div class="fld"><label for="kind">Type</label>
+    <select id="kind" name="kind" class="in">{% for k in kinds %}<option value="{{ k }}"{% if k == card.kind %} selected{% endif %}>{{ k }}</option>{% endfor %}</select>
+    <span class="caption">Sets its colour and icon, and what is safe to switch.</span></div>
+  <div class="fld"><label for="room">Room</label><input id="room" name="room" class="in" maxlength="200" value="{{ card.room }}"></div>
+  <div class="fld"><label for="what">What is plugged in</label><textarea id="what" name="what" class="in" rows="3" maxlength="200">{{ card.what }}</textarea></div>
+  <div class="fld"><label for="notes">Notes</label><textarea id="notes" name="notes" class="in" rows="3" maxlength="200">{{ card.notes }}</textarea></div>
+  <div class="fld"><label for="must_run">Must stay on</label>
+    <select id="must_run" name="must_run" class="in">
+      <option value="auto"{% if card.must_run is none %} selected{% endif %}>From its type</option>
+      <option value="yes"{% if card.must_run == true %} selected{% endif %}>Yes: Wattsitter never switches it off</option>
+      <option value="no"{% if card.must_run == false %} selected{% endif %}>No</option>
+    </select></div>
+</form>
+<section class="card list about">
+  <div class="arow"><span class="k">Name</span><span class="v">{{ name }}<span class="caption">set in config.toml</span></span></div>
+  <div class="arow"><span class="k">Plug</span><span class="v">{{ plug }} · {{ ip }}<span class="caption">set in config.toml</span></span></div>
+</section>
+<a class="btn btn-secondary by-chat" href="/setup/{{ plug }}">{{ icon("ask") }}Or tell it by chat</a>
+</div>
+{% endblock %}
