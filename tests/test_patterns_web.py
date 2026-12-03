@@ -195,7 +195,9 @@ def test_home_links_patterns_and_loads_them_only_on_a_wide_screen(client):  # no
     c, _, _ = client
     page = c.get("/").text
     assert 'href="/patterns"' in page
-    assert 'hx-get="/patterns"' in page and "matchMedia('(min-width: 768px)')" in page
+    assert '<div class="patterns-slot"></div>' in page and "/static/home.js" in page
+    home_js = (Path(__file__).parent.parent / "src/wattsitter/web/static/home.js").read_text()
+    assert '"/patterns"' in home_js and 'matchMedia("(min-width: 768px)")' in home_js
 
 
 def test_webpatterns_hours_lists_at_most_4(client):  # noqa: F811

@@ -8,6 +8,8 @@ x-wattsitter: &wattsitter
   network_mode: host
   restart: unless-stopped
   user: "${WATTSITTER_UID:-1000}:${WATTSITTER_GID:-1000}"  # the files in ./data stay yours
+  cap_drop: [ALL]  # no extra Linux powers: the app needs none (SECURITY.md)
+  security_opt: [no-new-privileges:true]
   env_file: [{path: .env, required: false}]
   volumes:
     - type: bind  # config.toml must exist first: else Docker would make an empty folder
@@ -34,16 +36,21 @@ services:
                  "--no-proxy-headers"]
 
   ntfy:  # push messages to the phone, on port 8090; iOS gets only a message id via ntfy.sh
-    image: binwiederhier/ntfy:v2.11.0
+    image: binwiederhier/ntfy:v2.38.1  # 2.22.0 fixed a critical hole (SECURITY.md)
     network_mode: host
     restart: unless-stopped
     user: "${WATTSITTER_UID:-1000}:${WATTSITTER_GID:-1000}"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     environment:  # only what ntfy needs: never the whole .env, which holds the API key
       WATTSITTER_HUB: "${WATTSITTER_HUB:-}"
       NTFY_LISTEN_HTTP: ":8090"
       NTFY_CACHE_FILE: /data/ntfy.db
-    volumes:
-      - ${WATTSITTER_DATA_DIR:-./data}:/data
+    volumes:  # its own folder only: never the secret, app.db or the readings (SECURITY.md)
+      - type: bind  # made first (docs/setup.md): else Docker would make it, owned by root
+        source: ${WATTSITTER_DATA_DIR:-./data}/ntfy
+        target: /data
+        bind: {create_host_path: false}
     # its own address as the phone sees it, from WATTSITTER_HUB (port 8090, or 8443 behind
     # Tailscale Serve); the iOS relay needs that address, so it is set only with it
     entrypoint: ["/bin/sh", "-c"]

@@ -75,7 +75,7 @@
 
 <p class="grp">You</p>
 <div class="rows">
-  <div class="row set"><span class="main">Signed in<span class="caption">{{ who[0] }}</span></span>{% if who[1] %}<form method="post" action="/logout"><input type="hidden" name="tok" value="{{ out_tok }}"><button class="btn btn-secondary">Sign out</button></form>{% endif %}</div>
+  <div class="row set"><span class="main">Signed in<span class="caption">{{ who[0] }}</span>{% if short %}<span class="caption warn">Your password is under 12 characters, so it is easy to guess. Set a longer one in .env (openssl rand -base64 18 makes one).</span>{% endif %}</span>{% if who[1] %}<form method="post" action="/logout"><input type="hidden" name="tok" value="{{ out_tok }}"><button class="btn btn-secondary">Sign out</button></form>{% endif %}</div>
   <div class="row set"><span class="main">Version<span class="caption">Wattsitter {{ version }} · {{ up }}</span></span></div>
 </div>
 </div>
