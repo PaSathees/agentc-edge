@@ -160,7 +160,7 @@ def test_a_row_shows_its_next_timer_with_days_and_the_count_of_the_rest(client):
     reading(0.2)
     page = " ".join(c.get("/setup").text.split())
     assert 'aria-label="on at"' in page and "07:30 weekdays" in page
-    assert '<span class="more">+1</span>' in page and 'aria-label="off"' in page
+    assert '<span class="more">+1 more</span>' in page and 'aria-label="off"' in page
     db.execute("UPDATE plugs SET timers_on = 0")  # the plug's Timers switch is off
     db.commit()
     page = " ".join(c.get("/setup").text.split())

@@ -590,7 +590,8 @@ def _run_row(run: Run, title: str, actions: dict[str, str]) -> dict[str, Any]:
             *([f"{bad} failed"] if bad and run.calls[-1].ok else []),
         ]
     return {"at": run.start, "kind": "run", "href": run.run_id, "animal": run.animal,
-            "title": title, "line": " · ".join(parts), "chip": chip, "look": look}  # fmt: skip
+            "title": title, "line": " · ".join(parts), "bits": parts, "chip": chip,
+            "look": look}  # fmt: skip
 
 
 def _outage_row(o: Outage, now: datetime, zone: ZoneInfo) -> dict[str, Any]:

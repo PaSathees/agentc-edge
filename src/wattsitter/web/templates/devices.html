@@ -22,7 +22,7 @@
       {%- set l = t.line %}
       {% if l.kind == "warn" %}<span class="caption warn">{{ l.text }}</span>
       {% elif l.kind == "countdown" %}<span class="caption sch countdown">{{ icon("clock", "i i-xs") }}{{ l.text }}</span>
-      {% elif l.kind == "timer" %}<span class="caption sch">{{ icon("power" if l.on else "power-off", "i i-xs " ~ ("on" if l.on else "off"), "on at" if l.on else "off at") }}{{ l.time }} {{ l.days }}{% if l.more %}<span class="more">+{{ l.more }}</span>{% endif %}</span>
+      {% elif l.kind == "timer" %}<span class="caption sch">Next: {{ icon("power" if l.on else "power-off", "i i-xs " ~ ("on" if l.on else "off"), "on at" if l.on else "off at") }}{{ l.time }} {{ l.days }}{% if l.more %}<span class="more">+{{ l.more }} more</span>{% endif %}</span>
       {% else %}<span class="caption">{{ l.text }}</span>{% endif %}
     </a>
     <span class="num w{% if not t.watts %} idle{% endif %}">{% if t.watts is none %}–{% else %}{{ "%.0f" | format(t.watts) }} W{% endif %}</span>

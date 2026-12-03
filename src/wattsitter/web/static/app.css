@@ -46,14 +46,17 @@ main { width: 100%; max-width: 720px; margin: 0 auto; padding: 16px;
   font-size: 13px; line-height: 16px; text-align: center; border: 2px solid var(--ground); }
 @media (min-width: 768px) { .bell { top: 18px; right: 24px; } }
 body.chat-page .bell { display: none; }  /* chats have their own bar and menu there */
-/* F3: Settings beside the bell on a phone; the sidebar has it on a desktop */
+/* F3: Settings beside the bell on a phone; the sidebar has it on a desktop. Titles leave
+   room for both icons (--top-icons). */
+:root { --top-icons: 104px; }
+@media (min-width: 768px) { :root { --top-icons: 52px; } }
 .gear { position: absolute; top: max(14px, env(safe-area-inset-top)); right: calc(16px + var(--touch));
   z-index: 4; width: var(--touch); height: var(--touch); border-radius: 50%; display: flex;
   align-items: center; justify-content: center; color: var(--ink); }
 .gear[aria-current="page"] { background: var(--green-tint); color: var(--green); }
 @media (min-width: 768px) { .gear { display: none; } }
 body.chat-page .gear { display: none; }
-main > h1:first-child { padding-right: 52px; }
+main > h1:first-child { padding-right: var(--top-icons); }
 @media (min-width: 768px) { main { padding: 24px 32px 48px; } }
 
 h1 { font: 700 26px/32px var(--font-display); margin: 8px 0 16px; text-wrap: balance; }
@@ -160,7 +163,7 @@ footer.msgbar textarea { flex: 1; min-width: 0; font: 400 16px/22px var(--font-s
 .home h1, .home h2 { margin: 0; }
 .home .card { display: flex; margin: 0; border-radius: 20px; }
 .brandline { display: flex; align-items: center; gap: 10px; min-height: var(--touch);
-  padding-right: 52px; font: 700 24px/30px var(--font-display); letter-spacing: -0.5px; }
+  padding-right: var(--top-icons); font: 700 24px/30px var(--font-display); letter-spacing: -0.5px; }
 .brandline img { border-radius: 9px; }
 .grp { margin: 6px 0 0 !important; font: 600 13px/18px var(--font-sans) !important;
   color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.5px; }
@@ -251,7 +254,7 @@ footer.msgbar textarea { flex: 1; min-width: 0; font: 400 16px/22px var(--font-s
 /* Devices (Minimal, S3b-2): compact rows by group, colour only on the icons; the Settings
    rows on top; Edit groups with grips and arrows; Settings with locks on config items */
 .devices { gap: 12px; }
-.devices .title-row { padding-right: 52px; }  /* the bell sits top right */
+.devices .title-row { padding-right: var(--top-icons); }  /* the bell sits top right */
 .devices .title-row .caption b { color: var(--ink); font-size: 15px; }
 .devices .grp { margin: 4px 0 0 !important; }
 .setrows { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
@@ -328,7 +331,7 @@ footer.msgbar textarea { flex: 1; min-width: 0; font: 400 16px/22px var(--font-s
 .device-page .grp { margin: 4px 0 0 !important; }
 .grp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .grp-row .caption { color: var(--ink-muted); }
-.dev-head { display: flex; align-items: center; gap: 12px; padding-right: 52px; }  /* bell */
+.dev-head { display: flex; align-items: center; gap: 12px; padding-right: var(--top-icons); }  /* bell */
 .dev-head .ic { display: flex; color: var(--kind, var(--ink-muted)); }
 .dev-head .who { flex: 1; min-width: 0; display: flex; flex-direction: column;
   align-items: flex-start; gap: 0; }
@@ -401,7 +404,7 @@ footer.msgbar textarea { flex: 1; min-width: 0; font: 400 16px/22px var(--font-s
   display: flex; flex-direction: column; }
 .arow .v .caption { color: var(--ink-muted); }
 .edit-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  padding-right: 52px; }  /* the bell */
+  padding-right: var(--top-icons); }  /* the bell */
 .edit-bar .cancel { font-weight: 600; color: var(--green); text-decoration: none; min-height: var(--touch);
   display: flex; align-items: center; }
 .edit-bar h1 { flex: 1; min-width: 0; margin: 0; text-align: center; font: 600 15px/21px var(--font-sans); }
@@ -421,7 +424,7 @@ select.in { appearance: auto; }
 .activity { display: flex; flex-direction: column; gap: 12px; }
 .activity h1 { margin: 0; }
 .activity .title-row { display: flex; align-items: baseline; justify-content: space-between;
-  gap: 8px; flex-wrap: wrap; padding-right: 52px; }  /* the bell */
+  gap: 8px; flex-wrap: wrap; padding-right: var(--top-icons); }  /* the bell */
 .activity .title-row .caption, .activity .caption { color: var(--ink-muted); }
 .activity .grp { margin: 4px 0 0 !important; }
 .activity .card { display: flex; flex-direction: column; margin: 0; border-radius: 20px; }
@@ -465,7 +468,7 @@ select.in { appearance: auto; }
 .filter[aria-current="true"] { background: var(--forest); color: var(--on-forest); }
 .trace .back { align-self: flex-start; display: flex; align-items: center; min-height: 32px;
   font-size: 14px; font-weight: 600; color: var(--green); text-decoration: none; }
-.trace-head { display: flex; align-items: center; gap: 12px; padding-right: 52px; }
+.trace-head { display: flex; align-items: center; gap: 12px; padding-right: var(--top-icons); }
 .trace-head .head-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .trace-head h1 { font-size: 24px; line-height: 30px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -515,7 +518,7 @@ select.in { appearance: auto; }
 /* Plan (Minimal, S4): the month against the goal, the fixes, what was done */
 .plan { display: flex; flex-direction: column; gap: 14px; }
 .plan h1 { margin: 0; }
-.plan .title-row { padding-right: 52px; }  /* the bell sits top right */
+.plan .title-row { padding-right: var(--top-icons); }  /* the bell sits top right */
 .plan .card { display: flex; flex-direction: column; gap: 10px; margin: 0; border-radius: 20px; }
 .plan .card p { margin: 0; }
 .plan .caption { color: var(--ink-muted); }
@@ -608,7 +611,7 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 .notify { display: flex; flex-direction: column; gap: 12px; }
 .notify .back { margin: 0; min-height: 32px; display: flex; align-items: center; font-size: 14px;
   font-weight: 600; color: var(--green); text-decoration: none; }
-.notify .title-row { align-items: center; padding-right: 52px; }  /* the bell sits top right */
+.notify .title-row { align-items: center; padding-right: var(--top-icons); }  /* the bell sits top right */
 .notify .title-row form, .notify .title-row .btn { margin: 0; }
 .notify .grp { margin: 4px 0 0 !important; }
 .notify > .caption { margin: 0; color: var(--ink-muted); }
@@ -756,3 +759,19 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 .starter:hover { background: var(--surface-sunk); }
 .recent { max-width: 720px; margin: 16px auto 0; }
 .recent .main { display: flex; flex-direction: column; min-width: 0; }
+
+/* F4: phone layout. Run details as chips; on a phone the plan saving, a run's chip and
+   the phone choice each go on their own line, so nothing squeezes. */
+.bits { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.bit { font: 500 12px/18px var(--font-sans); color: var(--ink-muted); background: var(--surface-sunk);
+  border-radius: var(--radius-pill); padding: 0 8px; white-space: nowrap; }
+@media (max-width: 560px) {
+  .fix-head { flex-wrap: wrap; row-gap: 6px; }
+  .fix-head .main { flex-basis: calc(100% - 52px); }
+  .fix-head .save { flex-basis: 100%; flex-direction: row; align-items: baseline; gap: 8px;
+    text-align: left; padding-left: 52px; }
+  .trace-head { flex-wrap: wrap; row-gap: 6px; }
+  .trace-head .head-text { flex-basis: calc(100% - 52px); }
+  .trace-head > .chip { margin-left: 52px; }
+  .settings .row.set .seg { flex-basis: 100%; }
+}
