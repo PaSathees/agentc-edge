@@ -915,18 +915,20 @@ def audit_since(
 
 def notes_since(
     db: sqlite3.Connection, *, site_id: int, since: datetime
-) -> list[tuple[datetime, str | None, str, str]]:
+) -> list[tuple[datetime, str | None, str, str, str | None]]:
     """Notes since a time, oldest first, as (when, the plug's mac or None, text, who wrote
-    it). An agent's note names its event, the Actuator's its plug, and the goal job's the
-    site. Who: "agent" (the housemate) or "code" (the hub)."""
+    it, what it names). An agent's note names its event (also its run's id, F10), the
+    Actuator's its plug, and the goal job's the site. Who: "agent" (the housemate) or
+    "code" (the hub)."""
     sql = """SELECT a.ts_utc, COALESCE(e.plug_mac, p.mac), json_extract(a.detail, '$.text'),
-                    a.actor
+                    a.actor, a.ref
              FROM audit a
              LEFT JOIN events e ON a.ref = 'event:' || e.id
              LEFT JOIN plugs p ON a.ref = 'plug:' || p.name AND p.site_id = a.site_id
              WHERE a.site_id = ? AND a.action = 'note' AND a.ts_utc >= ? ORDER BY a.id"""
     rows = db.execute(sql, (site_id, since.astimezone(UTC).isoformat()))
-    return [(datetime.fromisoformat(ts), mac, text, who) for ts, mac, text, who in rows]
+    return [(datetime.fromisoformat(ts), mac, text, who, ref)
+            for ts, mac, text, who, ref in rows]  # fmt: skip
 
 
 def has_event(db: sqlite3.Connection, *, site_id: int, kind: str, since: datetime) -> bool:
@@ -1387,6 +1389,26 @@ def plan_items(db: sqlite3.Connection, *, plan_id: int) -> list[PlanItem]:
     return [_item(row) for row in db.execute(sql, (plan_id,))]
 
 
+# F10: a Not now can be taken back. The item stays not_now (its history is kept); an audit row
+# says the owner allowed it again, and the Not now lookups leave it out from then on.
+NOT_ALLOWED = """NOT EXISTS (SELECT 1 FROM audit a WHERE a.action = 'allow_again'
+                                     AND a.ref = 'plan_item:' || plan_items.id)"""
+
+
+def paused_items(db: sqlite3.Connection, *, site_id: int, since: datetime) -> list[PlanItem]:
+    """The Not nows still keeping a change away: said since a time, not allowed again, the
+    newest first. The Plan page lists them under Paused."""
+    sql = f"""SELECT {ITEM_FIELDS} FROM plan_items WHERE site_id = ? AND status = 'not_now'
+              AND decided >= ? AND {NOT_ALLOWED} ORDER BY decided DESC, id DESC"""
+    return [_item(row) for row in db.execute(sql, (site_id, since.isoformat()))]
+
+
+def allow_again(db: sqlite3.Connection, *, site_id: int, item_id: int, now: datetime) -> None:
+    """The owner takes back a Not now: the next plan may suggest that change again."""
+    add_audit(db, site_id=site_id, at=now, actor="owner", action="allow_again",
+              ref=f"plan_item:{item_id}", detail={})  # fmt: skip
+
+
 def done_items(db: sqlite3.Connection, *, site_id: int, limit: int = 10) -> list[PlanItem]:
     """The items done, from any plan, the last done first: the Plan page's Earlier."""
     sql = f"""SELECT {ITEM_FIELDS} FROM plan_items WHERE site_id = ? AND status = 'done'
@@ -1445,15 +1467,16 @@ def timer_undoable(db: sqlite3.Connection, *, site_id: int, since: datetime
 def reasons(db: sqlite3.Connection, *, mac: str, since: datetime) -> list[tuple[str, str]]:
     """The owner's Not nows on this plug since a time that came with a reason, as (change
     JSON, reason): the next plans read them."""
-    sql = """SELECT change, reason FROM plan_items WHERE plug_mac = ? AND status = 'not_now'
-             AND reason != '' AND decided >= ? ORDER BY id"""
+    sql = f"""SELECT change, reason FROM plan_items WHERE plug_mac = ? AND status = 'not_now'
+             AND reason != '' AND decided >= ? AND {NOT_ALLOWED} ORDER BY id"""
     return [(c, r) for c, r in db.execute(sql, (mac, since.isoformat()))]
 
 
 def refused(db: sqlite3.Connection, *, mac: str, since: datetime) -> list[str]:
-    """The changes the owner said Not now to on this plug since a time (change JSON)."""
-    sql = """SELECT change FROM plan_items WHERE plug_mac = ? AND status = 'not_now'
-             AND decided >= ? ORDER BY id"""
+    """The changes the owner said Not now to on this plug since a time (change JSON), less
+    those they allowed again (F10)."""
+    sql = f"""SELECT change FROM plan_items WHERE plug_mac = ? AND status = 'not_now'
+             AND decided >= ? AND {NOT_ALLOWED} ORDER BY id"""
     return [c for (c,) in db.execute(sql, (mac, since.isoformat()))]
 
 

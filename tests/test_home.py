@@ -62,7 +62,7 @@ def test_notes_carry_their_time_and_device(client):  # noqa: F811
     store.add_audit(db, site_id=1, at=at, actor="code", action="note", ref="site",
                     detail={"text": "goal"})  # fmt: skip
     notes = store.notes_since(db, site_id=1, since=NOW - timedelta(days=1))
-    assert [n[1:] for n in notes][-3:] == [
+    assert [n[1:4] for n in notes][-3:] == [
         ("AA", "Plug-1 at midday", "agent"), ("AA", "write failed", "code"),
         (None, "goal", "code")]  # fmt: skip
     assert notes[-1][0] == at

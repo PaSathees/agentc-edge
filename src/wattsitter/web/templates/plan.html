@@ -26,13 +26,13 @@
 <section class="card month">
   <div class="bars" role="img" aria-label="{{ m.label }}">
     {% for name, kg, at, cls in m.bars %}<div class="bar-row"><span class="caption">{{ name }}</span><span class="track"><span class="fill {{ cls }}" style="width: {{ at }}%"></span></span><b class="num">{{ "%.1f" | format(kg) }}</b></div>{% endfor %}
-    <span class="mark" style="--at: {{ m.mark }}"></span>
+    <span class="mark" style="--at: {{ m.mark }}"><span class="caption goal-at">goal {{ m.goal }}</span></span>
   </div>
   <div class="table" style="--cols: {{ m.heads | length }}">
     <span class="name"></span>{% for h in m.heads %}<span class="caption head{% if loop.last and loop.length > 1 %} save{% endif %}">{{ h }}</span>{% endfor %}
     {% for name, cells in m.rows %}<span class="caption name">{{ name }}</span>{% for c in cells %}{% if loop.last and loop.length > 1 %}<b class="num save">{{ c }}</b>{% else %}<span class="num">{{ c }}</span>{% endif %}{% endfor %}{% endfor %}
   </div>
-  <div class="caption month-key"><span>kg CO2e this month, bars start at {{ m.low }}{% if m.rates %} · {{ m.rates }}{% endif %}{% if m.no_price %} · No price set in config.toml{% endif %}</span><span class="goal-key"><svg width="14" height="12" aria-hidden="true"><line x1="2" y1="0" x2="2" y2="12"/></svg>goal {{ m.goal }}</span></div>
+  <div class="caption month-key"><span>kg CO2e this month, bars start at {{ m.low }}{% if m.rates %} · {{ m.rates }}{% endif %}{% if m.no_price %} · No price set in config.toml{% endif %}</span></div>
 </section>
 {% endif %}
 {% if fixes %}<p class="grp">{{ fixes | length }} to do</p>{% endif %}
@@ -51,6 +51,11 @@
 <section class="card quiet"><b>Nothing to change this week.</b></section>
 {% endfor %}
 {% endif %}
+{% if paused %}<p class="grp">Paused</p>{% endif %}
+{% for f in paused %}
+<section class="card done-row{% if f.look %} kind-{{ f.look }}{% endif %}"><span class="ic">{{ icon(f.icon) }}</span><span class="main"><b>{{ f.name }}</b><span class="caption">{% if f.move %}{{ f.move.old }} → {{ f.move.new }}{% else %}{{ f.what }}{% endif %} · Not now until {{ f.until }}</span></span>
+  <form method="post" action="{{ f.allow.url }}"><input type="hidden" name="tok" value="{{ f.allow.tok }}"><button class="btn btn-secondary">Allow again</button></form></section>
+{% endfor %}
 {% if earlier or undo %}<p class="grp">Earlier</p>{% endif %}
 {% for u in undo %}
 <section class="card done-row"><span class="main"><b>{{ u.name }}</b><span class="caption">{{ u.what }} · undo until {{ u.until }}</span></span>

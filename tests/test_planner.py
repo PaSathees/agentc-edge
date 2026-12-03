@@ -182,7 +182,7 @@ FULL = [Timer(n, True, 0, "03:00", 0, "1111111", True, 1, 0) for n in range(9, 1
      ({"timers_on": False}, "timers: PeoTV box's plug has its Timers switch off"),
      ({"change": Change("move_timer", slot=2, time="00:30"),
        "device": replace(BOX, rules=(LATE,))}, "rule: The TVs may run until 02:00"),
-     ({"refused": [MOVE.to_json()]}, "not now: the owner said Not now to this in the last 30"),
+     ({"refused": [MOVE.to_json()]}, "not now: the owner said Not now to this in the last 14"),
      ({"result": WhatIf(0.06, 0.0, 3, 14, "x")}, None),  # 1 to 3 days: only to talk over
      ({"result": WhatIf(0.06, 0.0, 4, 14, "x")}, "used: PeoTV box was in use in the new off"),
      ({"result": WhatIf(0.0, 0.06, 0, 14, "x")}, "no saving: it would not use less")],

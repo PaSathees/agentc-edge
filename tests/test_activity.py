@@ -396,8 +396,9 @@ def test_the_run_page_shows_each_call(client):  # noqa: F811
     assert '<span class="caption">time</span><b class="num">31.1 s</b>' in page
     assert ">AI step 1</p>" in page and ">AI step 2</p>" in page
     assert "Haiku · 1,850 in · 120 out · 1.1 s · $0.0004" in page
-    assert "Look at &lt;the&gt; week. usual_week {&#34;plug&#34;: &#34;Plug-1&#34;}" in page
-    assert "[tool result] 18 W" in page  # the new input of this step
+    assert "Look at &lt;the&gt; week.</pre>" in page  # F10: each part is its own block
+    assert '<span class="tb-who">Calls usual_week</span>' in page
+    assert '<span class="tb-who">Tool result</span><pre class="code prose">18 W</pre>' in page
     assert "<summary>Whole prompt</summary>" in page and "You are the housemate." in page
     assert "Failed after 30 s. No output." in page
 
@@ -494,10 +495,10 @@ def test_odd_prompts_and_outputs_still_show(client):  # noqa: F811
     assert "Question" in c.get("/activity").text
     page = flat(c.get("/activity/runs/ask:9:0").text)
     assert page.count("(nothing new)") == 1 and "not json" in page
-    assert "{&#34;not&#34;: &#34;a list&#34;}" in page
-    assert "&#34;plain&#34; {&#34;type&#34;: &#34;image&#34;} ? {}" in page
-    assert '[tool result] [{"type": "text", "text": "r"}]'.replace('"', "&#34;") in page
-    assert "{&#34;type&#34;: &#34;image&#34;, &#34;src&#34;: &#34;x&#34;} &#34;y&#34;" in page
+    assert '<span class="k">&#34;not&#34;</span>: <span class="s">&#34;a list&#34;</span>' in page
+    assert '<span class="s">&#34;plain&#34;</span></pre>' in page  # odd parts show as JSON
+    assert '<span class="tb-who">Calls ?</span>' in page and "&#34;r&#34;" in page
+    assert '<span class="k">&#34;src&#34;</span>: <span class="s">&#34;x&#34;</span>' in page
 
 
 def test_a_hub_outage_from_long_ago_still_counts_while_it_goes_on(client):  # noqa: F811

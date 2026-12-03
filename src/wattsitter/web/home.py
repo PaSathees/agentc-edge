@@ -107,17 +107,20 @@ def spend(db: Connection, cfg: Config, site: int, now: datetime) -> dict[str, An
 
 def note_rows(db: Connection, devices: dict[str, dict[str, str]], site: int, now: datetime,
               zone: ZoneInfo) -> list[dict[str, Any]]:  # fmt: skip
-    """The last day's notes, newest first: device look, text, time and the agent's animal."""
+    """The last day's notes, newest first: device look, text, time, the agent's animal and,
+    for the housemate's own, its run (F10: tap a note to read it all and see how it decided)."""
     notes = store.notes_since(db, site_id=site, since=now - jobs.NOTES_SINCE)
     day = now.astimezone(zone).date()
 
-    def row(at: datetime, mac: str | None, text: str, who: str) -> dict[str, Any]:
+    def row(at: datetime, mac: str | None, text: str, who: str, ref: str | None
+            ) -> dict[str, Any]:  # fmt: skip
         today = at.astimezone(zone).date() == day
         return {
             **devices.get(mac or "", SITE),
             "text": text,
             "agent": AGENT.get(who, "hub"),
             "today": today,
+            "run": ref if who == "agent" and (ref or "").startswith("event:") else "",
             "at": hm(at, zone) if today else f"Yesterday {hm(at, zone)}",
         }
 

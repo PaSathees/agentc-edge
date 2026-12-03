@@ -7,7 +7,6 @@ from before S6 has calls only. An outage is a time the hub could not do its work
 offline (2 or more failed calls in a row, like the Home banner), lost contact with the
 plugs, or the logger stopped."""
 
-import json
 import math
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -22,7 +21,7 @@ from fastapi.responses import HTMLResponse
 
 from wattsitter import jobs, readings, store, talk, trace, words
 from wattsitter.config import Config
-from wattsitter.web import home, login
+from wattsitter.web import home, login, promptview
 from wattsitter.web.chat import CHIPS
 from wattsitter.web.deps import Cfg, Db, Now, Secret, Shell, pages
 
@@ -467,25 +466,10 @@ def _titles(db: Connection, site: int, runs: list[Run], names: dict[str, str], z
     return titles
 
 
-def _load(text: str) -> Any:
-    """Stored JSON; the text itself if it is not JSON."""
-    try:
-        return json.loads(text)
-    except ValueError:
-        return text
-
-
-def _messages(prompt: str) -> list[Any]:
-    """The conversation in a saved prompt; empty if it has none."""
-    data = _load(prompt)
-    messages = data.get("messages") if isinstance(data, dict) else None
-    return messages if isinstance(messages, list) else []
-
-
 def _question(prompt: str) -> str:
     """The owner's question in an Ask run: the last thing they typed, in quotes. The first
     question comes after the brief (talk.SAYS), so only the part after it counts."""
-    for m in reversed(_messages(prompt)):
+    for m in reversed(promptview.messages(prompt)):
         if isinstance(m, dict) and m.get("role") == "user":
             content = m.get("content", "")
             said = content if isinstance(content, str) else trace.text_of(content, only_text=True)
@@ -495,29 +479,13 @@ def _question(prompt: str) -> str:
     return "Question"
 
 
-def _new_input(prompt: str) -> str:
-    """What is new in this step: the last message of the conversation."""
-    messages = _messages(prompt)
-    last = messages[-1] if messages else None
-    return trace.text_of(last.get("content", "")) if isinstance(last, dict) else "(nothing new)"
-
-
-def _output(output: str | None) -> str | None:
-    """The reply's words and tool calls; None when the call failed."""
-    return None if output is None else trace.text_of(_load(output)) or "(no text)"
-
-
-def _pretty(prompt: str) -> str:
-    """The whole saved prompt, laid out to read; as saved if it is not JSON."""
-    data = _load(prompt)
-    return data if isinstance(data, str) else json.dumps(data, indent=2, ensure_ascii=False)
-
-
 def _ai_step(c: Call, prompt: str, output: str | None) -> dict[str, Any]:
-    """One AI call as the page shows it: numbers, the new input, the output, the prompt."""
+    """One AI call as the page shows it: numbers, then the new input, the output and the
+    prompt as labelled blocks (F10)."""
     return {"model": short_model(c.model), "tin": c.tokens_in, "tout": c.tokens_out,
-            "took": took(c.ms), "usd": money(c.usd), "ok": c.ok, "input": _new_input(prompt),
-            "output": _output(output), "prompt": _pretty(prompt)}  # fmt: skip
+            "took": took(c.ms), "usd": money(c.usd), "ok": c.ok,
+            "input": promptview.new_input(prompt), "output": promptview.output(output),
+            "prompt": promptview.prompt(prompt)}  # fmt: skip
 
 
 def _step_bars(tr: store.TraceRow, calls: dict[int, dict[str, Any]], chosen: int, tries: int

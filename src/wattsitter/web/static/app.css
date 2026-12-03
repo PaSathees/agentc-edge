@@ -219,8 +219,14 @@ footer.msgbar textarea::placeholder { white-space: nowrap; overflow: hidden; tex
 .quiet { align-items: center; text-align: center; gap: 8px !important; padding: 28px 16px !important; }
 .quiet b { font-size: 17px; }
 .notes { display: flex; flex-direction: column; }
-.note { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 0;
-  border-top: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+.note { border-top: 1px solid var(--line); color: var(--ink); }
+/* F10: a note is a tap to open: the whole text, and How it decided for the housemate's own */
+.note > summary { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 0;
+  list-style: none; cursor: pointer; }
+.note > summary::-webkit-details-marker { display: none; }
+.note[open] .clamp2 { display: block; -webkit-line-clamp: unset; overflow: visible; }
+.note .how { display: block; padding: 0 0 10px 32px; color: var(--green); font-weight: 600;
+  text-decoration: none; }
 .note .ic { position: relative; display: flex; color: var(--kind, var(--ink-muted)); }
 .note .ic > .i { width: 20px; height: 20px; }
 .note .agent-badge { position: absolute; right: -6px; bottom: -6px; display: flex; padding: 1.5px;
@@ -482,6 +488,16 @@ select.in { appearance: auto; }
 .step-card { gap: 8px; padding: 16px; }
 .step-card .bad { color: var(--danger); }
 .step-card .label { font: 600 13px/18px var(--font-sans); }
+/* F10: a call's prompt, input and output as labelled blocks; words in the text font, JSON
+   in mono with its keys, strings and numbers coloured */
+.tb { display: flex; flex-direction: column; gap: 4px; }
+.tb + .tb { margin-top: 8px; }
+.tb-who { font: 600 12px/16px var(--font-sans); color: var(--ink-muted); text-transform: uppercase;
+  letter-spacing: .04em; }
+pre.code.prose { font: 400 14px/21px var(--font-sans); }
+pre.code.json { font-size: 12px; line-height: 18px; }
+pre.code .k { color: var(--green); }
+pre.code .n, pre.code .b { color: var(--warn-ink); }
 .code { margin: 0; padding: 12px; border-radius: 14px; background: var(--code-bg); color: var(--code-ink);
   font: 400 13px/19px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere;
   max-height: 360px; overflow-y: auto; }
@@ -524,7 +540,7 @@ select.in { appearance: auto; }
 .planner { display: inline-flex; align-items: center; gap: 6px; }
 .summary-line { margin: 0; }
 .summary-then { margin: -6px 0 0; }
-.bars { position: relative; display: flex; flex-direction: column; gap: 10px; }
+.bars { position: relative; display: flex; flex-direction: column; gap: 10px; padding-top: 20px; }
 .bar-row { display: flex; align-items: center; gap: 10px; }
 .bar-row > .caption { width: 78px; flex: none; }
 .bar-row > b { width: 40px; text-align: right; }
@@ -533,8 +549,11 @@ select.in { appearance: auto; }
 .bar-row .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; }
 .fill.as-is { background: var(--warn-strong); }
 .fill.with-all { background: var(--green); }
-.bars .mark { position: absolute; top: -6px; bottom: -6px; border-left: 2px dashed var(--ink);
+.bars .mark { position: absolute; top: 14px; bottom: -6px; border-left: 2px dashed var(--ink);
   left: calc(88px + (100% - 138px) * var(--at) / 100); }
+/* F10: the goal is named on its own line, not in a key below */
+.bars .goal-at { position: absolute; bottom: 100%; left: -1px; transform: translateX(calc(-1% * var(--at)));
+  white-space: nowrap; color: var(--ink); font-weight: 600; }
 .month .table { display: grid; grid-template-columns: auto repeat(var(--cols), auto);
   justify-content: space-between; gap: 6px 10px; font-size: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
 .month .table > * { text-align: right; white-space: nowrap; }
@@ -544,8 +563,6 @@ select.in { appearance: auto; }
 .month .table .head.save { font-weight: 600; }
 .month .month-key { display: flex; flex-wrap: wrap; gap: 4px 14px; border-top: 1px solid var(--line);
   padding-top: 8px; }
-.goal-key { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
-.goal-key line { stroke: var(--ink); stroke-width: 2; stroke-dasharray: 3 2; }
 .fix-head { display: flex; align-items: center; gap: 12px; }
 .fix-head .ic, .done-row .ic { width: 40px; height: 40px; border-radius: 12px; flex: none;
   display: flex; align-items: center; justify-content: center;
@@ -769,7 +786,7 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
   .fix-head .main { flex-basis: calc(100% - 52px); }
   .fix-head .save { flex-basis: 100%; flex-direction: row; align-items: baseline; gap: 8px;
     text-align: left; padding-left: 52px; }
-  .trace-head { flex-wrap: wrap; row-gap: 6px; }
+  .trace-head { flex-wrap: wrap; row-gap: 6px; padding-right: 0; }  /* F10: icons sit above */
   .trace-head .head-text { flex-basis: calc(100% - 52px); }
   .trace-head > .chip { margin-left: 52px; }
   .settings .row.set .seg { flex-basis: 100%; }
