@@ -2,6 +2,9 @@
 {% from "_agent.html" import agent %}
 {#- One run (Minimal, S3b-4, S6): chips, the four numbers, the steps as bars (colour by kind)
     and the chosen step. A run from before S6 has no steps: each AI call as before. -#}
+{% macro blocks(bs) -%}
+{% for b in bs %}<div class="tb">{% if b.who %}<span class="tb-who">{{ b.who }}</span>{% endif %}<pre class="code{{ ' json' if b.json else ' prose' }}">{{ b.html }}</pre></div>{% endfor %}
+{%- endmacro %}
 {% macro ai_card(s) -%}
 <section class="card step-card">
   {% if s.ok %}
@@ -10,10 +13,10 @@
   <span class="caption bad">{{ s.model }} · Failed after {{ s.took }}. No output.</span>
   {% endif %}
   <span class="label">Input</span>
-  <pre class="code">{{ s.input }}</pre>
+  {{ blocks(s.input) }}
   {% if s.output is not none %}<span class="label">Output</span>
-  <pre class="code">{{ s.output }}</pre>{% endif %}
-  <details><summary>Whole prompt</summary><pre class="code">{{ s.prompt }}</pre></details>
+  {{ blocks(s.output) }}{% endif %}
+  <details><summary>Whole prompt</summary>{{ blocks(s.prompt) }}</details>
 </section>
 {%- endmacro %}
 {% block main %}

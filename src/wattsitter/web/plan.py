@@ -1,7 +1,8 @@
 """The Plan tab (5b5, Minimal look S4): the week's plan, with Do it, Done and Not now.
 
 Do it sends a timer change through the Actuator, with all its checks; Done marks an action
-the owner does by hand; Not now keeps a change away for 30 days. An item that cut real use
+the owner does by hand; Not now keeps a change away for 14 days, or until the owner allows
+it again from Paused (F10). An item that cut real use
 is only to talk over: Not now, but no Do it. A timer change can be put back for a day.
 Every form carries a token signed with the secret, and answers with a redirect, so a reload
 cannot send it again. The message the redirect carries is signed too, so a link from
@@ -30,7 +31,10 @@ from wattsitter.web.login import Owner
 
 router = APIRouter(dependencies=[Owner])
 DOES = ("do", "done", "not_now")
-SAID = {"done": "Marked done.", "not_now": "Not now: it will not come back for 30 days."}
+SAID = {"done": "Marked done.",
+        "not_now": f"Not now: it will not come back for {planner.NOT_NOW.days} days."
+                   " Paused lists it.",
+        "allow": "Allowed again: the next plan may suggest it."}  # fmt: skip
 TOO_LONG = 300  # characters of a message shown on the page
 SENDING = threading.Lock()  # one Do it at a time: a double tap must not send a change twice
 SENDS = ("move_timer", "add_pair")  # the changes Do it can send
@@ -76,6 +80,11 @@ def plan_page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, said:
                 if i.id in by_item else None,  # the fix and its undo are one row
                 "when": f"done {datetime.fromisoformat(i.decided).astimezone(zone):%d %b}"}
                for i in store.done_items(db, site_id=site)]  # fmt: skip
+    paused = [{**_fix(i, looks, key, r), "allow": {"url": f"/plan/{i.id}/allow",
+               "tok": notify.token(key, "plan", i.id, "allow")},
+               "until": f"{_until(i.decided).astimezone(zone):%d %b}"}
+              for i in store.paused_items(db, site_id=site,
+                                          since=now - planner.NOT_NOW)]  # fmt: skip
     month = month_status(db, cfg, site, now) if latest and r.kg is not None else None
     made = ""
     if latest:
@@ -85,6 +94,7 @@ def plan_page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, said:
     return pages.TemplateResponse(request, "plan.html", {
         "title": "Plan", "page": "plan", "plan": latest, "summary": latest[2] if latest else "",
         "made": made, "fixes": fixes, "earlier": earlier, "undo": list(undo.values()),
+        "paused": paused,
         "month": _month(month, fixes, r) if month else None, "said": shown})  # fmt: skip
 
 
@@ -258,6 +268,28 @@ def _item_of(detail: dict[str, str]) -> int | None:
     """The plan item a timer change was for, from its audit why ("plan:12 ...")."""
     m = re.match(r"plan:(\d+)\b", detail.get("why", ""))
     return int(m[1]) if m else None
+
+
+def _until(decided: str) -> datetime:
+    """When a Not now said then stops keeping its change away."""
+    return datetime.fromisoformat(decided) + planner.NOT_NOW
+
+
+@router.post("/plan/{item_id}/allow")  # before /plan/{item_id}/{does}: that would match it
+def allow(item_id: int, tok: Tok, key: Secret, now: Now, data: Db) -> RedirectResponse:
+    """Allow again (F10): take back a Not now, so the next plan may suggest the change."""
+    if not notify.valid(key, tok, "plan", item_id, "allow"):
+        raise HTTPException(403, "Not a form from this hub")
+    db, site = data
+    with SENDING:
+        item = store.plan_item(db, site_id=site, item_id=item_id)
+        if item is None:
+            raise HTTPException(404, "No such plan item")
+        paused = {i.id for i in store.paused_items(db, site_id=site, since=now - planner.NOT_NOW)}
+        if item_id not in paused:
+            return _back("Nothing changed: this item is not paused.", key)
+        store.allow_again(db, site_id=site, item_id=item_id, now=now)
+    return _back(SAID["allow"], key)
 
 
 @router.post("/plan/{item_id}/{does}")

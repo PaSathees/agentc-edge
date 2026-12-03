@@ -31,7 +31,7 @@ DISCUSS_DAYS = 3  # in use in the new off time on 1 to this many days: an option
 # more: blocked. On 0 days it is ready: the owner can just say Do it
 ITEMS = 3  # plan items a week, at most
 SMALL = 0.005  # kWh a month: less than this is no saving at all
-NOT_NOW = timedelta(days=30)  # a "Not now" keeps the same change away this long
+NOT_NOW = timedelta(days=14)  # a "Not now" keeps the same change away this long (F10: was 30)
 DISRUPTION_WH = 100  # one unit of disruption counts as this many Wh a month to the solver
 KINDS = ("move_timer", "add_pair", "remove_timer")
 

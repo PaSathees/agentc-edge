@@ -220,10 +220,11 @@ def test_do_it_moves_the_timer_and_it_can_be_put_back_once(home):
 def test_done_and_not_now_close_an_item_and_a_second_tap_changes_nothing(home):
     c, db, _, _ = home
     assert "Marked done." in tap(c, 2, "done").text
-    assert "Not now: it will not come back for 30 days." in tap(c, 3, "not_now").text
+    said = tap(c, 3, "not_now").text
+    assert "Not now: it will not come back for 14 days. Paused lists it." in said
     assert "Nothing changed: this item is not now already." in tap(c, 3, "do").text
     assert [i.status for i in store.plan_items(db, plan_id=1)] == ["open", "done", "not_now"]
-    assert page(c).count("</button>") == 2  # Do it and Not now, on the one still open
+    assert page(c).count("</button>") == 3  # Do it and Not now on the open one; Allow again
 
 
 @pytest.mark.parametrize(
