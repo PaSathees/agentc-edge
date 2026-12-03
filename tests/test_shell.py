@@ -11,8 +11,8 @@ TABS = [
     ("/setup", "Devices"),
     ("/plan", "Plan"),
     ("/ask/new", "Ask"),
-    ("/activity", "How it works"),
-]  # fmt: skip  (F11: Activity is "How it works", last)
+    ("/activity", "Log"),
+]  # fmt: skip  (F12: the last tab is "Log"; its page says "How it works")
 
 
 @pytest.mark.parametrize(

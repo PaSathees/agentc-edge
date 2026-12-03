@@ -1255,13 +1255,17 @@ def set_shadow(db: sqlite3.Connection, *, site_id: int, on: bool, now: datetime)
               detail={"shadow": "on" if on else "off"})  # fmt: skip
 
 
-def count_writes(db: sqlite3.Connection, *, site_id: int, plug: str, since: datetime) -> int:
-    """Writes sent to a plug since a time, failed ones too: each one reached the plug."""
+def count_writes(db: sqlite3.Connection, *, site_id: int, plug: str, since: datetime,
+                 why: str | None = None, same: bool = True) -> int:  # fmt: skip
+    """Writes sent to a plug since a time, failed ones too: each one reached the plug. With
+    `why`: only those with that why (same), or only those without it (not same)."""
     sql = """SELECT COUNT(*) FROM audit WHERE site_id = ? AND ref = ? AND ts_utc >= ?
              AND action IN ('write', 'write_failed')"""
-    return db.execute(sql, (site_id, f"plug:{plug}", since.astimezone(UTC).isoformat())).fetchone()[
-        0
-    ]
+    args: list[str | int] = [site_id, f"plug:{plug}", since.astimezone(UTC).isoformat()]
+    if why is not None:
+        sql += f" AND COALESCE(json_extract(detail, '$.why'), '') {'=' if same else '!='} ?"
+        args.append(why)
+    return db.execute(sql, args).fetchone()[0]
 
 
 def undoable(db: sqlite3.Connection, *, site_id: int, since: datetime) -> list[tuple[int, str]]:
