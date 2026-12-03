@@ -680,8 +680,9 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
   gap: 16px; }
 .pt-card { gap: 10px !important; margin: 0; border-radius: 20px; min-width: 0; }
 .pt-wide { grid-column: 1 / -1; }
-.pt-head { display: flex; align-items: baseline; gap: 8px; }
-.pt-head h2, .pt-head h3 { flex: 1; margin: 0; font: 600 13px/18px var(--font-sans);
+/* the title keeps its whole width; a long caption drops below it on a phone */
+.pt-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.pt-head h2, .pt-head h3 { flex: 1 0 auto; margin: 0; font: 600 13px/18px var(--font-sans);
   color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.5px; }
 .pt-said { margin: 0 !important; font-weight: 500; }
 .pt-card p.caption { margin: 0; }

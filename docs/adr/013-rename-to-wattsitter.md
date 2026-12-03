@@ -80,7 +80,8 @@ Run from the Mac, step by step; each step says what to see.
 3. Copy `.env`, rewrite its names, move the folder, point git at the new URL:
    `cp .env ~/env-before-wattsitter && sed -i 's/^AGENTC_/WATTSITTER_/' .env`
    `cd ~ && mv agentc-edge wattsitter && cd wattsitter`
-   `git remote set-url origin git@github.com:PaSathees/wattsitter.git && git pull`
+   `git remote set-url origin https://github.com/PaSathees/wattsitter.git && git pull`
+   (HTTPS: the hub has no GitHub key, and a public repo needs none to pull.)
    Check: `grep -n AGENTC_ .env` shows only comment lines (a line starting `export ` or a
    space is missed by the sed: fix it by hand), and `grep -c '^WATTSITTER_DATA_DIR=/data' .env`
    prints 1.
@@ -100,10 +101,13 @@ again once the hub folder is moved (it runs `cd ~/wattsitter` over ssh).
 
 Rollback (if step 4 or 5 fails): `cd ~/wattsitter && docker compose down`,
 `mv ~/wattsitter ~/agentc-edge && cd ~/agentc-edge`, `cp ~/env-before-wattsitter .env`,
-`git remote set-url origin git@github.com:PaSathees/agentc-edge.git` (GitHub still
+`git remote set-url origin https://github.com/PaSathees/agentc-edge.git` (GitHub still
 redirects), `git checkout <the commit before the merge>`, `docker compose up -d --build`.
 Later, `git checkout main` before the next `git pull` (the checkout leaves no branch).
 The data needs no rollback: only app.db's timer notes changed (schema 21). An older app
 sets the version back to 20 and keeps the new notes; the next upgrade runs schema 21 again,
 which changes nothing the second time. If a data file is damaged, stop the stack and restore
 it from the backup with `sudo tar -C / -xzf ~/data-before-wattsitter-DATE.tgz`.
+
+Done on the hub on 2026-12-03: every reading kept, the phone on the new topic, signed in
+again. The one surprise: the first `set-url` used the SSH form, which the hub can't use.
