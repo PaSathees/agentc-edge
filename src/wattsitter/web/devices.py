@@ -207,7 +207,7 @@ def switch(plug: str, on: Field, tok: Tok, cfg: Cfg, key: Secret, now: Now, data
     if on not in ("on", "off") or plug not in cfg.plugs:
         raise HTTPException(422, "A known plug, and on or off")
     db, site = data
-    done = actuator.switch(db, cfg, site_id=site, plug=plug, on=on == "on", why="devices",
+    done = actuator.switch(db, cfg, site_id=site, plug=plug, on=on == "on", why=actuator.OWNER_TAP,
                            now=now, connect=connect)  # fmt: skip
     page = f"/devices/{plug}" if back == "device" else "/setup"
     return RedirectResponse(f"{page}?said={quote(done)}", status_code=303)

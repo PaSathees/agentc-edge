@@ -8,7 +8,8 @@ Before anything is sent, the write-time checks, cheapest first:
 3. a timer: times as HH:MM, known days, no hard rule broken (checked again here).
 4. access advice: the choice is recorded, nothing is sent.
 5. shadow mode on, or no login set in .env: recorded, nothing is sent.
-6. at most WRITES_A_DAY writes a plug a day, failed ones too.
+6. at most WRITES_A_DAY writes a plug a day, failed ones too. Your own taps on the Devices
+   switch (why OWNER_TAP) have their own, higher limit, OWNER_TAPS_A_DAY: you chose each one.
 One change runs at a time, across web requests and the CLI (`wattsitter answer`): a lock
 file beside app.db is held from the checks to the audit row, so two taps at once cannot
 both pass the daily limit (Phase 6, SECURITY.md).
@@ -39,6 +40,8 @@ from wattsitter.devices.base import Plug, PlugError, Timer, day_bits, days_words
 from wattsitter.devices.tasmota import TasmotaPlug
 
 WRITES_A_DAY = 4  # a plug switching more than this in a day is a bug, not a plan
+OWNER_TAP = "devices"  # the why of a tap on the Devices switch: not in WRITES_A_DAY
+OWNER_TAPS_A_DAY = 30  # only to stop a stuck button flapping the relay
 UNDO_FOR = timedelta(hours=24)  # a switch off can be undone from the inbox for this long
 HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
@@ -282,8 +285,12 @@ def _checks(
                     " plug.")  # fmt: skip
         return f"Recorded: {act}. Shadow mode: nothing was sent to the plug."
     midnight = now.astimezone(ZoneInfo(cfg.tz)).replace(hour=0, minute=0, second=0, microsecond=0)
-    if store.count_writes(app, site_id=site_id, plug=plug, since=midnight) >= WRITES_A_DAY:
-        text = f"Not sent: {device.name} was changed {WRITES_A_DAY} times today already."
+    mine = detail["why"] == OWNER_TAP
+    limit = OWNER_TAPS_A_DAY if mine else WRITES_A_DAY
+    count = store.count_writes(app, site_id=site_id, plug=plug, since=midnight, why=OWNER_TAP,
+                               same=mine)  # fmt: skip
+    if count >= limit:
+        text = f"Not sent: {device.name} was changed {limit} times today already."
         return _refused(app, site_id, plug, detail, now, text)
     return ""
 

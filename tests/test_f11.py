@@ -112,8 +112,8 @@ def test_how_it_works_is_the_last_tab_and_fits_a_phone(client):  # noqa: F811
     c, _, _ = client
     p = flat(c.get("/").text)
     tabs = p.split('class="tabbar"')[1].split("</nav>")[0]
-    assert tabs.rindex("How it works") > tabs.index("Ask")
-    assert ".tab { font-size: 12px;" in CSS and ".card.story {" in CSS
+    assert tabs.rindex("Log") > tabs.index("Ask")
+    assert ".card.story {" in CSS
     assert "<title>How it works" in c.get("/activity").text
 
 

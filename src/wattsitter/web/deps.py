@@ -48,6 +48,15 @@ pages.env.globals["v"] = asset_stamp(WEB / "static")
 pages.env.globals["icon"] = icons.icon
 
 
+def toast_icon(said: str) -> str:
+    """A tick for what was done; a warning if any line was refused or failed."""
+    bad = ("Not sent", "Not done", "Could not")
+    return "alert" if any(line.startswith(bad) for line in said.splitlines()) else "check"
+
+
+pages.env.globals["toast_icon"] = toast_icon
+
+
 def settings() -> Config:
     """config.toml, from WATTSITTER_CONFIG (default: the working folder's)."""
     return config.load(os.environ.get("WATTSITTER_CONFIG", "config.toml"))

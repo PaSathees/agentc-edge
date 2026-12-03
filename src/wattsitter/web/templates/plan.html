@@ -14,7 +14,7 @@
 {% block main %}
 <div class="plan">
 <div class="title-row"><h1>Plan</h1>{% if plan %}<span class="caption planner">{{ agent("planner", 20) }}Planner · {{ made }}</span>{% endif %}</div>
-{% if said %}<div class="toast" role="status">{{ icon("check") }}<span>{{ said }}</span></div>{% endif %}
+{% if said %}<div class="toast" role="status">{{ icon(toast_icon(said)) }}<span>{{ said }}</span></div>{% endif %}
 {% if not plan %}
 <section class="card quiet">{{ agent("planner", 40) }}<b>No plan yet</b><span class="caption">The first one comes on Sunday at 18:00, or sooner if the month heads over your goal.</span></section>
 {% else %}

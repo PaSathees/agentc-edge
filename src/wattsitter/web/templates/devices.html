@@ -4,7 +4,7 @@
 {% block main %}
 <div class="devices">
 <div class="title-row"><h1>Devices</h1><span class="caption">{% if total is none %}no readings now{% else %}<b class="num">{{ total }} W</b>{% endif %} · {{ count }} plug{{ "s" if count != 1 }}</span></div>
-{% if said %}<div class="toast" role="status">{{ icon("check") }}<span>{{ said }}</span></div>{% endif %}
+{% if said %}<div class="toast" role="status">{{ icon(toast_icon(said)) }}<span>{{ said }}</span></div>{% endif %}
 
 <div class="setrows">
   <a class="setrow" href="/settings">{{ icon("eye") }}<span>Watch-only mode</span><span class="caption">{{ "on" if shadow else "off" }} <span aria-hidden="true">›</span></span></a>
