@@ -35,6 +35,7 @@
   <div class="page">
     {% if page and bell is not none %}
     <a class="bell" href="/notifications"{% if page == "notifications" %} aria-current="page"{% endif %} aria-label="Notifications{% if bell %}, {{ bell }} unread{% endif %}">{{ icon("bell", "i i-lg") }}{% if bell %}<span class="count num">{{ bell }}</span>{% endif %}</a>
+    <a class="gear" href="/settings" aria-label="Settings"{% if page == "settings" %} aria-current="page"{% endif %}>{{ icon("settings", "i i-lg") }}</a>
     {% endif %}
     {% block header %}{% endblock %}
     <main>{% block main %}{% endblock %}</main>
@@ -42,7 +43,7 @@
   </div>
 </div>
 {% if page %}
-<nav class="tabbar" aria-label="Main">
+<nav class="tabbar" aria-label="Tabs">
   {% for href, label, name, here in places %}
   <a class="tab" href="{{ href }}"{% if page == here or (page == "settings" and here == "setup") %} aria-current="page"{% endif %}><span class="pill">{{ icon(name, "i i-lg") }}</span>{{ label }}</a>
   {% endfor %}

@@ -7,13 +7,13 @@
 {% if said %}<div class="toast" role="status">{{ icon("check") }}<span>{{ said }}</span></div>{% endif %}
 
 <div class="setrows">
-  <a class="setrow" href="/settings">{{ icon("eye") }}<span>Watch-only mode</span><span class="caption">{{ "on" if shadow else "off" }} ›</span></a>
-  <a class="setrow" href="/settings">{{ icon("settings") }}<span>Settings</span><span class="caption">›</span></a>
+  <a class="setrow" href="/settings">{{ icon("eye") }}<span>Watch-only mode</span><span class="caption">{{ "on" if shadow else "off" }} <span aria-hidden="true">›</span></span></a>
+  <a class="setrow" href="/settings">{{ icon("settings") }}<span>Settings</span><span class="caption"><span aria-hidden="true">›</span></span></a>
   <a class="setrow edit" href="/groups">{{ icon("lines") }}Edit groups</a>
 </div>
 
 {% for g in groups %}
-<p class="grp">{{ g.name }}</p>
+<h2 class="grp">{{ g.name }}</h2>
 <div class="rows devlist">
   {% for t in g.rows %}
   <div class="row{% if t.look %} kind-{{ t.look }}{% endif %}">

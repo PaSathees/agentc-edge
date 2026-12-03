@@ -386,7 +386,9 @@ def test_the_run_page_shows_each_call(client):  # noqa: F811
     failed(db, NOW - timedelta(minutes=4), "event:1", ms=30000)
     page = flat(c.get("/activity/runs/event:1").text)
     assert "<title>Desk 2 still on at 02:00 · Wattsitter</title>" in page
-    assert '<a class="back" href="/activity">' in page and 'aria-label="Housemate"' in page
+    assert (
+        '<a class="back" href="/activity" data-back>' in page and 'aria-label="Housemate"' in page
+    )
     assert "Housemate · 06:55 · run event:1" in page
     assert '<span class="chip bad">failed</span>' in page
     assert '<span class="chip">claude-haiku-5-5</span>' in page

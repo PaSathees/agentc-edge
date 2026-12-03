@@ -55,7 +55,9 @@ def home(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db) -> HTMLRes
     return pages.TemplateResponse(request, "inbox.html", {
         "title": "Home", "page": "inbox", "watching": len(macs),
         "questions": [question(q, devices, key, zone) for q in due],
-        "notes": note_rows(db, devices, site, now, zone)[:3],
+        "notes": (notes := note_rows(db, devices, site, now, zone)[:3]),
+        "notes_title": "Today's notes" if all(n["today"] for n in notes)
+                       else "Notes since yesterday",
         "unknown": [(plug, devices[mac]["name"]) for plug, mac in macs.items()
                     if not known(cards[mac])],
         "undo": undo_rows(db, cfg, key, site, since=now - actuator.UNDO_FOR),
@@ -104,11 +106,22 @@ def spend(db: Connection, cfg: Config, site: int, now: datetime) -> dict[str, An
 
 
 def note_rows(db: Connection, devices: dict[str, dict[str, str]], site: int, now: datetime,
-              zone: ZoneInfo) -> list[dict[str, str]]:  # fmt: skip
+              zone: ZoneInfo) -> list[dict[str, Any]]:  # fmt: skip
     """The last day's notes, newest first: device look, text, time and the agent's animal."""
     notes = store.notes_since(db, site_id=site, since=now - jobs.NOTES_SINCE)
-    return [{**devices.get(mac or "", SITE), "text": text, "at": hm(at, zone),
-             "agent": AGENT.get(who, "hub")} for at, mac, text, who in reversed(notes)]  # fmt: skip
+    day = now.astimezone(zone).date()
+
+    def row(at: datetime, mac: str | None, text: str, who: str) -> dict[str, Any]:
+        today = at.astimezone(zone).date() == day
+        return {
+            **devices.get(mac or "", SITE),
+            "text": text,
+            "agent": AGENT.get(who, "hub"),
+            "today": today,
+            "at": hm(at, zone) if today else f"Yesterday {hm(at, zone)}",
+        }
+
+    return [row(*n) for n in reversed(notes)]
 
 
 def question(q: Question, devices: dict[str, dict[str, str]], key: str, zone: ZoneInfo

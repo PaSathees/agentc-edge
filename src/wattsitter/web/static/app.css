@@ -46,6 +46,13 @@ main { width: 100%; max-width: 720px; margin: 0 auto; padding: 16px;
   font-size: 13px; line-height: 16px; text-align: center; border: 2px solid var(--ground); }
 @media (min-width: 768px) { .bell { top: 18px; right: 24px; } }
 body.chat-page .bell { display: none; }  /* chats have their own bar and menu there */
+/* F3: Settings beside the bell on a phone; the sidebar has it on a desktop */
+.gear { position: absolute; top: max(14px, env(safe-area-inset-top)); right: calc(16px + var(--touch));
+  z-index: 4; width: var(--touch); height: var(--touch); border-radius: 50%; display: flex;
+  align-items: center; justify-content: center; color: var(--ink); }
+.gear[aria-current="page"] { background: var(--green-tint); color: var(--green); }
+@media (min-width: 768px) { .gear { display: none; } }
+body.chat-page .gear { display: none; }
 main > h1:first-child { padding-right: 52px; }
 @media (min-width: 768px) { main { padding: 24px 32px 48px; } }
 

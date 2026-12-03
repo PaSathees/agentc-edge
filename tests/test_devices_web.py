@@ -129,7 +129,7 @@ def test_devices_are_rows_in_the_owners_groups_with_their_kind_colour(client):  
                     card=Card("media", room="living room", what="the TV box"))  # fmt: skip
     reading(6.4)
     page = " ".join(c.get("/setup").text.split())
-    assert '<p class="grp">Living room</p>' in page
+    assert '<h2 class="grp">Living room</h2>' in page
     assert 'class="row kind-media"' in page and 'href="/devices/Plug-1"' in page
     assert "the TV box" in page and ">6 W<" in page and "6 W</b>" in page  # row, then total
     assert 'aria-label="on"' in page  # read only: the state as an icon with a word
@@ -139,7 +139,9 @@ def test_devices_are_rows_in_the_owners_groups_with_their_kind_colour(client):  
 def test_the_top_rows_link_to_settings_watch_only_and_edit_groups(client):  # noqa: F811
     c, _, _ = client
     page = " ".join(c.get("/setup").text.split())
-    assert page.count('href="/settings"') == 3 and "Watch-only mode" in page  # 2 rows, sidebar
+    assert (
+        page.count('href="/settings"') == 4 and "Watch-only mode" in page
+    )  # 2 rows, sidebar, gear
     assert 'href="/groups"' in page and "Edit groups" in page
     assert 'action="/shadow"' not in page  # the switch itself lives on Settings now
 

@@ -6,7 +6,7 @@
 {% set h = head %}
 {% block main %}
 <div class="device-page">
-<a class="btn btn-quiet back" href="/setup">‹ Devices</a>
+<a class="btn btn-quiet back" href="/setup" data-back><span aria-hidden="true">‹</span> Back</a>
 {% if said %}<div class="toast" role="status">{{ icon("check") }}<span>{{ said }}</span></div>{% endif %}
 
 <header class="dev-head{% if h.look %} kind-{{ h.look }}{% endif %}">

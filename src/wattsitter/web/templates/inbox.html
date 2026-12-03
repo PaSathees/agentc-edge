@@ -15,7 +15,11 @@
 {#- The panes stack on a phone (display: contents) and sit in a grid on a desktop -#}
 <div class="dash">
 {% if month or today or plan_open %}
-<a class="card summary pane" href="/plan">
+{%- set said = [] -%}
+{%- if month %}{% set _ = said.append("This month: %.1f of %.1f kg, heading to %.1f, %s." | format(month.used_kg, month.goal_kg, month.projected_kg, month.state)) %}{% endif -%}
+{%- if today and today.now_w is not none %}{% set _ = said.append("Now %s W." | format(today.now_w)) %}{% endif -%}
+{%- if plan_open %}{% set _ = said.append("Plan: %s to do." | format(plan_open)) %}{% endif -%}
+<a class="card summary pane" href="/plan" aria-label="{{ (said + ['Open the plan.']) | join(' ') }}">
   {% if month %}
   <span class="goal-head"><b class="num big">{{ "%.1f" | format(month.used_kg) }}</b><span class="of">of {{ "%.1f" | format(month.goal_kg) }} kg ·{{ icon("trend", "i i-sm", "heading to") }}<b class="num">{{ "%.1f" | format(month.projected_kg) }}</b></span><span class="risk {{ month.state | replace(' ', '-') }}">{{ month.state | capitalize }}</span></span>
   <span class="goal-bar" role="img" aria-label="{{ '%.1f' | format(month.used_kg) }} of {{ '%.1f' | format(month.goal_kg) }} kg used, heading to {{ '%.1f' | format(month.projected_kg) }}"><span class="heading" style="width:{{ month.heading }}%"></span><span class="used" style="width:{{ month.used }}%"></span><span class="mark" style="left:{{ month.goal }}%"></span></span>
@@ -26,12 +30,12 @@
     <svg class="spark" width="64" height="18" viewBox="0 0 64 18" preserveAspectRatio="none" role="img" aria-label="Today so far{% if today.usual %} against a usual day{% endif %}">{% if today.usual %}<path class="usual" d="{{ today.usual }}"/>{% endif %}<path class="line" d="{{ today.line }}"/></svg>
     {% if today.change is not none %}<span class="change {{ 'down' if today.change < 0 else 'up' }}">{{ icon("down" if today.change < 0 else "trend", "i i-xs") }}{{ today.change | abs }}%<span class="sr"> {{ "below" if today.change < 0 else "above" }} usual</span></span>{% endif %}
     {% endif %}
-    {% if plan_open %}<span class="fixes">Plan: {{ plan_open }} to do ›</span>{% endif %}
+    {% if plan_open %}<span class="fixes">Plan: {{ plan_open }} to do <span aria-hidden="true">›</span></span>{% endif %}
   </span>
 </a>
 {% endif %}
 
-<section class="pane needs-you">
+<section class="pane needs-you" aria-label="Needs you">
 {% if questions or undo or unknown %}
 <h2 class="grp">Needs you</h2>
 {% for q in questions %}
@@ -60,13 +64,13 @@
 {% endif %}
 </section>
 
-<section class="pane on-now wide-only">
-<div class="pane-head"><h2 class="grp">Devices on now</h2><a class="caption" href="/setup">all {{ watching }} ›</a></div>
+<section class="pane on-now wide-only" aria-label="Devices on now">
+<div class="pane-head"><h2 class="grp">Devices on now</h2><a class="caption" href="/setup" aria-label="All {{ watching }} devices">all {{ watching }} <span aria-hidden="true">›</span></a></div>
 {% for d in on_now %}<a class="row {% if d.look %}kind-{{ d.look }}{% endif %}" href="/devices/{{ d.plug }}"><span class="ic">{{ icon(d.icon) }}</span><span class="main"><b>{{ d.name }}</b>{% if d.what %}<span class="caption">{{ d.what }}</span>{% endif %}</span><b class="num">{{ d.w }} W</b>{% if d.standby %}{{ icon("power", "i st standby", "standby") }}{% else %}{{ icon("power", "i on", "on") }}{% endif %}</a>{% else %}<p class="caption">Nothing is on now.</p>{% endfor %}
 </section>
 
-<section class="pane notes-pane">
-<h2 class="grp"><span class="narrow-only">Notes</span><span class="wide-only">Activity</span></h2>
+<section class="pane notes-pane" aria-label="{{ notes_title }}">
+<h2 class="grp">{{ notes_title }}</h2>
 {% if notes %}
 <div class="notes">
   {% for n in notes %}<div class="note {% if n.look %}kind-{{ n.look }}{% endif %}"><span class="ic">{{ icon(n.icon) }}<span class="agent-badge">{{ agent(n.agent, 15) }}</span></span><span class="main">{{ n.text }}</span><span class="caption">{{ n.at }}</span></div>{% endfor %}
@@ -74,11 +78,11 @@
 {% else %}
 <div class="card empty"><span class="caption">No notes yet today.</span></div>
 {% endif %}
-<a class="more" href="/activity">All activity ›</a>
+<a class="more" href="/activity" aria-label="All activity">All activity <span aria-hidden="true">›</span></a>
 </section>
 
-<section class="pane spend wide-only">
-<div class="pane-head"><h2 class="grp">AI this month</h2><a class="caption" href="/activity?period=month">details ›</a></div>
+<section class="pane spend wide-only" aria-label="AI this month">
+<div class="pane-head"><h2 class="grp">AI this month</h2><a class="caption" href="/activity?period=month" aria-label="AI details">details <span aria-hidden="true">›</span></a></div>
 <span><b class="num">{{ spend.used }}</b> of {{ spend.limit }}</span>
 <span class="spend-bar" role="img" aria-label="{{ spend.part }}% of this month's AI limit used"><span style="width:{{ spend.part }}%"></span></span>
 <span class="caption">Model calls stop for the month at the limit.</span>

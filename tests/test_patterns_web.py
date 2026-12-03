@@ -176,7 +176,7 @@ def test_home_lists_devices_on_now_with_most_watts_first(client):  # noqa: F811
     page = flat(c.get("/").text)
     assert "Devices on now" in page and '<b class="num">18 W</b>' in page
     assert "0 W</b>" not in page  # under 1 W is off
-    assert 'href="/setup">all 2 ›</a>' in page
+    assert 'aria-label="All 2 devices"' in page
 
 
 def test_home_shows_ai_spend_against_the_limit(client):  # noqa: F811
