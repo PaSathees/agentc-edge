@@ -775,3 +775,22 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
   .trace-head > .chip { margin-left: 52px; }
   .settings .row.set .seg { flex-basis: 100%; }
 }
+
+/* F5: Patterns. An i button opens what a chart means; the day chart labels today and its
+   biggest day. */
+.pt-info { position: relative; flex: none; }
+.pt-info > summary { list-style: none; width: 24px; height: 24px; border-radius: 50%;
+  border: 1px solid var(--line-strong); display: flex; align-items: center; justify-content: center;
+  font: 600 12px/1 var(--font-sans); color: var(--ink-muted); cursor: pointer; }
+.pt-info > summary::-webkit-details-marker { display: none; }
+.pt-info[open] > summary { background: var(--green-tint); color: var(--green); border-color: var(--green); }
+.pt-info > p { flex-basis: 100%; margin: 6px 0 0; }
+.pt-head:has(.pt-info[open]) { flex-wrap: wrap; }
+.pt-head .pt-info[open] { flex-basis: 100%; order: 9; }
+.pt-head .pt-info[open] > summary { margin-left: auto; }
+.pt-val { position: absolute; transform: translate(-50%, -120%); font: 600 11px/1 var(--font-sans);
+  color: var(--ink-muted); pointer-events: none; white-space: nowrap; }
+.pt-val.today { color: var(--green); }
+.pt-head h2, .pt-head h3 { flex: 0 1 auto; }
+.pt-head > .caption { margin-left: auto; }
+.pt-head { align-items: center; }
