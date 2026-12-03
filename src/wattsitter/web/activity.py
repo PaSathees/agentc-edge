@@ -310,7 +310,7 @@ def activity(request: Request, cfg: Cfg, now: Now, data: Db, period: Period = "t
         rows += [_outage_row(o, now, zone) for o in act.outages]
     month = store.llm_usd(db, site_id=site, since=start_of("month", now, zone))
     return pages.TemplateResponse(request, "activity.html", {
-        "title": "Activity", "page": "activity", "period": period, "show": show,
+        "title": "How it works", "page": "activity", "period": period, "show": show,
         "periods": PERIODS, "filters": [("all", "All"), ("asked", "Asked you"),
                                         ("errors", "Errors"), *((m.lower(), m) for m in models)],
         "sum": _summary(act, start, now, zone, period), "month": money(month),

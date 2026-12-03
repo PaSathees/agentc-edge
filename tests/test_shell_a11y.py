@@ -76,7 +76,7 @@ def test_the_goal_line_is_one_link_with_one_label(client):  # noqa: F811
     page = flat(c.get("/").text)
     assert (
         '<a class="card summary pane" href="/plan" aria-label="This month: 5.0 of 5.5 kg,'
-        ' heading to 6.0, off track. Open the plan."'
+        ' heading to 6.0, off track. About 0.50 kg over by 30 Nov at this pace. Open the plan."'
     ) in page
 
 

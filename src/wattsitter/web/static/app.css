@@ -25,7 +25,9 @@ main { width: 100%; max-width: 720px; margin: 0 auto; padding: 16px;
 .caption { font-size: 13px; line-height: 18px; }
 .tabbar { padding: 2px 4px max(22px, env(safe-area-inset-bottom)); border-radius: 0;
   box-shadow: none; border-top: 1px solid var(--line); }
-.tab { min-height: 56px; gap: 2px; font: 500 13px/18px var(--font-sans); }
+.tab { min-height: 56px; gap: 2px; font: 500 13px/18px var(--font-sans); min-width: 0;
+  white-space: nowrap; }  /* F11: "How it works" stays on one line */
+@media (max-width: 400px) { .tab { font-size: 12px; letter-spacing: -0.01em; } }
 .tab .pill { width: 52px; height: 30px; border-radius: 15px; display: flex; align-items: center;
   justify-content: center; }
 .tab .i { width: 22px; height: 22px; }
@@ -820,3 +822,18 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 @media (min-width: 768px) {
   header.topbar { width: 100%; max-width: 752px; margin: 0 auto; box-sizing: border-box; }
 }
+
+/* F11: Home tells the story. The goal says how far over or under; What Wattsitter did and
+   Next step sit under it, then Needs you (first when a question is due) and the notes. */
+.summary .gap { color: var(--green); }
+.summary .gap.at-risk, .summary .gap.off-track { color: var(--warn-ink); }
+.card.story { display: flex; flex-direction: column; gap: 6px; }
+.story .save { color: var(--green); font-weight: 600; }
+.story b.save { font: 700 22px/28px var(--font-display); }
+.story .fix-line { display: flex; align-items: center; gap: 10px; }
+.story .fix-line .ic { display: flex; color: var(--kind, var(--ink-muted)); }
+.story .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.story .actions form { margin: 0; }
+.story .actions .more { margin-left: auto; padding: 0; }
+.story .more { text-decoration: none; }
+.story .warn a { color: var(--green); font-weight: 600; text-decoration: none; }
