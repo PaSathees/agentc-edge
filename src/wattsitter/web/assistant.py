@@ -59,26 +59,54 @@ def new(now: Now, data: Db) -> RedirectResponse:
     owner asked something in it. It is kept while a reply runs, or is about to start: the
     owner's message came in the last REPLY_DUE (its page opens the reply just after)."""
     db, site = data
-    chat_id, talk = _open(db, site, now)
+    chat_id, _ = _open(db, site, now)
     with chat.RUNS_LOCK:
-        at = store.last_turn_at(db, chat_id=chat_id)
-        due = talk[-1][0] == "owner" and at is not None and now - at < REPLY_DUE
-        if chat_id not in chat.RUNS and not due and any(r == "owner" for r, _ in talk):
+        asked = any(r == "owner" for _, r, _ in store.turns(db, chat_id=chat_id))
+        if not _busy(db, chat_id, now) and asked:
             store.close_chat(db, chat_id=chat_id, status="closed")
     return RedirectResponse(BASE, status_code=303)
 
 
 @router.get("/ask/chats/{chat_id}", response_model=None, dependencies=[Shell])
-def past(request: Request, chat_id: int, now: Now, data: Db) -> HTMLResponse | RedirectResponse:
-    """A past chat, to read back. The open one is the Ask tab itself."""
+def past(request: Request, chat_id: int, key: Secret, now: Now, data: Db
+         ) -> HTMLResponse | RedirectResponse:  # fmt: skip
+    """A past chat, to read back, with Continue this chat. The open one is the Ask tab."""
     db, site = data
     if chat_id == store.open_assistant(db, site_id=site, now=now):
         return RedirectResponse(BASE, status_code=303)
+    _past_or_404(db, site, chat_id)
+    return pages.TemplateResponse(request, "ask_past.html", {
+        "title": "Ask", "page": "ask", "turns": chat.log(db, site, chat_id), "chat_id": chat_id,
+        "tok": notify.token(key, "ask"), "turn_animal": "assistant", "joins": True})  # fmt: skip
+
+
+@router.post("/ask/chats/{chat_id}/continue")
+def resume(chat_id: int, tok: Tok, key: Secret, now: Now, data: Db) -> RedirectResponse:
+    """Continue a past chat (F9): it becomes the Ask tab's chat again, and the open one goes
+    under Recent. Not while the open chat's reply runs or is about to start."""
+    _check(key, tok)
+    db, site = data
+    _past_or_404(db, site, chat_id)
+    open_id, _ = _open(db, site, now)
+    with chat.RUNS_LOCK:
+        if not _busy(db, open_id, now):
+            store.reopen_assistant(db, site_id=site, chat_id=chat_id)
+    return RedirectResponse(BASE, status_code=303)
+
+
+def _past_or_404(db: Connection, site: int, chat_id: int) -> None:
     if chat_id not in {i for i, _, _ in store.past_assistant(db, site_id=site, limit=-1)}:
         raise HTTPException(404, "No such chat")
-    return pages.TemplateResponse(request, "ask_past.html", {
-        "title": "Ask", "page": "ask", "turns": chat.log(db, site, chat_id),
-        "turn_animal": "assistant", "joins": True})  # fmt: skip
+
+
+def _busy(db: Connection, chat_id: int, now: datetime) -> bool:
+    """Is a reply running in the chat, or about to start: the owner's message came in the
+    last REPLY_DUE (its page opens the reply just after)? Call it under chat.RUNS_LOCK: the
+    chat is read there, so a message sent a moment before counts."""
+    talk = store.turns(db, chat_id=chat_id)
+    at = store.last_turn_at(db, chat_id=chat_id)
+    due = bool(talk) and talk[-1][1] == "owner" and at is not None and now - at < REPLY_DUE
+    return chat_id in chat.RUNS or due
 
 
 REPLY_DUE = timedelta(minutes=2)  # a message this new has its reply about to start

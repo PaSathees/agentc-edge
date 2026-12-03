@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
-from wattsitter import jobs, readings, store, trace, words
+from wattsitter import jobs, readings, store, talk, trace, words
 from wattsitter.config import Config
 from wattsitter.web import home, login
 from wattsitter.web.chat import CHIPS
@@ -483,11 +483,13 @@ def _messages(prompt: str) -> list[Any]:
 
 
 def _question(prompt: str) -> str:
-    """The owner's question in an Ask run: the last thing they typed, in quotes."""
+    """The owner's question in an Ask run: the last thing they typed, in quotes. The first
+    question comes after the brief (talk.SAYS), so only the part after it counts."""
     for m in reversed(_messages(prompt)):
         if isinstance(m, dict) and m.get("role") == "user":
             content = m.get("content", "")
             said = content if isinstance(content, str) else trace.text_of(content, only_text=True)
+            said = said.rpartition(talk.SAYS)[2].strip()
             if said:
                 return f"“{said[:ASK_MAX]}…”" if len(said) > ASK_MAX else f"“{said}”"
     return "Question"

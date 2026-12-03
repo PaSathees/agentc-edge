@@ -32,7 +32,7 @@
     <span class="name"></span>{% for h in m.heads %}<span class="caption head{% if loop.last and loop.length > 1 %} save{% endif %}">{{ h }}</span>{% endfor %}
     {% for name, cells in m.rows %}<span class="caption name">{{ name }}</span>{% for c in cells %}{% if loop.last and loop.length > 1 %}<b class="num save">{{ c }}</b>{% else %}<span class="num">{{ c }}</span>{% endif %}{% endfor %}{% endfor %}
   </div>
-  <div class="caption month-key"><span>kg CO2e this month, from {{ m.low }}{% if m.rates %} · {{ m.rates }}{% endif %}{% if m.no_price %} · No price set in config.toml{% endif %}</span><span class="goal-key"><svg width="14" height="12" aria-hidden="true"><line x1="2" y1="0" x2="2" y2="12"/></svg>goal {{ m.goal }}</span></div>
+  <div class="caption month-key"><span>kg CO2e this month, bars start at {{ m.low }}{% if m.rates %} · {{ m.rates }}{% endif %}{% if m.no_price %} · No price set in config.toml{% endif %}</span><span class="goal-key"><svg width="14" height="12" aria-hidden="true"><line x1="2" y1="0" x2="2" y2="12"/></svg>goal {{ m.goal }}</span></div>
 </section>
 {% endif %}
 {% if fixes %}<p class="grp">{{ fixes | length }} to do</p>{% endif %}
@@ -43,7 +43,7 @@
   {% if f.talk %}<p class="caption">Talk it over first: it would have got in the way on some days.</p>{% endif %}
   <div class="actions">
     {% if f.primary %}<form method="post" action="{{ f.primary.url }}"><input type="hidden" name="tok" value="{{ f.primary.tok }}"><button class="btn btn-primary">{{ icon("check") }}<span>{{ f.primary.label }}</span></button></form>{% endif %}
-    <form method="post" action="{{ f.not_now.url }}"><input type="hidden" name="tok" value="{{ f.not_now.tok }}"><button class="btn btn-round btn-secondary" aria-label="Not now" title="Not now">{{ icon("clock") }}</button></form>
+    <form method="post" action="{{ f.not_now.url }}"><input type="hidden" name="tok" value="{{ f.not_now.tok }}"><button class="btn btn-round btn-secondary" aria-label="Not now" title="Not now">{{ icon("x") }}</button></form>
     <a class="btn btn-round btn-secondary" href="/plan/talk/{{ f.id }}" aria-label="Talk it over" title="Talk it over">{{ icon("ask") }}</a>
   </div>
 </section>

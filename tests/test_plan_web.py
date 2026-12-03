@@ -106,7 +106,7 @@ def test_the_month_card_adds_up_in_kwh_lkr_and_kg(home):
     assert ">150.0 kWh<" in p and ">148.6 kWh<" in p and ">1.43 kWh<" in p
     assert ">LKR 7,692<" in p and ">LKR 7,619<" in p and ">LKR 73<" in p
     assert ">63.6 kg<" in p and ">63.0 kg<" in p and ">0.61 kg<" in p
-    assert "kg CO2e this month, from 50 · costs at LKR 51 and 0.42 kg per kWh" in p
+    assert "kg CO2e this month, bars start at 50 · costs at LKR 51 and 0.42 kg per kWh" in p
     assert "goal 60" in p
     assert "heading to 63.6, 63.0 with all 3, goal 60. The scale starts at 50." in p
 

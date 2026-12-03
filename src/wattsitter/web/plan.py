@@ -161,19 +161,21 @@ def saving_parts(kwh: float | None, r: config.Rates) -> tuple[str, str]:
 
 
 def _month(month: goal.Status, fixes: list[dict[str, Any]], r: config.Rates) -> dict[str, Any]:
-    """The month card. Only fixes with a number count in With all N."""
+    """The month card. Only fixes with a number count in With all N (With the fix for one)."""
     saves = [f["kwh"] for f in fixes if f["kwh"] is not None]
     t = month_table(month.projected_kwh, saves, r)
     n = len(saves)
+    both = "With the fix" if n == 1 else f"With all {n}"
+    with_ = both if n == 1 else f"{both} fixes"
     bars = [("As is", t["as_is"].kg or 0.0, "as-is")]
-    bars += [(f"With all {n}", t["with_all"].kg or 0.0, "with-all")] if n else []
+    bars += [(both, t["with_all"].kg or 0.0, "with-all")] if n else []
     kgs = [kg for _, kg, _ in bars]
     low, top = scale([*kgs, month.goal_kg])
 
     def at(v: float) -> float:
         return round(min(max((v - low) / (top - low) * 100, 0.0), 100.0), 1)
 
-    cols = [("As is", t["as_is"]), *([(f"With all {n}", t["with_all"]),
+    cols = [("As is", t["as_is"]), *([(both, t["with_all"]),
                                       ("You save", t["save"])] if n else [])]  # fmt: skip
     rows = [("Energy", [kwh_words(c.kwh) for _, c in cols])]
     if r.lkr is not None:
@@ -182,12 +184,12 @@ def _month(month: goal.Status, fixes: list[dict[str, Any]], r: config.Rates) -> 
     rates = [f"costs at LKR {r.lkr:.0f}"] if r.lkr is not None else []
     rates.append(f"{r.kg or 0.0:.2f} kg per kWh")
     label = (f"{goal.month_name(month.month)} in kg CO2e: heading to {kgs[0]:.1f}"
-             + (f", {kgs[1]:.1f} with all {n}" if n else "")
+             + (f", {kgs[1]:.1f} {both.lower()}" if n else "")
              + f", goal {num(month.goal_kg)}. The scale starts at {num(low)}.")  # fmt: skip
     track = "off track" if kgs[0] > month.goal_kg else "on track"
     line = (f"{goal.month_name(month.month)} is heading to {kgs[0]:.1f} kg CO2e against a "
             f"{num(month.goal_kg)} kg goal, so it is {track}."
-            + (f" With all {n} fixes it would be {kgs[1]:.1f} kg." if n else ""))  # fmt: skip
+            + (f" {with_} it would be {kgs[1]:.1f} kg." if n else ""))  # fmt: skip
     return {"bars": [(c, kg, at(kg), cls) for c, kg, cls in bars], "line": line,
             "goal": num(month.goal_kg), "mark": at(month.goal_kg), "label": label,
             "heads": [c for c, _ in cols], "rows": rows, "low": num(low),
