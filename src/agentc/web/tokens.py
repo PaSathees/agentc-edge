@@ -2,8 +2,10 @@
 
 The page reads static/tokens.css; this module writes it. Light values go on :root; the
 dark ones go twice: under the phone's dark setting, and under data-theme="dark" so a
-switch in the app can win either way. A test fails when the file is out of date:
-run `uv run python -m agentc.web.tokens` after changing design/tokens.json.
+switch in the app can win either way. Each font in `type.fonts` gets an @font-face for its
+file in static/fonts, so the pages never ask another server for a font. A test fails
+when the file is out of date: run `uv run python -m agentc.web.tokens` after changing
+design/tokens.json.
 """
 
 import json
@@ -27,7 +29,7 @@ def css(tokens: dict[str, Any]) -> str:
     for family, body in tokens.items():
         if family not in (*THEMED, "type") and isinstance(body, dict) and "tokens" in body:
             base += [_line(t, t["value"]) for t in body["tokens"]]
-    out = [HEAD, _block(":root", base)]
+    out = [HEAD, *map(_face, tokens.get("type", {}).get("fonts", [])), _block(":root", base)]
     for theme in rest:
         lines = [f"color-scheme: {theme};"]
         lines += [_line(t, t["value"][theme]) for t in _themed(tokens)
@@ -42,6 +44,14 @@ def css(tokens: dict[str, Any]) -> str:
 def main(source: Path = SOURCE, out: Path = OUT) -> None:
     """Write the CSS file from the tokens file."""
     out.write_text(css(json.loads(source.read_text())))
+
+
+def _face(font: dict[str, str]) -> str:
+    """One font file, shown with the fallback font until it loads (swap)."""
+    return _block("@font-face", [
+        f'font-family: "{font['family']}";', "font-style: normal;",
+        f"font-weight: {font['weight']};", "font-display: swap;",
+        f'src: url("fonts/{font['file']}") format("woff2");'])  # fmt: skip
 
 
 def _themed(tokens: dict[str, Any]) -> list[dict[str, Any]]:
