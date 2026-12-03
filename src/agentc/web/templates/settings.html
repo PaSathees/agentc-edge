@@ -40,6 +40,11 @@
 
 <p class="grp">Phone pushes</p>
 <div class="rows">
+  <form class="row set" method="post" action="/settings/phone">
+    <input type="hidden" name="tok" value="{{ set_tok }}">
+    <span class="main">Your phone<span class="caption">{% if phone_kind == "android" %}Each push shows its agent's animal as its picture.{% else %}Each push starts with its agent's animal: 🦉 🐿️ 🦜 🐢.{% endif %}</span></span>
+    <span class="seg" role="group" aria-label="Your phone">{% for k, label in phones.items() %}<button name="kind" value="{{ k }}" aria-pressed="{{ 'true' if k == phone_kind else 'false' }}">{{ label }}</button>{% endfor %}</span>
+  </form>
   {% for kind, label in labels.items() %}
   <div class="row set"><span class="main">{{ label }}{% if kind == "note" %}<span class="caption">Once a day at 21:00, quiet</span>{% endif %}</span>{{ switch(kind, pushes[kind], "Push " ~ label, "/settings/push", set_tok, extra={"kind": kind}) }}</div>
   {% endfor %}

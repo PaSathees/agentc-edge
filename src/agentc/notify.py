@@ -4,15 +4,17 @@ FR-31: questions reach the phone. A message has at most 3 buttons. A button make
 POST to the hub (on the home network, or over Tailscale) with a token signed by the
 secret, so only a real button (or the inbox) can answer. Code builds every message.
 
-Each message shows its agent's animal (ntfy's "icon": a PNG the phone fetches from the hub)
-and opens a signed read link when tapped ("click"), so the app knows it was read (S6b).
+Each message shows its agent's animal: on Android as ntfy's "icon" (a PNG the phone fetches
+from the hub), on an iPhone as an emoji at the start of the title (ntfy's iPhone app ignores
+"icon"). Never both, so Android shows no emoji. A tap opens a signed read link ("click"),
+so the app knows it was read (S6b).
 """
 
 import hashlib
 import hmac
 import json
 import urllib.request
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -25,6 +27,7 @@ MAX_BUTTONS = 3  # ntfy's limit
 NIGHT = {"switch_off_now": "Switch all off", "save_habit": "All normal"}  # one tap for the night
 READ_MAX = 20  # a read link names at most this many notices; more open the list
 ICONS = Path(__file__).parent / "web" / "static" / "agents"  # {agent}.png, served at /static
+EMOJI = {"housemate": "🦉", "planner": "🐿️", "assistant": "🦜", "hub": "🐢"}  # the animals
 
 
 class NotSent(Exception):
@@ -140,8 +143,10 @@ def topic(owner: Owner, secret: str) -> str:
     return owner.topic or f"agentc-{token(secret, 'topic')[:12]}"
 
 
-def ntfy(owner: Owner, secret: str, *, timeout_s: float = 10.0) -> Publish:
-    """Publish to the owner's ntfy server as JSON (ntfy's publish-as-JSON form)."""
+def ntfy(owner: Owner, secret: str, *, timeout_s: float = 10.0,
+         phone: Callable[[], str] = lambda: "iphone") -> Publish:  # fmt: skip
+    """Publish to the owner's ntfy server as JSON (ntfy's publish-as-JSON form). phone says,
+    at each push, "iphone" (the animal as an emoji in the title) or "android" (as the icon)."""
     name = topic(owner, secret)
 
     def publish(m: Message) -> None:
@@ -151,9 +156,11 @@ def ntfy(owner: Owner, secret: str, *, timeout_s: float = 10.0) -> Publish:
             else {"action": "view", "label": b.label, "url": b.url}
             for b in m.buttons
         ]
-        body = {"topic": name, "title": m.title, "message": m.text,
+        android = phone() == "android"
+        title = m.title if android or m.agent not in EMOJI else f"{EMOJI[m.agent]} {m.title}"
+        body = {"topic": name, "title": title, "message": m.text,
                 "priority": 2 if m.quiet else 3, "actions": actions}  # fmt: skip
-        if icon := icon_url(owner, m.agent):
+        if android and (icon := icon_url(owner, m.agent)):
             body["icon"] = icon
         if m.click:
             body["click"] = m.click

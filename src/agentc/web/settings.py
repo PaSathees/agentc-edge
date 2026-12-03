@@ -37,13 +37,14 @@ def settings_page(request: Request, cfg: Cfg, raw: Raw, key: Secret, ways: Ways,
                 if config.device(cfg, p).access == "write"]  # fmt: skip
     rates = config.rates(raw)
     return pages.TemplateResponse(request, "settings.html", {
-        "title": "Settings", "page": "setup", "shadow": store.shadow(db, site_id=site),
+        "title": "Settings", "page": "settings", "shadow": store.shadow(db, site_id=site),
         "until": prefs.shadow_until(db, site_id=site),
         "tomorrow": _today(cfg, now) + timedelta(days=1),
         "login": ways.set, "writable": writable, "tok": notify.token(key, "shadow"),
         "set_tok": notify.token(key, "settings"), "out_tok": notify.token(key, "logout"),
         "quiet": prefs.quiet_hours(db, site_id=site), "pushes": prefs.pushes(db, site_id=site),
-        "labels": prefs.PUSHES, "phone": bool(cfg.owner), "said": SAID.get(said, ""),
+        "labels": prefs.PUSHES, "phone": bool(cfg.owner), "phones": prefs.PHONES,
+        "phone_kind": prefs.phone(db, site_id=site), "said": SAID.get(said, ""),
         "goal": cfg.goal, "carbon": bool(raw.factor), "lkr": rates.lkr, "kg": rates.kg,
         "month_usd": raw.budget.month_usd, "who": who(signed_in(request, ways, key, now), ways.set),
         "version": __version__, "up": up_words((now - STARTED).total_seconds())})  # fmt: skip
@@ -105,6 +106,17 @@ def push(kind: Field, on: Field, tok: Tok, key: Secret, data: Db) -> RedirectRes
         raise HTTPException(422, f"A kind ({', '.join(prefs.PUSHES)}) and on or off")
     db, site = data
     prefs.set_push(db, site_id=site, kind=kind, on=on == "on")
+    return _back()
+
+
+@router.post("/settings/phone")
+def set_phone(kind: Field, tok: Tok, key: Secret, data: Db) -> RedirectResponse:
+    """The owner's phone: how a push shows its agent (an emoji or a picture)."""
+    _form(key, tok)
+    if kind not in prefs.PHONES:
+        raise HTTPException(422, f"A phone: {', '.join(prefs.PHONES)}")
+    db, site = data
+    prefs.set_phone(db, site_id=site, kind=kind)
     return _back()
 
 

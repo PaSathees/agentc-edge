@@ -33,6 +33,7 @@ main { width: 100%; max-width: 720px; margin: 0 auto; padding: 16px;
 .tab[aria-current="page"] .pill { background: var(--green-tint); color: var(--green); }
 .side { background: var(--surface); border-right: 1px solid var(--line); padding: 20px 12px; }
 .side .brand { color: var(--ink); }
+.side .nav-end { margin-top: auto; }  /* Settings sits at the foot of the sidebar */
 .nav { color: var(--ink-muted); font: 500 15px/20px var(--font-sans); }
 .nav[aria-current="page"] { background: var(--green-tint); color: var(--ink); }
 .nav[aria-current="page"] .i { color: var(--green); }
@@ -239,6 +240,7 @@ footer.msgbar textarea { flex: 1; min-width: 0; font: 400 16px/22px var(--font-s
 .seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-pop); }
 .seg button[disabled] { opacity: 0.45; cursor: not-allowed; }
 .seg form, form.seg { margin: 0; }
+.seg button { white-space: nowrap; }  /* "Android" never breaks in a narrow row */
 
 /* Devices (Minimal, S3b-2): compact rows by group, colour only on the icons; the Settings
    rows on top; Edit groups with grips and arrows; Settings with locks on config items */
