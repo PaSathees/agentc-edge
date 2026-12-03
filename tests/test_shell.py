@@ -6,8 +6,13 @@ import pytest
 from tests.test_app import NOW, client  # noqa: F401 (a fixture)
 from wattsitter.web.deps import pages
 
-TABS = [("/", "Home"), ("/setup", "Devices"), ("/activity", "Activity"), ("/plan", "Plan"),
-        ("/ask/new", "Ask")]  # fmt: skip
+TABS = [
+    ("/", "Home"),
+    ("/setup", "Devices"),
+    ("/plan", "Plan"),
+    ("/ask/new", "Ask"),
+    ("/activity", "How it works"),
+]  # fmt: skip  (F11: Activity is "How it works", last)
 
 
 @pytest.mark.parametrize(

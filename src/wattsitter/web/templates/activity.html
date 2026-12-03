@@ -5,7 +5,7 @@
     is stored about it; step by step traces come in S6. -#}
 {% block main %}
 <div class="activity">
-<div class="title-row"><h1>Activity</h1><span class="caption">for checking the agents</span></div>
+<div class="title-row"><h1>How it works</h1><span class="caption">what the AI checked, decided and cost</span></div>
 
 <nav class="seg period" aria-label="Period">
   {% for k, label in periods.items() %}<a href="/activity?period={{ k }}&amp;show={{ show | urlencode }}"{% if k == period %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}

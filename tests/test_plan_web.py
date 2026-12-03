@@ -73,7 +73,7 @@ def test_the_header_names_the_planner_and_when_it_made_the_plan(home):
     p = page(c)
     assert "Planner · Monday 07:00" in p and 'aria-label="Planner"' in p
     assert "Two changes and one for you." in p and 'href="/plan" aria-current="page"' in p
-    assert "Plan: 3 to do <span" in c.get("/").text
+    assert "All 3 in Plan <span" in c.get("/").text  # F11: Home's Next step
 
 
 def test_each_fix_shows_its_saving_and_the_watts_behind_it(home):
@@ -214,7 +214,7 @@ def test_do_it_moves_the_timer_and_it_can_be_put_back_once(home):
     assert plug.timers[2]["Time"] == "06:00"
     assert c.post(url, data={"tok": tok}).status_code == 409
     assert c.post(url, data={"tok": "forged"}).status_code == 403
-    assert "Plan: 3 to do <span" in c.get("/").text
+    assert "All 3 in Plan <span" in c.get("/").text
 
 
 def test_done_and_not_now_close_an_item_and_a_second_tap_changes_nothing(home):
@@ -308,7 +308,7 @@ def test_before_the_first_plan_and_for_an_empty_one(client):  # noqa: F811 (the 
     p = page(c)
     assert "<b>No plan yet</b>" in p and "The first one comes on Sunday at 18:00" in p
     assert "Talk about the plan" not in p and ">As is<" not in p
-    assert "to do ›" not in c.get("/").text
+    assert "in Plan <span" not in c.get("/").text
     plan(db)
     assert "Nothing to change this week." in page(c)
 

@@ -51,13 +51,6 @@ def month_status(db: Connection, cfg: Config, site: int, now: datetime) -> goal.
     return month
 
 
-def open_count(db: Connection, site: int) -> tuple[int, int]:
-    """The newest plan's open items, and all its items: for the inbox line."""
-    latest = store.latest_plan(db, site_id=site)
-    items = store.plan_items(db, plan_id=latest[0]) if latest else []
-    return sum(i.status == "open" for i in items), len(items)
-
-
 @router.get("/plan", response_class=HTMLResponse, dependencies=[Shell])
 def plan_page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, said: str = "",
               sig: str = "") -> HTMLResponse:  # fmt: skip
@@ -66,21 +59,21 @@ def plan_page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, said:
     db, site = data
     zone = ZoneInfo(cfg.tz)
     r = config.rates(cfg)
-    looks = _looks(cfg, db, site)
+    looks = looks_of(cfg, db, site)
     latest = store.latest_plan(db, site_id=site)
     items = store.plan_items(db, plan_id=latest[0]) if latest else []
-    fixes = [_fix(i, looks, key, r) for i in items if i.status == "open"]
+    fixes = [fix_card(i, looks, key, r) for i in items if i.status == "open"]
     undo = {wid: {"name": config.device(cfg, plug).name, "what": _what(detail),
                   "until": f"{(at + actuator.UNDO_FOR).astimezone(zone):%a %d %b %H:%M}",
                   "url": f"/plan/undo/{wid}", "tok": notify.token(key, "plan_undo", wid),
                   "item": _item_of(detail)}
             for wid, plug, detail, at in _undoable(db, site, now)}  # fmt: skip
     by_item = {u["item"]: wid for wid, u in undo.items() if u["item"] is not None}
-    earlier = [{**_fix(i, looks, key, r), "undo": undo.pop(by_item[i.id], None)
+    earlier = [{**fix_card(i, looks, key, r), "undo": undo.pop(by_item[i.id], None)
                 if i.id in by_item else None,  # the fix and its undo are one row
                 "when": f"done {datetime.fromisoformat(i.decided).astimezone(zone):%d %b}"}
                for i in store.done_items(db, site_id=site)]  # fmt: skip
-    paused = [{**_fix(i, looks, key, r), "allow": {"url": f"/plan/{i.id}/allow",
+    paused = [{**fix_card(i, looks, key, r), "allow": {"url": f"/plan/{i.id}/allow",
                "tok": notify.token(key, "plan", i.id, "allow")},
                "until": f"{_until(i.decided).astimezone(zone):%d %b}"}
               for i in store.paused_items(db, site_id=site,
@@ -207,13 +200,13 @@ def _month(month: goal.Status, fixes: list[dict[str, Any]], r: config.Rates) -> 
             "no_price": r.lkr is None}  # fmt: skip
 
 
-def _looks(cfg: Config, db: Connection, site: int) -> dict[str, dict[str, str]]:
+def looks_of(cfg: Config, db: Connection, site: int) -> dict[str, dict[str, str]]:
     """Each plug's look (name, kind colour, icon) by its MAC."""
     return {mac: home.look(cfg, plug, store.load_card(db, mac=mac))
             for plug, mac in store.plug_macs(db, site_id=site).items()}  # fmt: skip
 
 
-def _fix(i: store.PlanItem, looks: dict[str, dict[str, str]], key: str,
+def fix_card(i: store.PlanItem, looks: dict[str, dict[str, str]], key: str,
          r: config.Rates) -> dict[str, Any]:  # fmt: skip
     """One item as a card: its look, what changes, the saving and its buttons."""
     change = json.loads(i.change)

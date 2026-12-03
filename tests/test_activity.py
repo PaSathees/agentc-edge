@@ -86,7 +86,7 @@ def test_null_tokens_and_usd_count_as_zero(client):  # noqa: F811
 def test_no_calls_yet_shows_an_empty_state(client):  # noqa: F811
     c, _, _ = client
     page = flat(c.get("/activity").text)
-    assert "<h1>Activity</h1>" in page and "No runs yet." in page
+    assert "<h1>How it works</h1>" in page and "No runs yet." in page
     assert '<b class="num big">$0</b>' in page and "of $3.00 this month" in page
     assert 'data-stat="runs"><span class="caption">runs</span><b class="num">0</b>' in page
     assert 'data-stat="errors"><span class="caption">errors</span><b class="num">0</b>' in page

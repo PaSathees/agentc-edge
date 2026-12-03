@@ -17,7 +17,7 @@ from fastapi.responses import HTMLResponse
 from wattsitter import actuator, config, goal, jobs, notify, prefs, readings, store
 from wattsitter.config import Config
 from wattsitter.owner import Question
-from wattsitter.web import login, plan
+from wattsitter.web import login, plan, story
 from wattsitter.web.deps import Cfg, Db, Now, Secret, Shell, known, pages
 
 router = APIRouter()
@@ -41,8 +41,9 @@ AGENT = {"agent": "housemate", "code": "hub"}  # who wrote a note, as its animal
 
 @router.get("/", response_class=HTMLResponse, dependencies=[login.Owner, Shell])
 def home(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db) -> HTMLResponse:
-    """Banners, the goal, today's power, the open questions that are due, what can be put
-    back, devices still to set up, and the last three notes (newest first)."""
+    """Banners, then the story (F11): the goal, what Wattsitter did, the next step; then the
+    open questions that are due, what can be put back, devices still to set up, and the
+    last three notes (newest first). Questions come before the story's last two parts."""
     db, site = data
     zone = ZoneInfo(cfg.tz)
     macs = store.plug_macs(db, site_id=site)
@@ -61,8 +62,10 @@ def home(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db) -> HTMLRes
         "unknown": [(plug, devices[mac]["name"]) for plug, mac in macs.items()
                     if not known(cards[mac])],
         "undo": undo_rows(db, cfg, key, site, since=now - actuator.UNDO_FOR),
-        "month": month and {**bar(month), "line": month.text(tz=cfg.tz), "state": month.state},
-        "plan_open": plan.open_count(db, site)[0], "shadow": store.shadow(db, site_id=site),
+        "month": month and {**bar(month), "line": month.text(tz=cfg.tz), "state": month.state,
+                            "gap": story.gap_line(month)},
+        "did": story.did(db, cfg, site, now), "next": story.next_step(db, cfg, site, key, month),
+        "shadow": store.shadow(db, site_id=site),
         "until": prefs.shadow_until(db, site_id=site),
         "down": down and since(down, now, zone), "stale": logger, "stale_plugs": plugs,
         "today": today(cfg, now, zone), "ask_tok": notify.token(key, "ask"),
