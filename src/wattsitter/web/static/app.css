@@ -147,9 +147,11 @@ header.topbar > .agent { flex: none; margin-right: 6px; }
 footer.msgbar { background: var(--surface); border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   padding: 8px 12px max(8px, env(safe-area-inset-bottom)); }
 footer.msgbar form { display: flex; gap: 8px; align-items: flex-end; max-width: 720px; margin: 0 auto; }
+footer.msgbar form > .btn { flex: 1; }  /* F9: Continue this chat */
 footer.msgbar textarea { flex: 1; min-width: 0; font: 400 16px/22px var(--font-sans); height: var(--touch);
   max-height: 160px; padding: 10px 16px; resize: none; border: 1px solid var(--line-strong);
   border-radius: 22px; background: var(--ground); color: var(--ink); }
+footer.msgbar textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .round { width: var(--touch); height: var(--touch); padding: 0; margin: 0; border-radius: 50%; flex: none; }
 #mic .stop { display: none; }
 #mic.listening { background: var(--danger); color: var(--on-danger); }
@@ -271,13 +273,13 @@ footer.msgbar textarea { flex: 1; min-width: 0; font: 400 16px/22px var(--font-s
   text-decoration: none; }
 .devlist .caption { color: var(--ink-muted); }
 .devlist .caption.warn { color: var(--warn-ink); }
-.sch { display: inline-flex; align-items: center; gap: 4px; }
+.sch .i { vertical-align: -2px; margin: 0 2px; }  /* inline, so the line wraps between words */
 .sch .i.on, .devlist .st.on, .countdown, .countdown .i { color: var(--green); }
 .sch .i.off, .devlist .st.off { color: var(--ink-muted); }
 .st.standby { color: var(--warn-ink); }  /* relay on, under 1 W */
 .devlist .st.standby { color: var(--warn-ink); }
 .plug-id { font: 400 12px/1 var(--font-mono); color: var(--ink-muted); margin-left: 6px; }
-.devlist .more { margin-left: 6px; padding: 0 6px; border-radius: var(--radius-pill);
+.devlist .more { display: inline-block; white-space: nowrap; margin-left: 6px; padding: 0 6px; border-radius: var(--radius-pill);
   background: var(--surface-sunk); color: var(--ink); font-weight: 600; }
 .devlist .w { font: 700 15px/20px var(--font-display); font-variant-numeric: tabular-nums; }
 .devlist .w.idle { color: var(--ink-muted); }
@@ -364,7 +366,8 @@ footer.msgbar textarea { flex: 1; min-width: 0; font: 400 16px/22px var(--font-s
 .stats { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; font-size: 13px;
   line-height: 18px; color: var(--ink-muted); border-top: 1px solid var(--line); padding-top: 8px; }
 .stats b { color: var(--ink); }
-.stats .key { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+.stats .key { margin-left: auto; display: inline-flex; align-items: center; gap: 4px;
+  width: auto; height: auto; border-radius: 0; }
 .stats .key line { stroke: var(--ink-muted); stroke-width: 1.5; stroke-dasharray: 3 3; }
 .device-page .list { gap: 0 !important; padding: 4px 16px !important; }
 .device-page .list > .caption { margin: 10px 0; color: var(--ink-muted); }
@@ -466,7 +469,7 @@ select.in { appearance: auto; }
   border-radius: var(--radius-pill); background: var(--surface); color: var(--ink);
   font: 600 14px/20px var(--font-sans); text-decoration: none; }
 .filter[aria-current="true"] { background: var(--forest); color: var(--on-forest); }
-.trace .back { align-self: flex-start; display: flex; align-items: center; min-height: 32px;
+.trace .back { align-self: flex-start; display: flex; align-items: center; gap: 4px; min-height: 32px;
   font-size: 14px; font-weight: 600; color: var(--green); text-decoration: none; }
 .trace-head { display: flex; align-items: center; gap: 12px; padding-right: var(--top-icons); }
 .trace-head .head-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -770,6 +773,7 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
   .trace-head .head-text { flex-basis: calc(100% - 52px); }
   .trace-head > .chip { margin-left: 52px; }
   .settings .row.set .seg { flex-basis: 100%; }
+  .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }  /* F9: cost fits */
 }
 
 /* F5: Patterns. An i button opens what a chart means; the day chart labels today and its

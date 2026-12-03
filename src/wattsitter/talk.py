@@ -18,6 +18,7 @@ from wattsitter.checks import made_up
 from wattsitter.llm import Llm, Schema, private
 
 MAX_STEPS = 6  # model calls per owner message; the last one may only propose
+SAYS = "\n\nThe owner says: "  # between the brief and the first question
 MAX_TURNS = 20  # the latest messages the model sees, after the greeting: a long chat stays cheap
 LOST = "Sorry, I lost my words there. Could you say that again?"
 STUCK = "Sorry, I could not finish that. Could you say it another way?"
@@ -166,6 +167,6 @@ def _messages(talk: list[tuple[str, str]], first: str, earlier: Sequence[tuple[s
     for role, text in later:
         kind = "user" if role == "owner" else "assistant"
         if not messages:
-            text = f"{private(head)}\n\nThe owner says: {text}"
+            text = f"{private(head)}{SAYS}{text}"
         messages.append({"role": kind, "content": text})
     return messages

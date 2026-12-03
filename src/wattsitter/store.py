@@ -1036,6 +1036,18 @@ def past_assistant(db: sqlite3.Connection, *, site_id: int, limit: int = 5
     return [(i, at, q) for i, at, q in db.execute(sql, (site_id, limit))]
 
 
+def reopen_assistant(db: sqlite3.Connection, *, site_id: int, chat_id: int) -> None:
+    """A past chat becomes the open one again (F9); the chat that was open is closed. One
+    step, so the site never has two open chats. Its old draft goes: it may be days old."""
+    with db:
+        db.execute("""UPDATE chats SET status = 'closed' WHERE kind = 'assistant'
+                      AND status = 'open' AND site_id = ? AND id != ?""",
+                   (site_id, chat_id))  # fmt: skip
+        db.execute("""UPDATE chats SET status = 'open', draft = NULL WHERE kind = 'assistant'
+                      AND status = 'closed' AND site_id = ? AND id = ?""",
+                   (site_id, chat_id))  # fmt: skip
+
+
 def add_turn(db: sqlite3.Connection, *, chat_id: int, site_id: int, role: str, text: str,
              now: datetime, steps: Sequence[str] = (), run_id: str = "") -> int:  # fmt: skip
     """One message. An agent's answer keeps the tools it used and its run."""
