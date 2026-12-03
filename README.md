@@ -1,6 +1,6 @@
-# AgentC Edge
+# Wattsitter
 
-[![CI](https://github.com/PaSathees/agentc-edge/actions/workflows/ci.yml/badge.svg)](https://github.com/PaSathees/agentc-edge/actions/workflows/ci.yml)
+[![CI](https://github.com/PaSathees/wattsitter/actions/workflows/ci.yml/badge.svg)](https://github.com/PaSathees/wattsitter/actions/workflows/ci.yml)
 
 Helps a small site meet a monthly carbon goal, starting with a home. The site's carbon comes from the electricity it uses, so plain code watches every smart plug all the time. When something looks off, an AI agent takes a look with what it knows about the home's devices and habits, and asks the owner a short question while it is happening. A person approves every change before it reaches a device.
 
@@ -27,40 +27,40 @@ flowchart LR
 
 | Command | Does |
 |---|---|
-| `agentc find` | Finds the Tasmota plugs on your home network and prints their config lines. Reads only |
-| `agentc ping` | Sends a test message to your phone, with a tap test |
-| `agentc run` | The jobs service: the due jobs every minute, for good. `agentc log` is the logger service |
-| `agentc timers` | Reads every plug and shows its timers in plain words. Also reads what each plug does on its own (auto-off, rules) for the house model. Problems come last |
-| `agentc profile Plug-6` | Shows a plug's usual week, hour by hour, and the kWh it used |
-| `agentc watch` | Runs the checks that are due now and shows new signals. With an API key, the housemate looks at each one and decides: ignore, note or ask. With `AGENTC_HUB` in `.env`, due questions go to your phone through ntfy: the night's as one message at 07:00, the day's notes at 21:00 |
-| `agentc questions` | The housemate's open questions, numbered, with when each one reaches you (07:00 for a small load at night) |
-| `agentc answer 3 2` | Answers question 3 with choice 2, as a tap would. "That's normal" saves a habit; a switch off goes through the same checks as a tap |
-| `agentc look 12 --at "2026-11-02 02:10"` | Runs the housemate on one saved signal and shows the tools it used and its decision |
-| `agentc replay --days 14 [--look]` | Plays past days through the watch pass, and the housemate with `--look`. Your real data is not changed |
-| `agentc eval [--live] [--case EV-30]` | Scores the agents on real nights and weeks: replays recorded steps free, or asks the model again (only the cases named, if any). From the repo with `uv run` (see Develop), not in Docker |
-| `agentc goal` | The month so far and where it is heading, in kWh and kgCO2e, against your `[goal]` if one is set: on track, at risk or off track |
-| `agentc plan` | Runs the weekly Planner on the house now and shows its plan: each change before and after, its saving, and whether it is ready or only to talk over. Saves nothing (costs about USD 0.02) |
-| `agentc learn` | Learns each plug's usual week and standby level now (the jobs do it daily) |
-| `agentc policy [Plug-1]` | Every threshold: its value, where it came from, and why |
+| `wattsitter find` | Finds the Tasmota plugs on your home network and prints their config lines. Reads only |
+| `wattsitter ping` | Sends a test message to your phone, with a tap test |
+| `wattsitter run` | The jobs service: the due jobs every minute, for good. `wattsitter log` is the logger service |
+| `wattsitter timers` | Reads every plug and shows its timers in plain words. Also reads what each plug does on its own (auto-off, rules) for the house model. Problems come last |
+| `wattsitter profile Plug-6` | Shows a plug's usual week, hour by hour, and the kWh it used |
+| `wattsitter watch` | Runs the checks that are due now and shows new signals. With an API key, the housemate looks at each one and decides: ignore, note or ask. With `WATTSITTER_HUB` in `.env`, due questions go to your phone through ntfy: the night's as one message at 07:00, the day's notes at 21:00 |
+| `wattsitter questions` | The housemate's open questions, numbered, with when each one reaches you (07:00 for a small load at night) |
+| `wattsitter answer 3 2` | Answers question 3 with choice 2, as a tap would. "That's normal" saves a habit; a switch off goes through the same checks as a tap |
+| `wattsitter look 12 --at "2026-11-02 02:10"` | Runs the housemate on one saved signal and shows the tools it used and its decision |
+| `wattsitter replay --days 14 [--look]` | Plays past days through the watch pass, and the housemate with `--look`. Your real data is not changed |
+| `wattsitter eval [--live] [--case EV-30]` | Scores the agents on real nights and weeks: replays recorded steps free, or asks the model again (only the cases named, if any). From the repo with `uv run` (see Develop), not in Docker |
+| `wattsitter goal` | The month so far and where it is heading, in kWh and kgCO2e, against your `[goal]` if one is set: on track, at risk or off track |
+| `wattsitter plan` | Runs the weekly Planner on the house now and shows its plan: each change before and after, its saving, and whether it is ready or only to talk over. Saves nothing (costs about USD 0.02) |
+| `wattsitter learn` | Learns each plug's usual week and standby level now (the jobs do it daily) |
+| `wattsitter policy [Plug-1]` | Every threshold: its value, where it came from, and why |
 | Devices page (`/setup` in the inbox) | Set up each device by chatting: it reads the plug, asks a few questions, shows a card; only your Save writes it. Talk instead of type on https |
 | Plan tab (`/plan`) | The week's plan to the monthly goal: Do it, Done or Not now on each change, a day's undo for timer changes, and a chat to talk each item or the whole plan over |
 | Ask tab (`/ask`) | Ask about the home's electricity; the Assistant answers from the readings and drafts a habit, a timer change or a switch off, done only on your tap |
-| `agentc house` | Shows what the system knows about each device: its card, timers and habits, as the agent will read it |
-| `agentc house Plug-6 kind=computer room=study` | Changes a device's card. Keys: kind, room (where it is), what, notes, must_run, why.N (why timer N is set) |
+| `wattsitter house` | Shows what the system knows about each device: its card, timers and habits, as the agent will read it |
+| `wattsitter house Plug-6 kind=computer room=study` | Changes a device's card. Keys: kind, room (where it is), what, notes, must_run, why.N (why timer N is set) |
 
-In Docker, run them as `docker compose exec jobs agentc ...`. None of these change a plug. They only read the plugs; answers and cards are saved in app.db.
+In Docker, run them as `docker compose exec jobs wattsitter ...`. None of these change a plug. They only read the plugs; answers and cards are saved in app.db.
 
 ## Quickstart
 
 Needs Tasmota smart plugs on your Wi-Fi and Docker on an always-on computer. Full guide, with the phone: [docs/setup.md](docs/setup.md).
 
 ```bash
-git clone https://github.com/PaSathees/agentc-edge.git && cd agentc-edge
+git clone https://github.com/PaSathees/wattsitter.git && cd wattsitter
 cp config.example.toml config.toml        # set your site name and time zone
 docker compose run --rm jobs find         # finds your plugs: paste the lines into config.toml
-cp .env.example .env                      # AGENTC_HUB: this box's address (find prints it); your API key if any
+cp .env.example .env                      # WATTSITTER_HUB: this box's address (find prints it); your API key if any
 docker compose up -d                      # logger, jobs, inbox and ntfy
-docker compose exec jobs agentc ping      # connect the ntfy app on your phone
+docker compose exec jobs wattsitter ping      # connect the ntfy app on your phone
 ```
 
 ## Develop
@@ -71,7 +71,7 @@ Needs [uv](https://docs.astral.sh/uv/). Tests use a fake plug, so no hardware is
 uv sync                      # Python 3.12 and the libraries
 uv run pytest                # all tests, with coverage
 uv run ruff check . && uv run basedpyright   # style and type checks, as in CI
-uv run uvicorn agentc.app:app                # the inbox at localhost:8000
+uv run uvicorn wattsitter.app:app                # the inbox at localhost:8000
 uv run python scripts/dev.py --from-hub edge-hub   # the web app on a copy of your hub's data, with fake plugs, at localhost:8770
 docker compose up -d --build                 # the whole system, as users run it
 ```
@@ -119,11 +119,11 @@ Commits from 2026-11-21 on say so with an `Assisted-by:` line, in the Linux kern
 ## Folders
 
 ```
-src/          the app: the agentc package (the logger is agentc/logger.py, standard library only)
+src/          the app: the wattsitter package (the logger is wattsitter/logger.py, standard library only)
 tests/        tests and the fake plug
 evals/        real readings and recorded model steps for the evals
 docs/         setup, requirements, design, decisions, evaluation, operations
-deploy/       notes for my own hub's operating system (not needed to run AgentC)
+deploy/       notes for my own hub's operating system (not needed to run Wattsitter)
 compose.yaml  the whole system: logger, jobs, inbox, ntfy
 data/         your data, made on first start: readings, the house model, answers
 ```

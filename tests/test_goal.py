@@ -7,10 +7,10 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from agentc import cli, config, goal, jobs, readings, store, words
-from agentc.config import Goal
-from agentc.watcher import Event
 from tests.test_cli import EXAMPLE
+from wattsitter import cli, config, goal, jobs, readings, store, words
+from wattsitter.config import Goal
+from wattsitter.watcher import Event
 
 ZONE = ZoneInfo("Asia/Colombo")
 MID = datetime(2026, 11, 15, tzinfo=ZONE)  # half way: 14 days gone, 16 to go
@@ -182,7 +182,7 @@ def test_goal_drift_in_words():
         "Heading over the carbon goal: about 3.05 of 3.00 kgCO2e by the month's end")  # fmt: skip
 
 
-# agentc goal
+# wattsitter goal
 
 
 @pytest.fixture
@@ -192,20 +192,20 @@ def home(tmp_path, energy):
     return path
 
 
-def test_agentc_goal_shows_the_month_and_how_to_set_a_goal(home, capsys):
+def test_wattsitter_goal_shows_the_month_and_how_to_set_a_goal(home, capsys):
     assert cli.main(["--config", str(home), "goal"]) == 0
     out = capsys.readouterr().out
     assert out.startswith(f"{datetime.now(ZONE):%B}: ") and "kgCO2e; heading to" in out
     assert "No [goal] set: add month_kgco2e under [goal]" in out
 
 
-def test_agentc_goal_shows_the_status(home, capsys):
+def test_wattsitter_goal_shows_the_status(home, capsys):
     home.write_text(home.read_text() + "\n[goal]\nmonth_kgco2e = 4\n")
     assert cli.main(["--config", str(home), "goal"]) == 0
     assert "of 4.0 kgCO2e so far" in capsys.readouterr().out
 
 
-def test_agentc_goal_without_carbon_shows_kwh_only(home, capsys):
+def test_wattsitter_goal_without_carbon_shows_kwh_only(home, capsys):
     text = home.read_text()
     start = text.index("[carbon]")
     home.write_text(text[:start] + text[text.index("\n[", start + 1) :])

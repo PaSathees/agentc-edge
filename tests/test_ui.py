@@ -2,8 +2,8 @@
 
 import json
 
-from agentc.web import tokens
 from tests.test_app import client  # noqa: F401 (a fixture)
+from wattsitter.web import tokens
 
 SMALL = {
     "color": {
@@ -35,7 +35,7 @@ def test_tokens_become_css_with_light_first_and_dark_twice():
 
 
 def test_the_served_tokens_css_is_made_from_the_design_tokens():
-    """Change design/tokens.json, then run `uv run python -m agentc.web.tokens`."""
+    """Change design/tokens.json, then run `uv run python -m wattsitter.web.tokens`."""
     made = tokens.css(json.loads(tokens.SOURCE.read_text()))
     assert tokens.OUT.read_text() == made
 
@@ -64,7 +64,7 @@ def test_the_sign_in_page_has_no_tabs(client):  # noqa: F811
 
 
 def test_css_links_carry_a_stamp_that_changes_with_the_files(client, tmp_path):  # noqa: F811
-    from agentc.web import deps  # noqa: PLC0415
+    from wattsitter.web import deps  # noqa: PLC0415
 
     c, _, _ = client
     assert f"/static/app.css?v={deps.asset_stamp(deps.WEB / 'static')}" in c.get("/").text
@@ -75,7 +75,7 @@ def test_css_links_carry_a_stamp_that_changes_with_the_files(client, tmp_path): 
 
 
 def test_the_chat_script_carries_the_stamp_and_scripts_change_it(client, tmp_path):  # noqa: F811
-    from agentc.web import deps  # noqa: PLC0415
+    from wattsitter.web import deps  # noqa: PLC0415
 
     c, _, _ = client
     stamp = deps.asset_stamp(deps.WEB / "static")

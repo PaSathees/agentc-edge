@@ -6,13 +6,13 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from agentc import config, jobs, store, trace
-from agentc.llm import Unreachable
 from tests.test_chats import use
 from tests.test_cli import EXAMPLE
 from tests.test_jobs import NOW, app  # noqa: F401 (a fixture)
 from tests.test_look_pass import Decides, drift, look, signal, small
 from tests.test_planner_agent import Phone, Script, all_items, plan_pass, propose
+from wattsitter import config, jobs, store, trace
+from wattsitter.llm import Unreachable
 
 AT = datetime(2026, 12, 2, 4, 0, tzinfo=UTC)
 
@@ -123,7 +123,7 @@ def test_a_failing_step_write_never_breaks_the_run(app, tmp_path, monkeypatch, c
 
     monkeypatch.setattr(store, "add_trace", broken)
     signal(app)
-    with caplog.at_level(logging.WARNING, logger="agentc.trace"):
+    with caplog.at_level(logging.WARNING, logger="wattsitter.trace"):
         (out,) = look(app, small(tmp_path), Decides())
     assert out.question_id == 1 and out.decision is not None
     assert "steps of run event:1 not saved: OperationalError: disk I/O error" in caplog.text
@@ -263,7 +263,7 @@ def test_an_app_db_at_schema_18_gains_the_trace_tables(tmp_path):
     db.execute("PRAGMA user_version = 18")
     db.close()
     db = store.connect(path)
-    assert db.execute("PRAGMA user_version").fetchone() == (20,)
+    assert db.execute("PRAGMA user_version").fetchone() == (store.SCHEMA_VERSION,)
     store.add_site(db, name="home", tz="Asia/Colombo")
     assert add(db, "event:1", NOW) == 1
 
@@ -292,7 +292,7 @@ def test_a_step_that_cannot_be_kept_is_logged_and_the_run_goes_on(app, monkeypat
 
     with trace.run(app, site_id=1, run_id="x:1", agent="a", cause="c", now=AT):
         monkeypatch.setattr(trace, "short", broken)
-        with caplog.at_level(logging.WARNING, logger="agentc.trace"), trace.step("tool", "t"):
+        with caplog.at_level(logging.WARNING, logger="wattsitter.trace"), trace.step("tool", "t"):
             done = True
         monkeypatch.undo()
     assert done and "a step of run x:1 not kept: RuntimeError: odd value" in caplog.text

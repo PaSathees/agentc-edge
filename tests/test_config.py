@@ -2,10 +2,10 @@ from pathlib import Path
 
 import pytest
 
-from agentc import config
-from agentc.calc import Band, Factor, Period, Schedule, TimeOfUse
-from agentc.config import Budget, Device, Rule, Tier
-from agentc.policy import DEFAULT
+from wattsitter import config
+from wattsitter.calc import Band, Factor, Period, Schedule, TimeOfUse
+from wattsitter.config import Budget, Device, Rule, Tier
+from wattsitter.policy import DEFAULT
 
 EXAMPLE = Path(__file__).parent.parent / "config.example.toml"
 
@@ -210,7 +210,7 @@ def test_site_and_plugs_are_enough(tmp_path):
 def test_the_data_folder_can_be_set_apart(tmp_path, monkeypatch):
     path = tmp_path / "config.toml"
     path.write_text(MINIMAL)
-    monkeypatch.setenv("AGENTC_DATA", "/data")
+    monkeypatch.setenv("WATTSITTER_DATA", "/data")
     c = config.load(path)
     assert (c.app_db, c.energy_db) == (Path("/data/app.db"), Path("/data/energy.db"))
 
@@ -226,14 +226,14 @@ def test_month_kwh_under_site_still_counts(tmp_path):
     [("http://192.0.2.50/", "http://192.0.2.50:8765", "http://192.0.2.50:8090"),
      ("https://hub.example.ts.net", "https://hub.example.ts.net", "https://hub.example.ts.net:8443")],
 )  # fmt: skip
-def test_the_phone_settings_come_from_agentc_hub(monkeypatch, hub, inbox, ntfy):
-    monkeypatch.setenv("AGENTC_HUB", hub)
+def test_the_phone_settings_come_from_wattsitter_hub(monkeypatch, hub, inbox, ntfy):
+    monkeypatch.setenv("WATTSITTER_HUB", hub)
     o = config.owner()
     assert o is not None and (o.inbox_url, o.phone_ntfy, o.topic) == (inbox, ntfy, "")
 
 
 def test_the_secret_file_is_made_once_and_only_the_owner_can_read_it(tmp_path, monkeypatch):
-    monkeypatch.delenv("AGENTC_SECRET", raising=False)
+    monkeypatch.delenv("WATTSITTER_SECRET", raising=False)
     path = tmp_path / "config.toml"
     path.write_text(MINIMAL)
     c = config.load(path)

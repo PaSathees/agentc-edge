@@ -3,7 +3,7 @@
 # Why: each container keeps the /etc/resolv.conf it started with. On 30 Nov 2026 Docker
 # started before Tailscale set the hub's DNS, the containers kept a file that did not answer,
 # and every model call failed for 28 h. The jobs also exit after 15 min of failed lookups
-# (agentc run), so Docker restarts them; this script stops it happening at boot at all.
+# (wattsitter run), so Docker restarts them; this script stops it happening at boot at all.
 # Safe to re-run. Run from a copy of deploy/: ssh -t YOUR_USER@HOST sudo bash deploy/docker-after-dns.sh
 set -euo pipefail
 [ "$(id -u)" -eq 0 ] || { echo "run with sudo"; exit 1; }

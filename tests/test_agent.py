@@ -2,12 +2,12 @@
 
 import pytest
 
-from agentc import agent
-from agentc.agent import Choice, Decision, check_decision
-from agentc.config import Budget, Device
-from agentc.house import Card
-from agentc.llm import Llm, OverBudget, Unreachable
 from tests.test_agent_tools import CFG, NOW, tools  # noqa: F401 (tools is a fixture)
+from wattsitter import agent
+from wattsitter.agent import Choice, Decision, check_decision
+from wattsitter.config import Budget, Device
+from wattsitter.house import Card
+from wattsitter.llm import Llm, OverBudget, Unreachable
 
 ASK = {"action": "ask", "text": "Desk 2 has drawn about 5 W since 01:51. Switch it off now?",
        "choices": [{"label": "Switch off", "does": "switch_off_now"},

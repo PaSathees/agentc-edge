@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from agentc import config
 from tests.test_cli import EXAMPLE
+from wattsitter import config
 
 spec = importlib.util.spec_from_file_location(
     "dev", Path(__file__).parent.parent / "scripts/dev.py"

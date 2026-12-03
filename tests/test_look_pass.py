@@ -5,15 +5,15 @@ from datetime import UTC, timedelta
 
 import pytest
 
-from agentc import jobs, store
-from agentc.config import Budget
-from agentc.house import Habit
-from agentc.llm import Llm, Unreachable
-from agentc.owner import Choice, Decision
-from agentc.policy import Policy
-from agentc.watcher import Event
 from tests.fake_tasmota import FakePlug
 from tests.test_jobs import CFG, MONDAY, NOW, app, energy  # noqa: F401 (app is a fixture)
+from wattsitter import jobs, store
+from wattsitter.config import Budget
+from wattsitter.house import Habit
+from wattsitter.llm import Llm, Unreachable
+from wattsitter.owner import Choice, Decision
+from wattsitter.policy import Policy
+from wattsitter.watcher import Event
 
 
 class Decides:

@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-WEB = Path(__file__).parent.parent / "src" / "agentc" / "web"
+WEB = Path(__file__).parent.parent / "src" / "wattsitter" / "web"
 SIZE = 192
 SVG = "http://www.w3.org/2000/svg"
 

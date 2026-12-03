@@ -2,8 +2,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from agentc.devices.base import PlugError, PlugRule, Timer
-from agentc.devices.tasmota import TasmotaPlug
+from wattsitter.devices.base import PlugError, PlugRule, Timer
+from wattsitter.devices.tasmota import TasmotaPlug
 
 
 def test_reads_mac(plug):

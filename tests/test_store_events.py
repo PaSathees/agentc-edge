@@ -4,8 +4,8 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from agentc import store
-from agentc.watcher import Event
+from wattsitter import store
+from wattsitter.watcher import Event
 
 NOW = datetime(2026, 11, 2, 19, 30, tzinfo=UTC)
 LEFT_ON = Event("unusual_use", "AA", NOW, {"peak_w": 30.0, "minutes": 120})

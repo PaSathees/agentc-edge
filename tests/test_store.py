@@ -2,7 +2,7 @@ import sqlite3
 
 import pytest
 
-from agentc import store
+from wattsitter import store
 
 # The app.db tables from docs/design/data.md.
 TABLES = {

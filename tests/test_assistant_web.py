@@ -1,10 +1,10 @@
 """The Ask tab: the Assistant's chat, and the owner's tap on its draft (5d)."""
 
-from agentc import app as web
-from agentc import assistant, house, notify, planner, store
 from tests.test_actions_web import live  # noqa: F401 (the fixture)
 from tests.test_app import KEY, NOW, client, events, speaks  # noqa: F401 (the fixtures)
 from tests.test_plan_web import home  # noqa: F401 (the fixture)
+from wattsitter import app as web
+from wattsitter import assistant, house, notify, planner, store
 
 TOK = notify.token(KEY, "ask")
 
@@ -107,7 +107,7 @@ def test_a_gone_device_or_an_empty_change_does_nothing(home):  # noqa: F811
 
 
 def test_start_again_and_a_tap_during_a_reply(home):  # noqa: F811
-    from agentc.web import chat  # noqa: PLC0415
+    from wattsitter.web import chat  # noqa: PLC0415
 
     c, db, _, _ = home
     c.get("/ask")

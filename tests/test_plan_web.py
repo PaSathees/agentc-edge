@@ -4,14 +4,14 @@ from dataclasses import replace
 
 import pytest
 
-from agentc import app as web
-from agentc import config, notify, planner, planner_agent, store
-from agentc import goal as goal_
-from agentc.config import Goal
-from agentc.devices.tasmota import TasmotaPlug
-from agentc.web import plan as plan_web
 from tests.test_actions_web import live  # noqa: F401 (the fixture)
 from tests.test_app import KEY, NOW, client  # noqa: F401 (the fixture)
+from wattsitter import app as web
+from wattsitter import config, notify, planner, planner_agent, store
+from wattsitter import goal as goal_
+from wattsitter.config import Goal
+from wattsitter.devices.tasmota import TasmotaPlug
+from wattsitter.web import plan as plan_web
 
 MOVE = planner.Change("move_timer", slot=2, time="07:30", from_time="06:00")
 PAIR = planner.Change("add_pair", off="23:00", on="07:00", days="every_day")
@@ -295,7 +295,7 @@ def test_a_move_after_the_owner_changed_the_timer_by_hand_is_refused(home):
 def test_an_undo_after_a_change_by_hand_puts_nothing_back(home):
     c, db, _, plug = home
     tap(c, 1, "do")
-    plug.timers[2]["Time"] = "08:00"  # by hand, after AgentC moved it
+    plug.timers[2]["Time"] = "08:00"  # by hand, after Wattsitter moved it
     ((wid, *_),) = store.timer_undoable(db, site_id=1, since=NOW)
     r = c.post(f"/plan/undo/{wid}", data={"tok": notify.token(KEY, "plan_undo", wid)})
     assert "were changed on the plug since, so nothing was put back" in r.text

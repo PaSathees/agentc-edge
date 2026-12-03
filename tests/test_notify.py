@@ -7,10 +7,10 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from agentc import notify
-from agentc.config import Owner
-from agentc.notify import Button, Message
-from agentc.owner import Choice, Decision, Question
+from wattsitter import notify
+from wattsitter.config import Owner
+from wattsitter.notify import Button, Message
+from wattsitter.owner import Choice, Decision, Question
 
 HUB, KEY = "https://hub.example", "s3cret"
 ASK = Decision("ask", "Desk 2 is still on at 5 W. Switch it off?",
@@ -89,14 +89,14 @@ def server():
 
 
 def test_ntfy_gets_the_message_as_json(server):
-    publish = notify.ntfy(Owner(HUB, "agentc", server), KEY)
+    publish = notify.ntfy(Owner(HUB, "wattsitter", server), KEY)
     publish(
         Message("Desk 2", "Off?", (Button("Off", f"{HUB}/x"), Button("Inbox", HUB, post=False)))
     )
     publish(Message("Today: 1 note", "- a", quiet=True))
     first, second = Ntfy.got
     assert first == {
-        "topic": "agentc", "title": "Desk 2", "message": "Off?", "priority": 3,
+        "topic": "wattsitter", "title": "Desk 2", "message": "Off?", "priority": 3,
         "actions": [
             {"action": "http", "label": "Off", "url": f"{HUB}/x", "method": "POST", "clear": True},
             {"action": "view", "label": "Inbox", "url": HUB},
@@ -106,12 +106,12 @@ def test_ntfy_gets_the_message_as_json(server):
 
 
 def test_ntfy_out_of_reach_is_not_sent():
-    publish = notify.ntfy(Owner(HUB, "agentc", "http://127.0.0.1:9"), KEY, timeout_s=1)
+    publish = notify.ntfy(Owner(HUB, "wattsitter", "http://127.0.0.1:9"), KEY, timeout_s=1)
     with pytest.raises(notify.NotSent, match="ntfy at http://127.0.0.1:9"):
         publish(Message("t", "x"))
 
 
 def test_the_topic_is_made_from_the_secret_unless_set():
-    assert notify.topic(Owner(HUB), KEY) == f"agentc-{notify.token(KEY, 'topic')[:12]}"
+    assert notify.topic(Owner(HUB), KEY) == f"wattsitter-{notify.token(KEY, 'topic')[:12]}"
     assert notify.topic(Owner(HUB), "other") != notify.topic(Owner(HUB), KEY)
     assert notify.topic(Owner(HUB, "mine"), KEY) == "mine"

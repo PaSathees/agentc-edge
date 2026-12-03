@@ -2,8 +2,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from agentc import store, timers
 from tests.fake_tasmota import FakePlug
+from wattsitter import store, timers
 
 NOW = datetime(2026, 11, 13, 7, 8, 23, tzinfo=UTC)  # same instant as the fake's clock
 

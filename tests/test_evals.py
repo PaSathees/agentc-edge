@@ -5,8 +5,8 @@ import re
 
 import pytest
 
-from agentc import agent, cli, evals, review, setup
-from agentc.house import Card
+from wattsitter import agent, cli, evals, review, setup
+from wattsitter.house import Card
 
 OFF = [{"label": "Switch off", "does": "switch_off_now"},
        {"label": "That's normal", "does": "save_habit"}]  # fmt: skip
@@ -174,34 +174,36 @@ def recorded(tmp_path, monkeypatch):
     return path
 
 
-def agentc(capsys, *args, step=None):
+def wattsitter(capsys, *args, step=None):
     code = cli.main(list(args), step=step)  # eval needs no config.toml
     return code, capsys.readouterr().out
 
 
 def test_eval_live_records_then_eval_replays(recorded, capsys):
-    code, out = agentc(capsys, "eval", "--live", "--samples", "1", step=Wise())
+    code, out = wattsitter(capsys, "eval", "--live", "--samples", "1", step=Wise())
     assert (code, out.splitlines()[1]) == (
         0, "EV-05: right 1/1, actions ignore 1, 1.0 steps each, USD 0.0001: PASS")  # fmt: skip
     assert recorded.exists()
-    assert agentc(capsys, "eval")[1].endswith("USD 0.0000: PASS\n")
+    assert wattsitter(capsys, "eval")[1].endswith("USD 0.0000: PASS\n")
 
 
 def test_a_failing_case_fails_the_command(recorded, capsys):
-    assert agentc(capsys, "eval", "--live", "--samples", "1", step=always(decide("note")))[0] == 1
+    assert (
+        wattsitter(capsys, "eval", "--live", "--samples", "1", step=always(decide("note")))[0] == 1
+    )
 
 
 def test_eval_live_needs_a_key(recorded, capsys, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    assert agentc(capsys, "eval", "--live") == (1, cli.NO_KEY + "\n")
+    assert wattsitter(capsys, "eval", "--live") == (1, cli.NO_KEY + "\n")
 
 
 def test_a_stale_recording_is_reported(recorded, capsys, monkeypatch):
-    agentc(capsys, "eval", "--live", "--samples", "1", step=Wise())
+    wattsitter(capsys, "eval", "--live", "--samples", "1", step=Wise())
     monkeypatch.setattr(agent, "SYSTEM", agent.SYSTEM + " Be brief.")
-    assert agentc(capsys, "eval") == (
+    assert wattsitter(capsys, "eval") == (
         1,
-        "EV-01: the prompt changed. Run `agentc eval --live` again.\n",
+        "EV-01: the prompt changed. Run `wattsitter eval --live` again.\n",
     )
 
 
@@ -226,7 +228,7 @@ def test_ev13_scores_the_card_the_owner_described():
 
 
 def test_a_case_never_recorded_says_how_to_record_it_and_the_live_ones_are_kept(tmp_path):
-    why = "EV-05: not recorded yet. Run `agentc eval --live --case EV-05`"
+    why = "EV-05: not recorded yet. Run `wattsitter eval --live --case EV-05`"
     path = tmp_path / "r.json"
     with pytest.raises(evals.Stale, match=why):  # only EV-01 is asked; EV-05 has nothing
         evals.run(Wise(), samples=1, path=path, cases=["EV-01"])
@@ -236,7 +238,7 @@ def test_a_case_never_recorded_says_how_to_record_it_and_the_live_ones_are_kept(
 def test_a_shortfall_check_needs_a_shortfall_and_the_exact_number():
     from dataclasses import replace  # noqa: PLC0415 (local to this check)
 
-    from agentc.planner_agent import Item, Plan  # noqa: PLC0415
+    from wattsitter.planner_agent import Item, Plan  # noqa: PLC0415
 
     short = "These changes leave about 1.0 kWh, LKR 5, 0.17 kgCO2e over the goal by 30 Nov."
     item = Item("Plug-1", "m", None, "w", "s", "", "")
@@ -259,7 +261,7 @@ def test_the_review_cases_need_the_right_moment_and_words(case, draft, said, rig
 
 
 def test_the_ask_cases_need_the_right_window_and_answer():
-    from agentc import assistant, house  # noqa: PLC0415
+    from wattsitter import assistant, house  # noqa: PLC0415
 
     def habit(days, start, end):
         return assistant.Draft("habit", "Plug-3", "LG TV", "x",

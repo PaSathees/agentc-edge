@@ -6,8 +6,8 @@ import httpx2 as httpx  # the HTTP library the anthropic SDK uses
 import pytest
 from anthropic.types import Message
 
-from agentc import llm, store
-from agentc.config import Budget, Tier
+from wattsitter import llm, store
+from wattsitter.config import Budget, Tier
 
 NOW = datetime(2026, 11, 16, 4, 0, tzinfo=UTC)
 SMALL = Tier("small-model", usd_in=1.0, usd_out=10.0, effort="low")

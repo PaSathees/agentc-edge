@@ -20,10 +20,10 @@ Option 3.
 - config.toml is the hard limit, changed only on the hub.
 - The device page offers Nothing, Ask me and Switch. Levels above config.toml are shown but cannot be chosen, and the server refuses them too. Choosing the config level clears the app's limit.
 - The limit is kept in app.db (`settings`, key `access:<mac>`), and every change is audited (`access_limit`, actor owner).
-- `limits.limited(cfg, db, site)` gives the config with each device at the lower of the two. It is applied where the config meets app.db: each web request, each jobs pass (so `agentc run` sees a change at its next pass), and the CLI. Every reader of `device.access` (agent checks, Planner, Assistant, Actuator, pages) then sees the same, lowered value.
+- `limits.limited(cfg, db, site)` gives the config with each device at the lower of the two. It is applied where the config meets app.db: each web request, each jobs pass (so `wattsitter run` sees a change at its next pass), and the CLI. Every reader of `device.access` (agent checks, Planner, Assistant, Actuator, pages) then sees the same, lowered value.
 
 ## Consequences
 
 - A stolen or shared app login can make the agents do less, never more.
 - Timer slots stay in config.toml only, for now.
-- Code that reads config.toml without app.db (`agentc find`, `agentc log`, `agentc eval`) sees the ceiling. None of them write to plugs.
+- Code that reads config.toml without app.db (`wattsitter find`, `wattsitter log`, `wattsitter eval`) sees the ceiling. None of them write to plugs.

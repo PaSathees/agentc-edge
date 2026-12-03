@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from agentc import store
+from wattsitter import store
 
 NOW = datetime(2026, 11, 2, 1, 30, tzinfo=UTC)
 

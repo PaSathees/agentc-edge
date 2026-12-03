@@ -2,12 +2,12 @@
 
 ## Report a problem
 
-Please open a [private security advisory](https://github.com/PaSathees/agentc-edge/security/advisories/new) on GitHub, not a public issue. I will answer within a week.
+Please open a [private security advisory](https://github.com/PaSathees/wattsitter/security/advisories/new) on GitHub, not a public issue. I will answer within a week.
 
 ## What it protects, and what it does not
 
 - **It runs at home.** The hub reads your plugs over your home network. No port is opened to the internet. To answer away from home, use Tailscale, a private network between your own devices.
-- **The pages need your login.** The inbox and the setup chat open only for you: your Tailscale login through Tailscale Serve (`AGENTC_TAILSCALE_USER`), or a password (`AGENTC_PASSWORD`, a signed cookie for 30 days). The Tailscale header counts only on a request from the hub itself. With neither set, the pages are open to your network and nothing can be written to a plug.
+- **The pages need your login.** The inbox and the setup chat open only for you: your Tailscale login through Tailscale Serve (`WATTSITTER_TAILSCALE_USER`), or a password (`WATTSITTER_PASSWORD`, a signed cookie for 30 days). The Tailscale header counts only on a request from the hub itself. With neither set, the pages are open to your network and nothing can be written to a plug.
 - **Only the hub's own names are answered.** A request for any other host name is refused, which blocks DNS rebinding (a web page that renames itself to reach the hub through your browser).
 - **ntfy is open to your network.** Anyone on it can read your messages if they learn the topic, which is made from the hub's secret, so it is hard to guess.
 - **Buttons are signed.** Each answer needs a token signed with the hub's secret (`data/secret`). Once a question is answered, its token does nothing.

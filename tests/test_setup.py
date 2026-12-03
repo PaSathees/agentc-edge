@@ -4,11 +4,11 @@ from datetime import timedelta
 
 import pytest
 
-from agentc import setup, store
-from agentc.config import Budget
-from agentc.house import Card, Habit
-from agentc.llm import Llm
 from tests.test_agent_tools import CFG, NOW, tools  # noqa: F401 (tools is a fixture)
+from wattsitter import setup, store
+from wattsitter.config import Budget
+from wattsitter.house import Card, Habit
+from wattsitter.llm import Llm
 
 GREETING = ("agent", "Let's set up Desk 2. What is plugged into it?")
 CARD = {"kind": "computer", "room": "study", "what": "monitor and speakers", "notes": "",

@@ -5,9 +5,9 @@ import json
 from datetime import timedelta
 from pathlib import Path
 
-from agentc import evals, notify, store
 from tests.test_activity import call, failed, flat
 from tests.test_app import KEY, NOW, client  # noqa: F401 (a fixture)
+from wattsitter import evals, notify, store
 
 S = store.StepRow
 

@@ -5,14 +5,14 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from agentc import config, jobs, learn, readings, store
-from agentc.calc import ProfileHour
-from agentc.devices.base import Timer
-from agentc.house import Card
-from agentc.watcher import Event
 from tests.desk import START, desk
 from tests.fake_tasmota import FakePlug
 from tests.test_cli import EXAMPLE
+from wattsitter import config, jobs, learn, readings, store
+from wattsitter.calc import ProfileHour
+from wattsitter.devices.base import Timer
+from wattsitter.house import Card
+from wattsitter.watcher import Event
 
 COLOMBO = ZoneInfo("Asia/Colombo")
 MONDAY = datetime(2026, 11, 2, tzinfo=COLOMBO)  # Monday 00:00 local

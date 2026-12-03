@@ -2,12 +2,12 @@
 
 import pytest
 
-from agentc import app as web
-from agentc import notify, planner, planner_agent, review, store
-from agentc.llm import OverBudget, Unreachable
 from tests.test_actions_web import live  # noqa: F401 (the fixture)
 from tests.test_app import KEY, NOW, client, events, speaks  # noqa: F401 (the fixtures)
 from tests.test_plan_web import home  # noqa: F401 (the fixture)
+from wattsitter import app as web
+from wattsitter import notify, planner, planner_agent, review, store
+from wattsitter.llm import OverBudget, Unreachable
 
 
 def tok(scope):
@@ -192,10 +192,10 @@ def test_start_again_closes_the_chat(home):  # noqa: F811
 def test_week_notes_carry_the_reason_to_the_next_plan(home):  # noqa: F811
     _, db, _, _ = home
     store.decide_item(db, item_id=1, status="not_now", now=NOW, reason="I wake at 6.")
-    from agentc import config  # noqa: PLC0415
+    from wattsitter import config  # noqa: PLC0415
 
     cfg = web.app.dependency_overrides[web.settings]()
-    from agentc.agent_tools import Tools  # noqa: PLC0415
+    from wattsitter.agent_tools import Tools  # noqa: PLC0415
 
     t = planner_agent.PlanTools(Tools(db, None, cfg, 1, NOW), NOW)  # pyright: ignore[reportArgumentType]
     assert f"Not now: Desk 2: {MOVE.to_json()} (you said: I wake at 6.)" in t.week_notes()
@@ -203,7 +203,7 @@ def test_week_notes_carry_the_reason_to_the_next_plan(home):  # noqa: F811
 
 
 def test_a_third_reply_at_once_is_told_to_wait(home):  # noqa: F811
-    from agentc.web import chat  # noqa: PLC0415
+    from wattsitter.web import chat  # noqa: PLC0415
 
     c, _, _, _ = home
     c.post("/plan/talk/1/say", data={"text": "Hello", "tok": tok("1")})
@@ -218,7 +218,7 @@ def test_a_third_reply_at_once_is_told_to_wait(home):  # noqa: F811
 
 
 def test_a_tap_waits_for_a_reply_in_progress(home):  # noqa: F811
-    from agentc.web import chat  # noqa: PLC0415
+    from wattsitter.web import chat  # noqa: PLC0415
 
     c, db, _, _ = home
     d = review.Draft("change", 1, "Plug-1", "Desk 2", MOVE, "x", "s")
@@ -259,7 +259,7 @@ def test_keep_the_old_one_drops_the_card_and_changes_nothing(home):  # noqa: F81
 
 
 def test_keep_the_old_one_waits_for_a_reply_in_progress(home):  # noqa: F811
-    from agentc.web import chat  # noqa: PLC0415
+    from wattsitter.web import chat  # noqa: PLC0415
 
     c, db, _, _ = home
     chat_id = draft(db, "1", review.Draft("change", 1, "Plug-1", "Desk 2", MOVE, "x", ""))

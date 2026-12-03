@@ -3,10 +3,10 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from agentc.calc import ProfileHour
-from agentc.devices.base import Timer
-from agentc.policy import DEFAULT, Policy
-from agentc.watcher import (
+from wattsitter.calc import ProfileHour
+from wattsitter.devices.base import Timer
+from wattsitter.policy import DEFAULT, Policy
+from wattsitter.watcher import (
     Event,
     Run,
     Usual,

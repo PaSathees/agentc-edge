@@ -1,5 +1,5 @@
 # Copy to config.toml. Only [site] and [plugs] are needed to start; the rest is optional.
-# `agentc find` (docs/setup.md) prints your plugs' lines. Secrets go in .env, never here.
+# `wattsitter find` (docs/setup.md) prints your plugs' lines. Secrets go in .env, never here.
 
 [site]
 name = "home"
@@ -19,8 +19,8 @@ factor = 0.4242
 source = "SLSEA Sri Lanka Energy Balance 2023, Table 9.1, average emission factor"
 valid_from = "2023-01-01"
 
-# Your monthly carbon goal for the plugs AgentC meters, in kgCO2e (needs [carbon]).
-# Optional. `agentc goal` shows the month so far and where it is heading, to pick a number.
+# Your monthly carbon goal for the plugs Wattsitter meters, in kgCO2e (needs [carbon]).
+# Optional. `wattsitter goal` shows the month so far and where it is heading, to pick a number.
 # [goal]
 # month_kgco2e = 4.0
 # at_risk = 0.9  # heading over 90% of the goal is "at risk"; over the goal, "off track"
@@ -49,7 +49,7 @@ valid_from = "2023-01-01"
 # access "advice" and timer slots 9 to 16. The name is the only one a model sees.
 # access: "none" = never changed; "advice" = proposals only; "write" = written after approval.
 # What each device is (its card: kind, room, what is plugged in, why its timers are set)
-# lives in app.db, not here: `agentc house` shows it, `agentc house Plug-1 kind=computer`
+# lives in app.db, not here: `wattsitter house` shows it, `wattsitter house Plug-1 kind=computer`
 # sets it. This file holds only what the agent may never change: names, access, rules.
 [devices."Plug-1"]
 name = "Desk 2"
@@ -61,7 +61,7 @@ rules = [
 name = "3D printer"
 access = "none"  # it also powers the printer's controller
 
-# Thresholds (decisions about the home). Optional: `agentc policy` lists them all, with
+# Thresholds (decisions about the home). Optional: `wattsitter policy` lists them all, with
 # why. Change one for the whole site here, or for one device under its own name, e.g.
 # [devices."Plug-8".policy] with night_wake_w = 0 to be woken for a heater at any size.
 # [policy]

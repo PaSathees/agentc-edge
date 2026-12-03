@@ -3,8 +3,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from agentc import store
-from agentc.calc import ProfileHour
+from wattsitter import store
+from wattsitter.calc import ProfileHour
 
 DESK = [ProfileHour(1, 10.0, 1.0, 7), ProfileHour(2, 1.0, 0.0, 7), ProfileHour(25, 10.0, 0.9, 7)]
 

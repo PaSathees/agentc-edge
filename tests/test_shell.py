@@ -3,8 +3,8 @@ count, the four agents as animals, and the simple Notifications list."""
 
 import pytest
 
-from agentc.web.deps import pages
 from tests.test_app import NOW, client  # noqa: F401 (a fixture)
+from wattsitter.web.deps import pages
 
 TABS = [("/", "Home"), ("/setup", "Devices"), ("/activity", "Activity"), ("/plan", "Plan"),
         ("/ask", "Ask")]  # fmt: skip

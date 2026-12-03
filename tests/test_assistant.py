@@ -4,9 +4,9 @@ from typing import Any
 
 import pytest
 
-from agentc import assistant, evals, house, planner, review, store
-from agentc.llm import Llm
 from tests.test_review import Script, say, use
+from wattsitter import assistant, evals, house, planner, review, store
+from wattsitter.llm import Llm
 
 
 @pytest.fixture
@@ -162,7 +162,7 @@ def test_a_plug_never_seen_is_left_out_of_the_brief(house_):
 
 
 def test_a_long_chat_sends_only_its_latest_messages():
-    from agentc import talk  # noqa: PLC0415
+    from wattsitter import talk  # noqa: PLC0415
 
     turns = [("agent", "Hello.")] + [(("owner", "agent")[n % 2], f"m{n}") for n in range(45)]
     sent = talk._messages(turns, "Brief.", ())  # pyright: ignore[reportPrivateUsage]

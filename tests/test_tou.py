@@ -3,7 +3,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from agentc.calc import Period, TimeOfUse, month_tou_lkr, tou_rate
+from wattsitter.calc import Period, TimeOfUse, month_tou_lkr, tou_rate
 
 COLOMBO = ZoneInfo("Asia/Colombo")
 # Made-up round rates with Sri Lanka's three periods; off-peak runs past midnight to 05:30

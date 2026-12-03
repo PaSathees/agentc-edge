@@ -7,11 +7,12 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from agentc import config, planner, readings, store
-from agentc.config import Device, Rule
-from agentc.devices.base import Timer
-from agentc.house import Card
-from agentc.planner import (
+from tests.test_cli import EXAMPLE
+from wattsitter import config, planner, readings, store
+from wattsitter.config import Device, Rule
+from wattsitter.devices.base import Timer
+from wattsitter.house import Card
+from wattsitter.planner import (
     Change,
     WhatIf,
     before_after,
@@ -21,7 +22,6 @@ from agentc.planner import (
     relay,
     what_if,
 )
-from tests.test_cli import EXAMPLE
 
 ZONE = ZoneInfo("Asia/Colombo")
 END = datetime(2026, 11, 23, 0, 0, tzinfo=ZONE)  # replays 9 to 22 Nov
@@ -281,7 +281,7 @@ def test_an_older_app_db_gets_wh_from_the_saving_words(tmp_path):
     db.execute("PRAGMA user_version = 16")
     db.close()
     db = store.connect(tmp_path / "app.db")
-    assert db.execute("PRAGMA user_version").fetchone()[0] == store.SCHEMA_VERSION == 20
+    assert db.execute("PRAGMA user_version").fetchone()[0] == store.SCHEMA_VERSION == 21
     db.close()  # the numbers must be saved, not only seen on the connection that made them
     items = store.plan_items(store.open_app(tmp_path / "app.db"), plan_id=1)
     assert [(i.wh, i.draws) for i in items] == [(950, ""), (-60, ""), (None, "")]

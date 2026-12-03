@@ -4,9 +4,9 @@ from typing import Any
 
 import pytest
 
-from agentc import evals, planner, planner_agent, review, store
-from agentc.devices.base import WEEK
-from agentc.llm import Llm
+from wattsitter import evals, planner, planner_agent, review, store
+from wattsitter.devices.base import WEEK
+from wattsitter.llm import Llm
 
 REACH = evals.PLANS[0]  # the TV and the PeoTV box set to write, on at 06:00, off at 01:00
 TV_MOVE = evals.TV_MOVE

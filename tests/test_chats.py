@@ -4,11 +4,11 @@ typing dots, Why? from Home, and the device an Ask chat is about."""
 import json
 import re
 
-from agentc import app as web
-from agentc import notify, store
 from tests.test_actions_web import live  # noqa: F401 (the fixture)
 from tests.test_app import KEY, NOW, client, events, speaks  # noqa: F401 (the fixtures)
 from tests.test_plan_web import home  # noqa: F401 (the fixture)
+from wattsitter import app as web
+from wattsitter import notify, store
 
 TOK = notify.token(KEY, "ask")
 PLAN = notify.token(KEY, "review", "1")

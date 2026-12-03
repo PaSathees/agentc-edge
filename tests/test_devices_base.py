@@ -2,7 +2,7 @@
 
 import pytest
 
-from agentc.devices.base import day_bits, days_words
+from wattsitter.devices.base import day_bits, days_words
 
 
 @pytest.mark.parametrize(
@@ -26,7 +26,7 @@ def test_days_in_words_runs_go_round_the_weeks_end(bits, words):
 
 
 def test_a_change_keeps_one_spelling_for_its_days():
-    from agentc.planner import Change  # noqa: PLC0415
+    from wattsitter.planner import Change  # noqa: PLC0415
 
     bits = Change("add_pair", off="23:00", on="07:00", days="0111110")
     assert bits == Change("add_pair", off="23:00", on="07:00", days="weekdays")

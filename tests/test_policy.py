@@ -2,7 +2,7 @@ from dataclasses import fields
 
 import pytest
 
-from agentc.policy import DEFAULT, NAMES, Policy, explain, override
+from wattsitter.policy import DEFAULT, NAMES, Policy, explain, override
 
 
 def test_every_value_says_why():
