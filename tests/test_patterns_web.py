@@ -68,15 +68,15 @@ def test_plug_quarters_gives_each_plugs_mean_per_quarter_hour(client):  # noqa: 
 # the page
 
 
-def test_the_patterns_page_draws_five_charts_with_text_alternatives(client):  # noqa: F811
+def test_the_patterns_page_draws_six_charts_with_text_alternatives(client):  # noqa: F811
     c, _, _ = client
     fill()
     page = flat(c.get("/patterns").text)
-    for name in ("Power today vs usual", "When power is used", "Who uses the most",
-                 "Energy per day", "Standby floor"):  # fmt: skip
+    for name in ("Today against a usual day", "When power is used", "Yesterday by device",
+                 "Who uses the most", "Energy per day", "Standby floor"):  # fmt: skip
         assert f"<h2>{name}</h2>" in page
     charts = page[page.index('id="patterns"') :]
-    assert charts.count('role="img"') == 5 and charts.count("<summary>Numbers</summary>") == 5
+    assert charts.count('role="img"') == 6 and charts.count("<summary>Numbers</summary>") == 6
     assert 'aria-current="page"' in page  # the shell, Home tab
 
 
@@ -129,7 +129,7 @@ def test_no_energy_db_still_shows_the_page(client, tmp_path):  # noqa: F811
 def test_htmx_gets_only_the_charts(client):  # noqa: F811
     c, _, _ = client
     part = c.get("/patterns", headers={"HX-Request": "true"}).text
-    assert "<h3>Power today vs usual</h3>" in part and '<nav class="side"' not in part
+    assert "<h3>Today against a usual day</h3>" in part and '<nav class="side"' not in part
 
 
 # speed on the hub
@@ -176,7 +176,7 @@ def test_home_lists_devices_on_now_with_most_watts_first(client):  # noqa: F811
     page = flat(c.get("/").text)
     assert "Devices on now" in page and '<b class="num">18 W</b>' in page
     assert "0 W</b>" not in page  # under 1 W is off
-    assert 'href="/setup">all 2 ›</a>' in page
+    assert 'aria-label="All 2 devices"' in page
 
 
 def test_home_shows_ai_spend_against_the_limit(client):  # noqa: F811

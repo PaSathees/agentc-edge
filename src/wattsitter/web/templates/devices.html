@@ -7,22 +7,22 @@
 {% if said %}<div class="toast" role="status">{{ icon("check") }}<span>{{ said }}</span></div>{% endif %}
 
 <div class="setrows">
-  <a class="setrow" href="/settings">{{ icon("eye") }}<span>Watch-only mode</span><span class="caption">{{ "on" if shadow else "off" }} ›</span></a>
-  <a class="setrow" href="/settings">{{ icon("settings") }}<span>Settings</span><span class="caption">›</span></a>
+  <a class="setrow" href="/settings">{{ icon("eye") }}<span>Watch-only mode</span><span class="caption">{{ "on" if shadow else "off" }} <span aria-hidden="true">›</span></span></a>
+  <a class="setrow" href="/settings">{{ icon("settings") }}<span>Settings</span><span class="caption"><span aria-hidden="true">›</span></span></a>
   <a class="setrow edit" href="/groups">{{ icon("lines") }}Edit groups</a>
 </div>
 
 {% for g in groups %}
-<p class="grp">{{ g.name }}</p>
+<h2 class="grp">{{ g.name }}</h2>
 <div class="rows devlist">
   {% for t in g.rows %}
   <div class="row{% if t.look %} kind-{{ t.look }}{% endif %}">
     <span class="ic">{{ icon(t.icon) }}</span>
-    <a class="main" href="/devices/{{ t.plug }}"><span class="name">{{ t.name }}</span>
+    <a class="main" href="/devices/{{ t.plug }}"><span class="name">{{ t.name }} <span class="plug-id">{{ t.plug }}</span></span>
       {%- set l = t.line %}
       {% if l.kind == "warn" %}<span class="caption warn">{{ l.text }}</span>
       {% elif l.kind == "countdown" %}<span class="caption sch countdown">{{ icon("clock", "i i-xs") }}{{ l.text }}</span>
-      {% elif l.kind == "timer" %}<span class="caption sch">{{ icon("power" if l.on else "power-off", "i i-xs " ~ ("on" if l.on else "off"), "on at" if l.on else "off at") }}{{ l.time }} {{ l.days }}{% if l.more %}<span class="more">+{{ l.more }}</span>{% endif %}</span>
+      {% elif l.kind == "timer" %}<span class="caption sch">Next: {{ icon("power" if l.on else "power-off", "i i-xs " ~ ("on" if l.on else "off"), "on at" if l.on else "off at") }}{{ l.time }} {{ l.days }}{% if l.more %}<span class="more">+{{ l.more }} more</span>{% endif %}</span>
       {% else %}<span class="caption">{{ l.text }}</span>{% endif %}
     </a>
     <span class="num w{% if not t.watts %} idle{% endif %}">{% if t.watts is none %}–{% else %}{{ "%.0f" | format(t.watts) }} W{% endif %}</span>
@@ -32,7 +32,7 @@
       <input type="hidden" name="on" value="{{ 'off' if t.on else 'on' }}">
       <button class="switch{% if shadow %} shadow{% endif %}" role="switch" aria-checked="{{ 'true' if t.on else 'false' }}" aria-label="{{ t.name }} power{% if shadow %}, watch-only mode: nothing is sent{% endif %}"><span class="track"><span class="knob"></span></span></button>
     </form>
-    {% elif t.state %}{{ icon("power" if t.state == "on" else "power-off", "i st " ~ t.state, t.state) }}
+    {% elif t.state %}{{ icon("power-off" if t.state == "off" else "power", "i st " ~ t.state, t.state) }}
     {% else %}<span class="st" aria-hidden="true"></span>{% endif %}
   </div>
   {% endfor %}

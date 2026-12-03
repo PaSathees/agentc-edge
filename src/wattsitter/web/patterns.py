@@ -55,6 +55,7 @@ def view(cfg: Config, db: Connection, site: int, now: datetime) -> dict[str, Any
     return {
         "usual": usual(stats.band(recent, now_hours, done=local.hour), now_hours),
         "heat": heat(stats.heatmap(recent)),
+        "yesterday": yesterday(past, day, names(cfg, db, site)),
         "share": share(stats.share(stats.plug_kwh(both.kwh)), names(cfg, db, site)),
         "days": days(past, today.kwh.get(day), day),
         "floor": floor(stats.floor(lows), config.rates(cfg).lkr),
@@ -193,6 +194,26 @@ def share(slices: list[stats.Slice], looks: Mapping[str, Mapping[str, str]]) -> 
     return {"bars": bars, "said": said}
 
 
+# 3b. Yesterday by device (F5): the first question, "which device used most yesterday"
+
+
+def yesterday(past: stats.Digest, day: date, looks: Mapping[str, Mapping[str, str]]
+              ) -> dict[str, Any]:  # fmt: skip
+    """Each plug's kWh yesterday, the biggest first, as bars against the biggest."""
+    before = day - timedelta(days=1)
+    used = sorted(((k, p) for p, k in past.kwh.get(before, {}).items() if k > 0), reverse=True)
+    if not used:
+        return {"bars": [], "said": f"No readings for yesterday, {day_text(before)}.",
+                "day": day_text(before)}  # fmt: skip
+    bars = [{"name": looks.get(p, {}).get("name", p), "look": looks.get(p, {}).get("look", ""),
+             "width": round(100 * k / used[0][0], 1), "kwh": kwh(k)} for k, p in used]  # fmt: skip
+    said = (f"{bars[0]['name']} used the most yesterday ({day_text(before)}): "
+            f"{bars[0]['kwh']} kWh.")  # fmt: skip
+    if before not in past.full_days():
+        said += " Part day: some readings are missing."
+    return {"bars": bars, "said": said, "day": day_text(before)}
+
+
 # 4. Energy per day
 
 
@@ -208,7 +229,7 @@ def days(past: stats.Digest, today: Mapping[str, float] | None, day: date) -> di
     line_at = d.mean + 2 * d.spread if d.mean is not None and d.spread is not None else None
     flags_on = d.full >= stats.MIN_DAYS
     shown_line = line_at if flags_on and line_at is not None else 0.0
-    top, _ = stats.scale(max([*totals.values(), so_far or 0.0, shown_line]))
+    top, grid = stats.scale(max([*totals.values(), so_far or 0.0, shown_line]))
     avg = dict(zip([k for k, _ in d.kwh], d.average, strict=True))
     bars = [{"x": (k - first).days * DAY_W + 1, "y": y(v, top), "h": round(H - y(v, top), 1),
              "day": day_text(k) + ("" if k in full else " (part day)"), "kwh": kwh(v),
@@ -218,6 +239,12 @@ def days(past: stats.Digest, today: Mapping[str, float] | None, day: date) -> di
         bars.append({"x": stats.DAYS * DAY_W + 1, "y": y(so_far, top), "flag": False,
                      "h": round(H - y(so_far, top), 1), "day": "today so far",
                      "kwh": kwh(so_far), "today": True, "avg": None})  # fmt: skip
+    width = (stats.DAYS + 1) * DAY_W
+    biggest = max(bars[:-1] if so_far is not None else bars, key=lambda b: b["h"], default=None)
+    for b in bars:  # value labels: today and the biggest day, as a % of the box
+        b["label"] = "today" if b["day"] == "today so far" else (
+            "max" if b is biggest else "")  # fmt: skip
+        b["left"] = max(8.0, round(100 * (b["x"] + 4) / width, 1))  # clear of the ticks
     if not flags_on:
         said = f"Flags start after {stats.MIN_DAYS} full days. {d.full} so far."
     elif len(d.flagged) == 1:
@@ -230,7 +257,8 @@ def days(past: stats.Digest, today: Mapping[str, float] | None, day: date) -> di
         said = "No day stands out."
     dates = [first + timedelta(days=n) for n in range(stats.DAYS)]  # None breaks the line
     return {
-        "width": (stats.DAYS + 1) * DAY_W, "bars": bars, "said": said,
+        "width": width, "bars": bars, "said": said,
+        "ticks": [(kwh(t), y(t, top)) for t in grid],
         "average": line([(n * DAY_W + DAY_W / 2, avg.get(k)) for n, k in enumerate(dates)], top),
         "flag_y": y(shown_line, top) if shown_line else None,
         "mean": None if d.mean is None else kwh(d.mean),

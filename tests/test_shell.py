@@ -7,13 +7,13 @@ from tests.test_app import NOW, client  # noqa: F401 (a fixture)
 from wattsitter.web.deps import pages
 
 TABS = [("/", "Home"), ("/setup", "Devices"), ("/activity", "Activity"), ("/plan", "Plan"),
-        ("/ask", "Ask")]  # fmt: skip
+        ("/ask/new", "Ask")]  # fmt: skip
 
 
 @pytest.mark.parametrize(
     ("path", "here"),
     [("/", "/"), ("/setup", "/setup"), ("/devices/Plug-1", "/setup"), ("/activity", "/activity"),
-     ("/plan", "/plan"), ("/ask", "/ask")],
+     ("/plan", "/plan"), ("/ask", "/ask/new")],
 )  # fmt: skip
 def test_five_tabs_on_every_page_with_the_current_one_marked(client, path, here):  # noqa: F811
     c, _, _ = client

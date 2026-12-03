@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{#- A past Ask chat, to read back (F2). Ask something new from the Ask tab. -#}
+{% block body_class %}chat-page{% endblock %}
+{% block header %}
+<header class="topbar">
+  <a class="icon" href="/ask" aria-label="Back" data-back>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+  <div class="who"><b>Past chat</b><span class="muted">Read only. Ask again from the Ask tab.</span></div>
+</header>
+{% endblock %}
+{% block main %}
+<div class="chat" id="chat">
+  {% for t in turns %}{% include "_turn.html" %}{% endfor %}
+</div>
+{% endblock %}

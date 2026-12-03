@@ -26,6 +26,32 @@
     if (e.target === form && e.detail.successful) form.reset();
   });
 
+  // A starter on a fresh Ask chat asks its question; the starters and the recent chats
+  // go once something is asked.
+  const gone = () => ["starters", "recent"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.remove();
+  });
+  form.addEventListener("submit", gone);
+  document.querySelectorAll("button.starter").forEach((b) => b.addEventListener("click", () => {
+    box.value = b.textContent;
+    form.requestSubmit();
+  }));
+
+  // iPhone: the keyboard pans the page up, and after a send it can stay so, the chat
+  // squeezed. The chat's height follows the visible part of the screen, and the page goes
+  // back to the top when the keyboard closes.
+  const view = window.visualViewport;
+  if (view) {
+    const size = () => {
+      document.body.style.setProperty("--seen-h", view.height + "px");
+      if (view.height >= window.innerHeight - 1) window.scrollTo(0, 0);
+    };
+    view.addEventListener("resize", size);
+    size();
+  }
+  box.addEventListener("blur", () => setTimeout(() => window.scrollTo(0, 0), 100));
+
   // The message box grows with the text, up to a few lines, and shrinks after sending.
   const fit = () => {
     box.style.height = "auto";

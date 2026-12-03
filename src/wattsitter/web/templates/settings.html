@@ -7,7 +7,7 @@
 {%- endmacro %}
 {% block main %}
 <div class="devices settings">
-<a class="btn btn-quiet back" href="/setup">‹ Devices</a>
+<a class="btn btn-quiet back" href="/setup" data-back><span aria-hidden="true">‹</span> Back</a>
 <h1>Settings</h1>
 {% if said %}<div class="card said" role="status">{{ said }}</div>{% endif %}
 
@@ -24,8 +24,8 @@
   {% if shadow and login %}
   <form class="row set wide" method="post" action="/shadow/until">
     <input type="hidden" name="tok" value="{{ tok }}">
-    <label class="main" for="until">Ends on<span class="caption">Off at midnight that day. Empty: stays on.</span></label>
-    <input class="input" id="until" type="date" name="until" value="{{ until.isoformat() if until else '' }}" min="{{ tomorrow.isoformat() }}">
+    <label class="main" for="until">Ends on<span class="caption">Off at midnight that day. {% if until %}Clear the date: stays on.{% else %}Not set yet: it stays on until you Save a day.{% endif %}</span></label>
+    <input class="input" id="until" type="date" name="until" value="{{ (until or tomorrow).isoformat() }}" min="{{ tomorrow.isoformat() }}">
     <button class="btn btn-secondary">Save</button>
   </form>
   {% endif %}

@@ -55,7 +55,7 @@ SOURCE = {  # where a habit came from, as its chip: an agent's animal, else an i
     "chat": {"agent": "assistant", "label": "Assistant chat"},
     "setup": {"agent": "assistant", "label": "You taught it"},
 }
-ON_W = 1.0  # a read-only device at this or more is shown as on
+ON_W = readings.STANDBY_W  # a relay on under this is standby; no relay known: this or more is on
 DAY_SHORT = ("Su", "Mo", "Tu", "We", "Th", "Fr", "Sa")  # Tasmota's order: Sunday first
 Field = Annotated[str, Form()]
 
@@ -68,9 +68,9 @@ def devices_page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, co
     db, site = data
     zone = ZoneInfo(cfg.tz)
     plugs = placed(cfg, db, site)
-    watts, states, last = _watts(cfg, now), _states(cfg, connect), _last_good(cfg, now)
+    (watts, relays), states, last = _now(cfg, now), _states(cfg, connect), _last_good(cfg, now)
     rows = {mac: _row(cfg, db, site, plug, mac, card, watts.get(plug), states.get(plug),
-                      last.get(plug), key, now, zone)
+                      last.get(plug), key, now, zone, relay=relays.get(plug))
             for mac, (plug, card) in plugs.items()}  # fmt: skip
     groups = [{"name": g.name, "rows": [rows[m] for m in g.macs if m in rows]}
               for g in store.groups(db, site_id=site)]  # fmt: skip
@@ -101,13 +101,15 @@ def device_page(request: Request, plug: str, cfg: Cfg, raw: Raw, key: Secret, no
     weekday = (now.astimezone(zone).weekday() + 1) % 7  # Sunday first, as Tasmota
     timers = [t for t in store.load_timers(db, mac=mac) if t.enable]
     on = _states(cfg, connect).get(plug) if device.access == "write" else None
-    watts = _watts(cfg, now).get(plug)
+    found, relayed = _now(cfg, now)
+    watts, relay = found.get(plug), relayed.get(plug)
     slots = f"{min(device.slots)} to {max(device.slots)}"
     ceiling = config.device(raw, plug).access
     return pages.TemplateResponse(request, "device.html", {
         "title": device.name, "page": "setup", "plug": plug, "said": said[:300],
         "head": {**home.look(cfg, plug, card), "watts": watts, "on": on,
-                 "write": device.access == "write", "state": state(on, watts),
+                 "write": device.access == "write",
+                 "state": state(on if on is not None else relay, watts),
                  "room": card.room, "tok": notify.token(key, "switch", plug)},
         "chart": chart(cfg, plug, now, zone),
         "spans": [{"left": round(a / DAY * 100, 1), "width": round((b - a) / DAY * 100, 1),
@@ -392,13 +394,13 @@ def line(*, warning: str | None, countdown: str | None, timer: tuple[Timer, int]
 
 
 def state(on: bool | None, watts: float | None) -> str | None:
-    """On or off for the row's icon: the relay when it answered, else 1 W or more is on.
-    None with no reading: it is not known."""
-    if on is not None:
-        return "on" if on else "off"
-    if watts is None:
-        return None
-    return "on" if watts >= ON_W else "off"
+    """On, standby or off for the row's icon, from the relay: a relay on under ON_W is
+    standby. With no relay known, ON_W or more is on. None with neither: not known."""
+    if on is None:
+        return None if watts is None else "on" if watts >= ON_W else "off"
+    if not on:
+        return "off"
+    return "standby" if watts is not None and watts < ON_W else "on"
 
 
 def _wait(t: Timer, local: datetime) -> int | None:
@@ -414,8 +416,9 @@ def _wait(t: Timer, local: datetime) -> int | None:
 
 def _row(cfg: Config, db: Any, site: int, plug: str, mac: str, card: house.Card,
          watts: float | None, on: bool | None, last: datetime | None, key: str, now: datetime,
-         zone: ZoneInfo) -> dict[str, Any]:  # fmt: skip
-    """One plug as a compact row: icon, name, second line, watts, and its switch or state."""
+         zone: ZoneInfo, *, relay: bool | None = None) -> dict[str, Any]:  # fmt: skip
+    """One plug as a compact row: icon, name, second line, watts, and its switch or state.
+    on: the write device's relay asked live; relay: as the logger last read it."""
     write = config.device(cfg, plug).access == "write"
     timers = store.load_timers(db, mac=mac) if store.timers_on(db, mac=mac) else []
     running = None if on is False else countdown(store.last_switch(db, site_id=site, plug=plug),
@@ -425,7 +428,7 @@ def _row(cfg: Config, db: Any, site: int, plug: str, mac: str, card: house.Card,
                   countdown=running, timer=next_timer(timers, local=now.astimezone(zone)),
                   what=card.what)  # fmt: skip
     return {**home.look(cfg, plug, card), "plug": plug, "watts": watts, "write": write,
-            "on": on, "state": state(on, watts), "line": second,
+            "on": on, "state": state(on if on is not None else relay, watts), "line": second,
             "tok": notify.token(key, "switch", plug)}  # fmt: skip
 
 
@@ -442,13 +445,15 @@ def _hm(minute: int) -> str:
     return f"{minute // 60:02d}:{minute % 60:02d}"
 
 
-def _watts(cfg: Config, now: datetime) -> dict[str, float | None]:
-    """Each plug's watts in the logger's last round, if it came in the last 5 minutes."""
+def _now(cfg: Config, now: datetime) -> tuple[dict[str, float | None], dict[str, bool | None]]:
+    """Each plug's watts and relay in the logger's last round, if it came in the last 5
+    minutes."""
     if not cfg.energy_db.exists():
-        return {}
+        return {}, {}
     energy = readings.connect(cfg.energy_db)
     try:
-        return readings.latest(energy, since=now - NOW_FROM)
+        since = now - NOW_FROM
+        return readings.latest(energy, since=since), readings.relays(energy, since=since)
     finally:
         energy.close()
 

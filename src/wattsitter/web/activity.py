@@ -15,17 +15,16 @@ from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 from sqlite3 import Connection
 from typing import Any, Literal
-from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse
 
-from wattsitter import evals, jobs, notify, readings, store, trace, words
+from wattsitter import jobs, readings, store, trace, words
 from wattsitter.config import Config
 from wattsitter.web import home, login
 from wattsitter.web.chat import CHIPS
-from wattsitter.web.deps import Cfg, Db, Now, Secret, Shell, Tok, pages
+from wattsitter.web.deps import Cfg, Db, Now, Secret, Shell, pages
 
 router = APIRouter()
 
@@ -67,7 +66,6 @@ STEP = {
     "skip": "stop",
 }  # a step's kind in words
 WAITING = "waiting for the AI"  # a run's outcome when an AI outage stopped it
-SAVED = "saved_cases.json"  # Save as test case writes here, next to app.db
 RUN_TITLE = {
     "event": "Housemate run",
     "plan": "Weekly plan",
@@ -327,7 +325,7 @@ def activity(request: Request, cfg: Cfg, now: Now, data: Db, period: Period = "t
 @router.get("/activity/runs/{run_id:path}", response_class=HTMLResponse,
             dependencies=[login.Owner, Shell])  # fmt: skip
 def run_page(request: Request, run_id: str, cfg: Cfg, now: Now, data: Db, key: Secret,
-             step: int = 0, saved: int = 0) -> HTMLResponse:  # fmt: skip
+             step: int = 0) -> HTMLResponse:  # fmt: skip
     """One run: its chips and numbers, its steps as bars and the chosen one (?step=N); a run
     from before S6 shows each AI call with its new input and its output."""
     db, site = data
@@ -349,8 +347,7 @@ def run_page(request: Request, run_id: str, cfg: Cfg, now: Now, data: Db, key: S
         "models": list(dict.fromkeys(c.model for c in run.calls)), "steps": list(calls.values()),
         "grid": [("time", took(run.ms)), ("AI calls", str(len(run.calls))),
                  ("tokens", short(run.tokens_in + run.tokens_out)), ("cost", money(run.usd))],
-        "saved": f"RUN-{run_id}" if saved else "",
-        "tok": notify.token(key, "case", run_id) if found and not run.failed else ""}  # fmt: skip
+    }  # fmt: skip
     if last is not None:
         view |= _step_bars(last, calls, step, len(traces))
         view["chips"] = [
@@ -359,24 +356,6 @@ def run_page(request: Request, run_id: str, cfg: Cfg, now: Now, data: Db, key: S
             *([last.outcome] if last.outcome and last.outcome != chip[0] else []),
         ]
     return pages.TemplateResponse(request, "activity_run.html", view)
-
-
-@router.post("/activity/runs/{run_id:path}/save", dependencies=[login.Owner])
-def save_case(run_id: str, tok: Tok, cfg: Cfg, key: Secret, data: Db) -> RedirectResponse:
-    """Keep this run as a test case (S6): its replies in the recorded evals' shape."""
-    if not notify.valid(key, tok, "case", run_id):
-        raise HTTPException(403, "Not a form from this hub")
-    db, site = data
-    run = Run(run_id, [_call(r) for r, _, _ in store.run_calls(db, site_id=site, run_id=run_id)])
-    try:
-        expect = _chip(run, store.last_actions(db, site_id=site, refs=[run_id]))[0]
-        evals.save_case(db, site_id=site, run_id=run_id, expect=expect,
-                        path=cfg.app_db.parent / SAVED)  # fmt: skip
-    except (LookupError, IndexError):
-        raise HTTPException(404, "No run with answers to keep.") from None
-    except ValueError:  # saved_cases.json is not JSON: left as it is for the owner to fix
-        raise HTTPException(409, f"{SAVED} could not be read.") from None
-    return RedirectResponse(f"/activity/runs/{quote(run_id, safe='')}?saved=1", status_code=303)
 
 
 @router.get("/activity/outages/{key}", response_class=HTMLResponse,
@@ -590,7 +569,8 @@ def _run_row(run: Run, title: str, actions: dict[str, str]) -> dict[str, Any]:
             *([f"{bad} failed"] if bad and run.calls[-1].ok else []),
         ]
     return {"at": run.start, "kind": "run", "href": run.run_id, "animal": run.animal,
-            "title": title, "line": " · ".join(parts), "chip": chip, "look": look}  # fmt: skip
+            "title": title, "line": " · ".join(parts), "bits": parts, "chip": chip,
+            "look": look}  # fmt: skip
 
 
 def _outage_row(o: Outage, now: datetime, zone: ZoneInfo) -> dict[str, Any]:

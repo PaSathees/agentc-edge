@@ -6,7 +6,7 @@
 {% set h = head %}
 {% block main %}
 <div class="device-page">
-<a class="btn btn-quiet back" href="/setup">‹ Devices</a>
+<a class="btn btn-quiet back" href="/setup" data-back><span aria-hidden="true">‹</span> Back</a>
 {% if said %}<div class="toast" role="status">{{ icon("check") }}<span>{{ said }}</span></div>{% endif %}
 
 <header class="dev-head{% if h.look %} kind-{{ h.look }}{% endif %}">
@@ -17,11 +17,11 @@
     <input type="hidden" name="tok" value="{{ h.tok }}"><input type="hidden" name="on" value="{{ 'off' if h.on else 'on' }}"><input type="hidden" name="back" value="device">
     <button class="switch{% if shadow %} shadow{% endif %}" role="switch" aria-checked="{{ 'true' if h.on else 'false' }}" aria-label="{{ h.name }} power{% if shadow %}, watch-only mode: nothing is sent{% endif %}"><span class="track"><span class="knob"></span></span></button>
   </form>
-  {% elif h.state %}{{ icon("power" if h.state == "on" else "power-off", "i st " ~ h.state, h.state) }}{% endif %}
+  {% elif h.state %}{{ icon("power-off" if h.state == "off" else "power", "i st " ~ h.state, h.state) }}{% endif %}
 </header>
 
 <section class="card chart{% if h.look %} kind-{{ h.look }}{% endif %}">
-  <div class="chart-head"><span class="num big">{% if h.watts is none %}–{% else %}{{ "%.0f" | format(h.watts) }} W{% endif %}</span><span class="caption now">now{% if h.state %} {{ icon("power" if h.state == "on" else "power-off", "i i-sm st " ~ h.state, h.state) }}{% endif %}</span><span class="caption">last 24 h</span></div>
+  <div class="chart-head"><span class="num big">{% if h.watts is none %}–{% else %}{{ "%.0f" | format(h.watts) }} W{% endif %}</span><span class="caption now">now{% if h.state %} {{ icon("power-off" if h.state == "off" else "power", "i i-sm st " ~ h.state, h.state) }}{% endif %}</span><span class="caption">last 24 h</span></div>
   {% if chart %}
   <div class="plot">
     <svg width="100%" height="64" viewBox="0 0 326 64" preserveAspectRatio="none" role="img" aria-label="Power over the last 24 hours{% if chart.usual %} against a usual day{% endif %}, up to {{ chart.top }} W">

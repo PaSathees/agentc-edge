@@ -115,7 +115,7 @@ def test_the_second_line_is_the_first_that_applies():
 
 
 def test_on_and_off_come_from_the_relay_else_from_the_watts():
-    assert devices.state(True, 0.0) == "on" and devices.state(False, 40.0) == "off"
+    assert devices.state(True, 0.0) == "standby" and devices.state(False, 40.0) == "off"
     assert devices.state(None, 1.0) == "on" and devices.state(None, 0.4) == "off"
     assert devices.state(None, None) is None
 
@@ -129,7 +129,7 @@ def test_devices_are_rows_in_the_owners_groups_with_their_kind_colour(client):  
                     card=Card("media", room="living room", what="the TV box"))  # fmt: skip
     reading(6.4)
     page = " ".join(c.get("/setup").text.split())
-    assert '<p class="grp">Living room</p>' in page
+    assert '<h2 class="grp">Living room</h2>' in page
     assert 'class="row kind-media"' in page and 'href="/devices/Plug-1"' in page
     assert "the TV box" in page and ">6 W<" in page and "6 W</b>" in page  # row, then total
     assert 'aria-label="on"' in page  # read only: the state as an icon with a word
@@ -139,7 +139,9 @@ def test_devices_are_rows_in_the_owners_groups_with_their_kind_colour(client):  
 def test_the_top_rows_link_to_settings_watch_only_and_edit_groups(client):  # noqa: F811
     c, _, _ = client
     page = " ".join(c.get("/setup").text.split())
-    assert page.count('href="/settings"') == 3 and "Watch-only mode" in page  # 2 rows, sidebar
+    assert (
+        page.count('href="/settings"') == 4 and "Watch-only mode" in page
+    )  # 2 rows, sidebar, gear
     assert 'href="/groups"' in page and "Edit groups" in page
     assert 'action="/shadow"' not in page  # the switch itself lives on Settings now
 
@@ -158,7 +160,7 @@ def test_a_row_shows_its_next_timer_with_days_and_the_count_of_the_rest(client):
     reading(0.2)
     page = " ".join(c.get("/setup").text.split())
     assert 'aria-label="on at"' in page and "07:30 weekdays" in page
-    assert '<span class="more">+1</span>' in page and 'aria-label="off"' in page
+    assert '<span class="more">+1 more</span>' in page and 'aria-label="off"' in page
     db.execute("UPDATE plugs SET timers_on = 0")  # the plug's Timers switch is off
     db.commit()
     page = " ".join(c.get("/setup").text.split())

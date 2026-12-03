@@ -21,13 +21,13 @@ def plug():
 def test_a_read_gives_the_plugs_energy(plug):
     row = logger.read_plug("Plug-7", plug.ip, "2026-11-23T10:00:00+00:00")
     assert row == ("2026-11-23T10:00:00+00:00", "Plug-7", "2026-11-12T23:00:00", 42.0, 42.0, 0,
-                   1.0, 230, 0.0, 1.0, None)  # fmt: skip
+                   1.0, 230, 0.0, 1.0, None, 0)  # fmt: skip  # relay off
 
 
 def test_a_plug_that_does_not_answer_is_a_row_with_an_error():
     row = logger.read_plug("Plug-9", "127.0.0.1:1", "t", timeout_s=1)
     assert row[:3] == ("t", "Plug-9", None) and set(row[3:10]) == {None}
-    assert str(row[10]).startswith("URLError")
+    assert str(row[logger.ERROR]).startswith("URLError") and row[-1] is None
 
 
 def test_each_round_saves_one_row_per_plug_on_the_minute(plug, tmp_path, capsys):

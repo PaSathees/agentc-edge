@@ -265,7 +265,7 @@ def test_said_shows_only_known_words(client):  # noqa: F811
 def test_the_settings_page_is_under_devices(client):  # noqa: F811
     c, _, _ = client
     page = flat(c.get("/settings").text)
-    assert 'href="/setup" aria-current="page"' in page and "‹ Devices" in page
+    assert 'href="/setup" aria-current="page"' in page and "data-back" in page
     assert NOW  # the fixture's clock
 
 

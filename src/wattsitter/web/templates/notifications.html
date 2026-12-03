@@ -19,7 +19,7 @@
 {%- endmacro %}
 {% block main %}
 <div class="notify">
-<a class="back" href="/">‹ Home</a>
+<a class="back" href="/" data-back><span aria-hidden="true">‹</span> Back</a>
 <div class="title-row"><h1>Notifications</h1>{% if unread %}<form method="post" action="/notifications/read"><input type="hidden" name="tok" value="{{ tok }}"><button class="btn btn-quiet">Mark all read</button></form>{% endif %}</div>
 <nav class="filters" aria-label="Show">
   {% for k, label in filters.items() %}<a class="filter" href="/notifications?show={{ k }}"{% if k == show %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
