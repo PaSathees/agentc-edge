@@ -115,7 +115,7 @@ def test_the_second_line_is_the_first_that_applies():
 
 
 def test_on_and_off_come_from_the_relay_else_from_the_watts():
-    assert devices.state(True, 0.0) == "on" and devices.state(False, 40.0) == "off"
+    assert devices.state(True, 0.0) == "standby" and devices.state(False, 40.0) == "off"
     assert devices.state(None, 1.0) == "on" and devices.state(None, 0.4) == "off"
     assert devices.state(None, None) is None
 

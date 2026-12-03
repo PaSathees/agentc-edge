@@ -395,7 +395,8 @@ def show_find(network: str | None, cfg_path: Path) -> int:
     known = (
         {ip: name for name, ip in config.load(cfg_path).plugs.items()} if cfg_path.is_file() else {}
     )
-    metered = [(ip, i) for ip, i in found if logger.read_plug("", ip, "", timeout_s=2)[-1] is None]
+    metered = [(ip, i) for ip, i in found
+               if logger.read_plug("", ip, "", timeout_s=2)[logger.ERROR] is None]  # fmt: skip
     new = [(ip, i) for ip, i in metered if ip not in known]
     print(f"Found {len(found)} Tasmota devices, {len(metered)} with an energy sensor.")
     if new:

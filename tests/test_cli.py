@@ -543,7 +543,9 @@ def test_ping_with_ntfy_out_of_reach(cfg, capsys, monkeypatch):
 def test_find_prints_the_plugs_lines_in_address_order(capsys, monkeypatch, tmp_path):
     info = tasmota.Info(mac="AA", hostname="tasmota-1")
     monkeypatch.setattr(tasmota, "find", lambda hosts: [("192.0.2.12", info), ("192.0.2.9", info)])
-    monkeypatch.setattr(cli.logger, "read_plug", lambda *a, **kw: ("", "", None, None))  # metered
+    monkeypatch.setattr(
+        cli.logger, "read_plug", lambda *a, **kw: ("", "", None, *[None] * 7, None, None)
+    )  # metered
     code = cli.main(["--config", str(tmp_path / "none.toml"), "find", "192.0.2.0/24"])
     out = capsys.readouterr().out
     assert code == 0 and out.startswith("Asking 254 addresses in 192.0.2.0/24 ...\nFound 2 ")

@@ -18,7 +18,7 @@
   {% for t in g.rows %}
   <div class="row{% if t.look %} kind-{{ t.look }}{% endif %}">
     <span class="ic">{{ icon(t.icon) }}</span>
-    <a class="main" href="/devices/{{ t.plug }}"><span class="name">{{ t.name }}</span>
+    <a class="main" href="/devices/{{ t.plug }}"><span class="name">{{ t.name }} <span class="plug-id">{{ t.plug }}</span></span>
       {%- set l = t.line %}
       {% if l.kind == "warn" %}<span class="caption warn">{{ l.text }}</span>
       {% elif l.kind == "countdown" %}<span class="caption sch countdown">{{ icon("clock", "i i-xs") }}{{ l.text }}</span>
@@ -32,7 +32,7 @@
       <input type="hidden" name="on" value="{{ 'off' if t.on else 'on' }}">
       <button class="switch{% if shadow %} shadow{% endif %}" role="switch" aria-checked="{{ 'true' if t.on else 'false' }}" aria-label="{{ t.name }} power{% if shadow %}, watch-only mode: nothing is sent{% endif %}"><span class="track"><span class="knob"></span></span></button>
     </form>
-    {% elif t.state %}{{ icon("power" if t.state == "on" else "power-off", "i st " ~ t.state, t.state) }}
+    {% elif t.state %}{{ icon("power-off" if t.state == "off" else "power", "i st " ~ t.state, t.state) }}
     {% else %}<span class="st" aria-hidden="true"></span>{% endif %}
   </div>
   {% endfor %}

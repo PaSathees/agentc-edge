@@ -33,7 +33,7 @@ KIND_ICON = {"media": "tv", "computer": "monitor", "charger": "battery", "light"
              "heater": "flame", "printer": "box"}  # fmt: skip
 DOES_ICON = {"switch_off_now": "power", "save_habit": "check", "remind_later": "clock",
              "nothing": "x"}  # fmt: skip
-ON_FROM = 1.0  # W: a plug at or above this now is on (as on the Devices rows)
+ON_FROM = readings.STANDBY_W  # W: with no relay known, this or more is on (as on Devices)
 ON_MAX = 4  # Devices on now lists this many, most W first
 SITE = {"name": "Home", "look": "", "icon": "plan"}  # a note about the whole house
 AGENT = {"agent": "housemate", "code": "hub"}  # who wrote a note, as its animal
@@ -70,18 +70,25 @@ def home(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db) -> HTMLRes
 
 def on_now(cfg: Config, now: datetime, macs: dict[str, str], devices: dict[str, dict[str, str]],
            cards: dict[str, Any]) -> list[dict[str, Any]]:  # fmt: skip
-    """Plugs at ON_FROM W or more in the newest round (from the readings, no plug calls),
-    most W first: look, what is plugged in, and the watts."""
+    """Plugs on in the newest round (from the readings, no plug calls), most W first: look,
+    what is plugged in, the watts, and standby (relay on under ON_FROM W). On is the relay;
+    with no relay read, ON_FROM W or more."""
     if not cfg.energy_db.exists():
         return []
     energy = readings.connect(cfg.energy_db)
     try:
         latest = readings.latest(energy, since=now - NOW_FROM)
+        relays = readings.relays(energy, since=now - NOW_FROM)
     finally:
         energy.close()
-    on = sorted(((w, plug) for plug, w in latest.items()
-                 if w is not None and w >= ON_FROM and plug in macs), reverse=True)  # fmt: skip
-    return [{**devices[macs[plug]], "plug": plug, "w": round(w),
+
+    def is_on(plug: str, w: float | None) -> bool:
+        relay = relays.get(plug)
+        return relay if relay is not None else w is not None and w >= ON_FROM
+
+    on = sorted(((w or 0.0, plug) for plug, w in latest.items()
+                 if plug in macs and is_on(plug, w)), reverse=True)  # fmt: skip
+    return [{**devices[macs[plug]], "plug": plug, "w": round(w), "standby": w < ON_FROM,
              "what": cards[macs[plug]].what if cards[macs[plug]] else ""}
             for w, plug in on[:ON_MAX]]  # fmt: skip
 

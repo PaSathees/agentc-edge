@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 QUARTER = timedelta(minutes=15)
+STANDBY_W = 1.0  # a relay on under this is standby; with no relay known, this or more is on
 
 
 def connect(path: str | Path) -> sqlite3.Connection:
@@ -81,6 +82,32 @@ def back_after(db: sqlite3.Connection, *, after: datetime) -> datetime | None:
     sql = "SELECT MIN(ts_utc) FROM readings WHERE ts_utc > ? AND error IS NULL"
     (ts,) = db.execute(sql, (after.astimezone(UTC).isoformat(),)).fetchone()
     return datetime.fromisoformat(ts) if ts else None
+
+
+def relays(db: sqlite3.Connection, *, since: datetime) -> dict[str, bool | None]:
+    """Each plug's relay in the logger's newest round since a time (the round `latest`
+    reads): None when it was not read. Empty with no such round, or an energy.db from
+    before the relay column."""
+    if not _has_relay(db):
+        return {}
+    sql = """SELECT plug, relay FROM readings
+             WHERE ts_utc = (SELECT MAX(ts_utc) FROM readings WHERE ts_utc >= ?)"""
+    rows = db.execute(sql, (since.astimezone(UTC).isoformat(),))
+    return {plug: None if r is None else bool(r) for plug, r in rows}
+
+
+def relay(db: sqlite3.Connection, *, plug: str, start: datetime, end: datetime) -> bool | None:
+    """One plug's relay at its newest reading in [start, end); None if not read or none."""
+    if not _has_relay(db):
+        return None
+    sql = """SELECT relay FROM readings WHERE plug = ? AND ts_utc >= ? AND ts_utc < ?
+             ORDER BY ts_utc DESC LIMIT 1"""
+    row = db.execute(sql, (plug, *utc_bounds(start, end))).fetchone()
+    return None if row is None or row[0] is None else bool(row[0])
+
+
+def _has_relay(db: sqlite3.Connection) -> bool:
+    return "relay" in [r[1] for r in db.execute("PRAGMA table_info(readings)")]
 
 
 def utc_bounds(start: datetime, end: datetime) -> tuple[str, str]:

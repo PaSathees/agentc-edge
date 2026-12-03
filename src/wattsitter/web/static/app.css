@@ -265,6 +265,9 @@ footer.msgbar textarea { flex: 1; min-width: 0; font: 400 16px/22px var(--font-s
 .sch { display: inline-flex; align-items: center; gap: 4px; }
 .sch .i.on, .devlist .st.on, .countdown, .countdown .i { color: var(--green); }
 .sch .i.off, .devlist .st.off { color: var(--ink-muted); }
+.st.standby { color: var(--warn-ink); }  /* relay on, under 1 W */
+.devlist .st.standby { color: var(--warn-ink); }
+.plug-id { font: 400 12px/1 var(--font-mono); color: var(--ink-muted); margin-left: 6px; }
 .devlist .more { margin-left: 6px; padding: 0 6px; border-radius: var(--radius-pill);
   background: var(--surface-sunk); color: var(--ink); font-weight: 600; }
 .devlist .w { font: 700 15px/20px var(--font-display); font-variant-numeric: tabular-nums; }
@@ -329,6 +332,7 @@ footer.msgbar textarea { flex: 1; min-width: 0; font: 400 16px/22px var(--font-s
 .dev-head .switch { margin: 0 -10px 0 0; }
 .st.on { color: var(--green); }
 .st.off { color: var(--ink-muted); }
+.st.standby { color: var(--warn-ink); }  /* relay on, under 1 W */
 .chart { gap: 6px !important; padding: 14px 16px !important; }
 .chart-head { display: flex; align-items: baseline; gap: 8px; }
 .chart-head .big { font: 700 22px/26px var(--font-display); }

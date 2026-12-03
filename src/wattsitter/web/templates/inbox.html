@@ -62,7 +62,7 @@
 
 <section class="pane on-now wide-only">
 <div class="pane-head"><h2 class="grp">Devices on now</h2><a class="caption" href="/setup">all {{ watching }} ›</a></div>
-{% for d in on_now %}<a class="row {% if d.look %}kind-{{ d.look }}{% endif %}" href="/devices/{{ d.plug }}"><span class="ic">{{ icon(d.icon) }}</span><span class="main"><b>{{ d.name }}</b>{% if d.what %}<span class="caption">{{ d.what }}</span>{% endif %}</span><b class="num">{{ d.w }} W</b>{{ icon("power", "i on", "on") }}</a>{% else %}<p class="caption">Nothing is on now.</p>{% endfor %}
+{% for d in on_now %}<a class="row {% if d.look %}kind-{{ d.look }}{% endif %}" href="/devices/{{ d.plug }}"><span class="ic">{{ icon(d.icon) }}</span><span class="main"><b>{{ d.name }}</b>{% if d.what %}<span class="caption">{{ d.what }}</span>{% endif %}</span><b class="num">{{ d.w }} W</b>{% if d.standby %}{{ icon("power", "i st standby", "standby") }}{% else %}{{ icon("power", "i on", "on") }}{% endif %}</a>{% else %}<p class="caption">Nothing is on now.</p>{% endfor %}
 </section>
 
 <section class="pane notes-pane">

@@ -124,14 +124,21 @@ class Tools:
         return "\n".join(lines)
 
     def house_now(self) -> str:
-        """What every device draws now (its last reading in the last 5 minutes)."""
+        """What every device draws now (its last reading in the last 5 minutes), and whether
+        its relay is on: "on, 0 W (standby)" is on but idle. No relay read: watts only."""
         lines = []
+        start, end = self.now - NOW_WINDOW, self.now + timedelta(seconds=1)
         for plug in self.cfg.plugs:
             name = config.device(self.cfg, plug).name
-            recent = readings.power(self.energy, plug=plug, start=self.now - NOW_WINDOW,
-                                    end=self.now + timedelta(seconds=1))  # fmt: skip
-            lines.append(f"{name}: {recent[-1][1]:.0f} W" if recent else
-                         f"{name}: no reading in the last 5 min")  # fmt: skip
+            recent = readings.power(self.energy, plug=plug, start=start, end=end)
+            if not recent:
+                lines.append(f"{name}: no reading in the last 5 min")
+                continue
+            w = recent[-1][1]
+            relay = readings.relay(self.energy, plug=plug, start=start, end=end)
+            state = "" if relay is None else "on, " if relay else "off, "
+            idle = " (standby)" if relay and w < readings.STANDBY_W else ""
+            lines.append(f"{name}: {state}{w:.0f} W{idle}")
         return "\n".join(lines)
 
     def past_signals(self, device: str) -> str:

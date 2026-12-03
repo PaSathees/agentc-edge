@@ -25,6 +25,7 @@ class FakePlug:
         self.local = "2026-11-13T12:38:23"
         self.relay_on = False
         self.stuck = False  # True: the relay ignores Power commands, as a broken one would
+        self.no_power = False  # True: Power is not answered (an odd firmware), the rest is
         self.lost: set[int] = set()  # timer slots whose writes are answered but not kept
         self.timers_on = True
         self.timezone = "+05:30"
@@ -50,6 +51,8 @@ class FakePlug:
         self.commands.append(cmnd)
         name, _, arg = cmnd.partition(" ")
         key = name.lower()
+        if key == "power" and self.no_power:
+            return {"Command": "Unknown"}
         if key == "power":
             if arg and not self.stuck:
                 self.relay_on = arg.upper() in ("1", "ON")

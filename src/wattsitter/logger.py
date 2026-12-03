@@ -1,5 +1,9 @@
 """The logger: one reading from every plug each minute into energy.db (`wattsitter log`).
 
+Each reading is the plug's energy (Tasmota `Status 8`), then its relay (`Power`) in a
+second call: a relay that cannot be read never costs the reading. An energy.db from before
+the relay column gains it in place on start (no copy of the rows).
+
 Standard library only and apart from the rest of the app, so it keeps recording when
 anything else breaks. The app only ever reads energy.db (ADR-006).
 """
@@ -27,16 +31,23 @@ CREATE TABLE IF NOT EXISTS readings (
     current_a       REAL,
     total_kwh       REAL,
     error           TEXT,
+    relay           INTEGER,
     PRIMARY KEY (ts_utc, plug)
 )
 """
 TIMEOUT_S = 5
 INTERVAL_S = 60
-INSERT = "INSERT OR IGNORE INTO readings VALUES (?,?,?,?,?,?,?,?,?,?,?)"
+INSERT = """INSERT OR IGNORE INTO readings (ts_utc, plug, plug_time, power_w, apparent_va,
+    reactive_var, factor, voltage_v, current_a, total_kwh, error, relay)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?)"""
 ENERGY = ("Power", "ApparentPower", "ReactivePower", "Factor", "Voltage", "Current", "Total")
 
-# ts_utc, plug, plug_time, 7 energy readings, error (None when the read worked)
-Row = tuple[str, str, str | None, *tuple[float | None, ...], str | None]
+# ts_utc, plug, plug_time, 7 energy readings, error (None when the read worked), relay
+# (1 on, 0 off, None not read)
+Row = tuple[str, str, str | None, *tuple[float | None, ...], str | None, int | None]
+ERROR = 3 + len(ENERGY)  # where a Row keeps its error (the relay comes after it)
+READ_ERRORS = (OSError, ValueError, KeyError, TypeError, AttributeError,
+               http.client.HTTPException)  # fmt: skip
 
 
 def open_db(path: str | Path) -> sqlite3.Connection:
@@ -44,6 +55,8 @@ def open_db(path: str | Path) -> sqlite3.Connection:
     db.execute("PRAGMA journal_mode=WAL")
     db.execute("PRAGMA synchronous=NORMAL")
     db.executescript(SCHEMA)
+    if "relay" not in [r[1] for r in db.execute("PRAGMA table_info(readings)")]:
+        db.execute("ALTER TABLE readings ADD COLUMN relay INTEGER")  # in place, rows kept
     return db
 
 
@@ -54,9 +67,21 @@ def read_plug(name: str, ip: str, ts_utc: str, *, timeout_s: float = TIMEOUT_S) 
         with urllib.request.urlopen(url, timeout=timeout_s) as resp:
             sns = json.load(resp)["StatusSNS"]
         e = sns["ENERGY"]
-        return (ts_utc, name, sns["Time"], *(e[k] for k in ENERGY), None)
-    except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException) as err:
-        return (ts_utc, name, None, *([None] * len(ENERGY)), f"{type(err).__name__}: {err}")
+        energy = (ts_utc, name, sns["Time"], *(e[k] for k in ENERGY), None)
+    except READ_ERRORS as err:
+        return (ts_utc, name, None, *([None] * len(ENERGY)), f"{type(err).__name__}: {err}",
+                None)  # fmt: skip
+    return (*energy, read_relay(ip, timeout_s=timeout_s))
+
+
+def read_relay(ip: str, *, timeout_s: float = TIMEOUT_S) -> int | None:
+    """The relay (Tasmota `Power`): 1 on, 0 off, None if it did not answer or said neither."""
+    try:
+        with urllib.request.urlopen(f"http://{ip}/cm?cmnd=Power", timeout=timeout_s) as resp:
+            got = json.load(resp)
+        return {"ON": 1, "OFF": 0}.get(got.get("POWER", got.get("POWER1")))
+    except READ_ERRORS:
+        return None
 
 
 def poll_all(plugs: dict[str, str], ts_utc: str, *, timeout_s: float = TIMEOUT_S) -> list[Row]:
@@ -79,6 +104,6 @@ def run(
         rows = poll_all(plugs, ts_utc)
         with db:
             db.executemany(INSERT, rows)
-        failed = [r[1] for r in rows if r[-1]]
+        failed = [r[1] for r in rows if r[ERROR]]
         print(ts_utc, f"ok={len(rows) - len(failed)}", f"failed={failed}", flush=True)
         done += 1
