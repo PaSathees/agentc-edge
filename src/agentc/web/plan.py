@@ -184,7 +184,11 @@ def _month(month: goal.Status, fixes: list[dict[str, Any]], r: config.Rates) -> 
     label = (f"{goal.month_name(month.month)} in kg CO2e: heading to {kgs[0]:.1f}"
              + (f", {kgs[1]:.1f} with all {n}" if n else "")
              + f", goal {num(month.goal_kg)}. The scale starts at {num(low)}.")  # fmt: skip
-    return {"bars": [(c, kg, at(kg), cls) for c, kg, cls in bars],
+    track = "off track" if kgs[0] > month.goal_kg else "on track"
+    line = (f"{goal.month_name(month.month)} is heading to {kgs[0]:.1f} kg CO2e against a "
+            f"{num(month.goal_kg)} kg goal, so it is {track}."
+            + (f" With all {n} fixes it would be {kgs[1]:.1f} kg." if n else ""))  # fmt: skip
+    return {"bars": [(c, kg, at(kg), cls) for c, kg, cls in bars], "line": line,
             "goal": num(month.goal_kg), "mark": at(month.goal_kg), "label": label,
             "heads": [c for c, _ in cols], "rows": rows, "low": num(low),
             "rates": " and ".join(rates),

@@ -1,8 +1,10 @@
 """Patterns page and the desktop Home (Phase 7 S7): five charts from energy.db, each with a
 text alternative, Home's new cards, and how often energy.db is read."""
 
+import re
 import sqlite3
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -272,3 +274,11 @@ def test_the_page_says_when_no_5_plugs_use_half():
 def test_the_page_and_its_part_vary_by_htmx(client):  # noqa: F811
     c, _, _ = client
     assert c.get("/patterns").headers["Vary"] == "HX-Request"
+
+
+def test_the_heatmap_rows_fit_its_box():
+    """The SVG's own 24:7 ratio made its row taller than the 140 px box, so the hour labels
+    sat on the Sunday row. A minmax(0, 1fr) row makes the cells fit the box."""
+    css = (Path(web.__file__).parent / "web" / "static" / "app.css").read_text()
+    rule = re.search(r"\.pt-heat \{([^}]*)\}", css)
+    assert rule and "grid-template-rows: minmax(0, 1fr)" in rule.group(1)
