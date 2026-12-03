@@ -507,10 +507,6 @@ select.in { appearance: auto; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
 .step-card .why { margin: 0; }
-.trace .case { margin: 0; }
-.toast-line { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 14px;
-  border-radius: var(--radius-md); background: var(--green-tint); color: var(--green);
-  font-weight: 600; }
 .timeline-list .row { min-height: 48px; }
 .timeline-list .at { width: 72px; flex: none; }
 .timeline-list a { color: var(--green); }

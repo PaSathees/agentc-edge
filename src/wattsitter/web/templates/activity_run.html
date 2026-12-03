@@ -24,7 +24,6 @@
 <div class="grid4">
   {% for label, value in grid %}<div class="card stat"><span class="caption">{{ label }}</span><b class="num">{{ value }}</b></div>{% endfor %}
 </div>
-{% if saved %}<p class="toast-line" role="status">{{ icon("check") }}Saved as test case {{ saved }}</p>{% endif %}
 {% if bars %}
 <nav class="card steps" aria-label="Steps">
   {% for b in bars %}<a class="step-row{% if b.sub %} sub{% endif %}" href="?step={{ b.seq }}"{% if b.seq == pick.seq %} aria-current="true"{% endif %}><span class="step-name">{{ b.name }}</span><span class="track"><span class="bar {{ b.kind }}{% if b.step.status != 'ok' %} {{ b.step.status }}{% endif %}" style="left: {{ b.left }}; width: {{ b.width }}"></span></span><span class="caption mono took">{{ b.took }}</span></a>
@@ -57,6 +56,5 @@
 {{ ai_card(s) }}
 {% endfor %}
 {% endif %}
-{% if tok %}<form class="case" method="post" action="/activity/runs/{{ run.run_id | urlencode }}/save"><input type="hidden" name="tok" value="{{ tok }}"><button class="btn btn-primary">{{ icon("check") }}Save as test case</button></form>{% endif %}
 </div>
 {% endblock %}
