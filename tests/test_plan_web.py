@@ -193,7 +193,7 @@ def test_done_fixes_move_to_earlier_with_kg_and_lkr(home):
     p = page(c)
     assert '<p class="grp">2 to do</p>' in p and '<p class="grp">Earlier</p>' in p
     earlier = p[p.index('<p class="grp">Earlier</p>') :]
-    assert "done 02 Nov" in earlier and "−0.40 kg" in earlier and "LKR 49" in earlier
+    assert "Done 02 Nov" in earlier and "−0.40 kg" in earlier and "LKR 49" in earlier
 
 
 def test_do_it_moves_the_timer_and_it_can_be_put_back_once(home):
@@ -203,7 +203,7 @@ def test_do_it_moves_the_timer_and_it_can_be_put_back_once(home):
     assert plug.timers[2]["Time"] == "07:30"
     assert store.plan_item(db, site_id=1, item_id=1).status == "done"  # pyright: ignore[reportOptionalMemberAccess]
     p = page(c)
-    assert "undo until Tue 03 Nov 07:00" in p and p.count('aria-label="Undo"') == 1
+    assert 'aria-label="Undo, until Tue 03 Nov 07:00"' in p and p.count('aria-label="Undo') == 1
     earlier = p[p.index('<p class="grp">Earlier</p>') :]
     assert earlier.count("<b>Desk 2</b>") == 1  # the done fix and its undo are one row
     ((wid, *_),) = store.timer_undoable(db, site_id=1, since=NOW)
@@ -259,7 +259,8 @@ def test_a_ready_pair_is_set_in_free_slots(home):
     plan(db, (*TALK[:4], True, *TALK[5:]), week="2026-11-09")  # the older items expire
     assert "now switches off at 23:00, on at 07:00, every day" in tap(c, 4, "do").text
     assert plug.timers[9]["Time"] == "07:00" and plug.timers[10]["Time"] == "23:00"
-    assert "Off at 23:00, on at 07:00, every day · done 02 Nov · undo until" in page(c)
+    said = "Off at 23:00, on at 07:00, every day</span><span>Done 02 Nov</span></span>"
+    assert said in page(c)
     assert [i.status for i in store.plan_items(db, plan_id=1)] == ["expired"] * 3
 
 
@@ -317,4 +318,4 @@ def test_a_timer_written_without_its_old_timers_cannot_be_put_back(home):
     c, db, _, _ = home
     store.add_audit(db, site_id=1, at=NOW, actor="code", action="write", ref="plug:Plug-1",
                     detail={"does": "move_timer", "slot": "2", "time": "07:30"})  # fmt: skip
-    assert "undo until" not in page(c)
+    assert 'aria-label="Undo' not in page(c)

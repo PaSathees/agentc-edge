@@ -846,3 +846,14 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 .back { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px;
   min-height: 32px; margin: 0; padding: 0; font: 600 14px/20px var(--font-sans);
   color: var(--green); text-decoration: none; }
+
+/* F13: a done or paused row says what changed, then when, each on its own line */
+.caption.lines { display: flex; flex-direction: column; gap: 1px; }
+.caption.lines .said { color: var(--ink); }
+
+/* F13 centre: on a phone, a Needs you button (Switch back on, Set up) takes its own line,
+   centred under the text */
+@media (max-width: 560px) {
+  .needs-you .rows .row > form, .needs-you .rows .row > .btn { flex-basis: 100%;
+    display: flex; justify-content: center; margin-left: 0; }
+}

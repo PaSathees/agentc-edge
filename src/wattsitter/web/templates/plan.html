@@ -11,6 +11,9 @@
   {% if f.big %}<span class="save"><b class="num">{{ f.big }}</b>{% if f.small %}<span class="caption">{{ f.small }}</span>{% endif %}</span>{% endif %}
 </div>
 {% endmacro %}
+{#- F13: a done or paused change in words: "Off at 00:30, was 01:00", then when, each on its line.
+    No undo line: the undo button goes when its time ends, and its label says when. -#}
+{% macro change_words(f) %}<span class="said">{% if f.move %}{{ "On" if f.move.on else "Off" }} at {{ f.move.new }}, was {{ f.move.old }}{% else %}{{ f.what }}{% endif %}</span>{% endmacro %}
 {% block main %}
 <div class="plan">
 <div class="title-row"><h1>Plan</h1>{% if plan %}<span class="caption planner">{{ agent("planner", 20) }}Planner · {{ made }}</span>{% endif %}</div>
@@ -53,19 +56,19 @@
 {% endif %}
 {% if paused %}<p class="grp">Paused</p>{% endif %}
 {% for f in paused %}
-<section class="card done-row{% if f.look %} kind-{{ f.look }}{% endif %}"><span class="ic">{{ icon(f.icon) }}</span><span class="main"><b>{{ f.name }}</b><span class="caption">{% if f.move %}{{ f.move.old }} → {{ f.move.new }}{% else %}{{ f.what }}{% endif %} · Not now until {{ f.until }}</span></span>
+<section class="card done-row{% if f.look %} kind-{{ f.look }}{% endif %}"><span class="ic">{{ icon(f.icon) }}</span><span class="main"><b>{{ f.name }}</b><span class="caption lines">{{ change_words(f) }}<span>Not now until {{ f.until }}</span></span></span>
   <form method="post" action="{{ f.allow.url }}"><input type="hidden" name="tok" value="{{ f.allow.tok }}"><button class="btn btn-secondary">Allow again</button></form></section>
 {% endfor %}
 {% if earlier or undo %}<p class="grp">Earlier</p>{% endif %}
 {% for u in undo %}
-<section class="card done-row"><span class="main"><b>{{ u.name }}</b><span class="caption">{{ u.what }} · undo until {{ u.until }}</span></span>
-  <form method="post" action="{{ u.url }}"><input type="hidden" name="tok" value="{{ u.tok }}"><button class="btn btn-round btn-secondary" aria-label="Undo" title="Undo">{{ icon("undo") }}</button></form></section>
+<section class="card done-row"><span class="main"><b>{{ u.name }}</b><span class="caption lines"><span class="said">{{ u.what }}</span></span></span>
+  <form method="post" action="{{ u.url }}"><input type="hidden" name="tok" value="{{ u.tok }}"><button class="btn btn-round btn-secondary" aria-label="Undo, until {{ u.until }}" title="Undo until {{ u.until }}">{{ icon("undo") }}</button></form></section>
 {% endfor %}
 {% for f in earlier %}
-<section class="card done-row{% if f.look %} kind-{{ f.look }}{% endif %}"><span class="ic">{{ icon(f.icon) }}</span><span class="main"><b>{{ f.name }}</b><span class="caption">{% if f.move %}{{ f.move.old }} → {{ f.move.new }}{% else %}{{ f.what }}{% endif %} · {{ f.when }}{% if f.undo %} · undo until {{ f.undo.until }}{% endif %}</span></span>
+<section class="card done-row{% if f.look %} kind-{{ f.look }}{% endif %}"><span class="ic">{{ icon(f.icon) }}</span><span class="main"><b>{{ f.name }}</b><span class="caption lines">{{ change_words(f) }}<span>{{ f.when }}</span></span></span>
   {% if f.big or f.undo %}<span class="end">{#- the saving and the undo move together -#}
   {% if f.big %}<span class="caption save">{{ f.big }}{% if f.lkr_words %}<span>{{ f.lkr_words }}</span>{% endif %}</span>{% endif %}
-  {% if f.undo %}<form method="post" action="{{ f.undo.url }}" title="Undo until {{ f.undo.until }}"><input type="hidden" name="tok" value="{{ f.undo.tok }}"><button class="btn btn-round btn-secondary" aria-label="Undo">{{ icon("undo") }}</button></form>{% endif %}</span>{% endif %}</section>
+  {% if f.undo %}<form method="post" action="{{ f.undo.url }}" title="Undo until {{ f.undo.until }}"><input type="hidden" name="tok" value="{{ f.undo.tok }}"><button class="btn btn-round btn-secondary" aria-label="Undo, until {{ f.undo.until }}">{{ icon("undo") }}</button></form>{% endif %}</span>{% endif %}</section>
 {% endfor %}
 {% if plan %}<a class="btn btn-secondary talk-all" href="/plan/talk/all">{{ icon("ask") }}<span>Talk about the plan</span></a>{% endif %}
 </div>

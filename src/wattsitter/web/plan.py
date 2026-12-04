@@ -71,7 +71,7 @@ def plan_page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, said:
     by_item = {u["item"]: wid for wid, u in undo.items() if u["item"] is not None}
     earlier = [{**fix_card(i, looks, key, r), "undo": undo.pop(by_item[i.id], None)
                 if i.id in by_item else None,  # the fix and its undo are one row
-                "when": f"done {datetime.fromisoformat(i.decided).astimezone(zone):%d %b}"}
+                "when": f"Done {datetime.fromisoformat(i.decided).astimezone(zone):%d %b}"}
                for i in store.done_items(db, site_id=site)]  # fmt: skip
     paused = [{**fix_card(i, looks, key, r), "allow": {"url": f"/plan/{i.id}/allow",
                "tok": notify.token(key, "plan", i.id, "allow")},

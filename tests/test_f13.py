@@ -4,9 +4,12 @@ i button sits beside its title; every Back link looks the same; the Log tab has 
 import re
 from pathlib import Path
 
+from tests import test_plan_web as plan_t
+from tests.test_actions_web import live  # noqa: F401 (the fixture)
 from tests.test_activity import flat
 from tests.test_app import client  # noqa: F401 (the fixture)
 from tests.test_patterns_web import fill
+from tests.test_plan_web import home  # noqa: F401 (the fixture)
 from wattsitter.web import deps, icons
 
 WEB = Path(deps.__file__).parent
@@ -48,3 +51,21 @@ def test_every_back_link_looks_the_same():
             assert '<span aria-hidden="true">‹</span> Back</a>' in link, (page.name, link)
     rules = [r for r in re.findall(r"([^{}]*\.back\b[^{]*)\{", CSS) if ".back" in r]
     assert len(rules) == 1, rules  # one rule styles every Back link
+
+
+def test_a_done_timer_move_says_what_and_when_on_their_own_lines(home):  # noqa: F811
+    c, *_ = home
+    plan_t.tap(c, 1, "do")
+    p = flat(plan_t.page(c))
+    row = p[p.index('<p class="grp">Earlier</p>') :].split("</section>")[0]
+    caption = row.split('<span class="caption lines">', 1)[1].split("</span></span>")[0]
+    assert "→" not in caption and "·" not in caption
+    assert '<span class="said">On at 07:30, was 06:00</span>' in caption
+    assert caption.endswith("<span>Done 02 Nov")  # no undo line: the button goes when it ends
+    assert 'aria-label="Undo, until Tue 03 Nov 07:00"' in row  # a screen reader still hears it
+
+
+def test_needs_you_centres_its_button_on_a_phone():
+    phone = CSS.split("/* F13 centre")[1].split("\n}\n")[0]
+    assert "@media (max-width: 560px)" in phone and ".needs-you .rows .row" in phone
+    assert "flex-basis: 100%" in phone and "justify-content: center" in phone
