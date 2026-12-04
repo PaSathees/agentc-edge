@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 {% from "_agent.html" import agent %}
 {% block body_class %}wide-page{% endblock %}
-{% block head %}<script src="/static/home.js?v={{ v }}" defer></script>{% endblock %}
 {% block main %}
 {#- Needs you: first when a question is due, else after the story (F11) -#}
 {% macro needs_you() %}<section class="pane needs-you" aria-label="Needs you">
@@ -124,7 +123,5 @@
 </section>
 </div>
 
-<a class="row patterns-link" href="/patterns"><span class="ic">{{ icon("trend") }}</span><span class="main"><b>Patterns</b><span class="caption">Charts from the last 30 days</span></span>{{ icon("chevron") }}</a>
-<div class="patterns-slot"></div>
 </div>
 {% endblock %}

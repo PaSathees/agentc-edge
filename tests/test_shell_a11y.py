@@ -43,8 +43,7 @@ def test_settings_has_a_gear_beside_the_bell(client):  # noqa: F811
     )
 
 
-@pytest.mark.parametrize("path", ["/settings", "/notifications", "/patterns",
-                                  "/devices/Plug-1"])  # fmt: skip
+@pytest.mark.parametrize("path", ["/settings", "/notifications", "/devices/Plug-1"])
 def test_back_links_go_where_you_came_from(client, path):  # noqa: F811
     c, _, _ = client
     page = flat(c.get(path).text)

@@ -16,13 +16,13 @@ WEB = Path(deps.__file__).parent
 CSS = (WEB / "static" / "app.css").read_text()
 
 
-def test_the_log_tab_has_a_log_icon_not_a_pulse(client):  # noqa: F811
+def test_logs_have_a_log_icon_not_a_pulse(client):  # noqa: F811
     c, _, _ = client
     page = flat(c.get("/").text)
-    tabs = page.split('class="tabbar"')[1].split("</nav>")[0]
-    side = page.split('class="side"')[1].split("</nav>")[0]
-    for nav in (tabs, side):
-        assert icons.PATHS["log"] in nav and icons.PATHS["activity"] not in nav
+    top = page.split('<a class="logs"')[1].split("</a>")[0]
+    side = page.split('class="nav nav-end"')[1].split("</a>")[0]
+    for link in (top, side):
+        assert icons.PATHS["log"] in link and icons.PATHS["activity"] not in link
 
 
 def test_a_rows_text_keeps_a_minimum_width_and_its_buttons_wrap_below():

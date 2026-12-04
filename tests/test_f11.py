@@ -108,15 +108,6 @@ def test_needs_you_comes_first_only_when_a_question_is_due(client):  # noqa: F81
     assert p.index('aria-label="What Wattsitter did"') < p.index('aria-label="Needs you"')
 
 
-def test_how_it_works_is_the_last_tab_and_fits_a_phone(client):  # noqa: F811
-    c, _, _ = client
-    p = flat(c.get("/").text)
-    tabs = p.split('class="tabbar"')[1].split("</nav>")[0]
-    assert tabs.rindex("Log") > tabs.index("Ask")
-    assert ".card.story {" in CSS
-    assert "<title>How it works" in c.get("/activity").text
-
-
 def with_wh(item, wh):
     return (*item[:7], wh, item[8])
 

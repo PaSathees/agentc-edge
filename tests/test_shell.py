@@ -8,16 +8,16 @@ from wattsitter.web.deps import pages
 
 TABS = [
     ("/", "Home"),
-    ("/setup", "Devices"),
     ("/plan", "Plan"),
     ("/ask/new", "Ask"),
-    ("/activity", "Log"),
-]  # fmt: skip  (F12: the last tab is "Log"; its page says "How it works")
+    ("/patterns", "Patterns"),
+    ("/setup", "Devices"),
+]  # fmt: skip  (N1, 2026-12-04: Logs moved to the top bar)
 
 
 @pytest.mark.parametrize(
     ("path", "here"),
-    [("/", "/"), ("/setup", "/setup"), ("/devices/Plug-1", "/setup"), ("/activity", "/activity"),
+    [("/", "/"), ("/setup", "/setup"), ("/devices/Plug-1", "/setup"), ("/patterns", "/patterns"),
      ("/plan", "/plan"), ("/ask", "/ask/new")],
 )  # fmt: skip
 def test_five_tabs_on_every_page_with_the_current_one_marked(client, path, here):  # noqa: F811

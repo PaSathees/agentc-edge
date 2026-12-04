@@ -31,13 +31,10 @@ WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 @router.get("/patterns", response_class=HTMLResponse, dependencies=[login.Owner, Shell])
 def patterns_page(request: Request, cfg: Cfg, now: Now, data: Db) -> HTMLResponse:
-    """The five charts: a page of its own, or the charts alone for Home (an HTMX request)."""
+    """The charts: a place of its own in the nav (N1), the Hub's data."""
     db, site = data
-    part = request.headers.get("HX-Request") == "true"
-    page = pages.TemplateResponse(request, "_patterns.html" if part else "patterns.html", {
-        "title": "Patterns", "page": "inbox", **view(cfg, db, site, now)})  # fmt: skip
-    page.headers["Vary"] = "HX-Request"  # two answers at one URL: never cache one as the other
-    return page
+    return pages.TemplateResponse(request, "patterns.html", {
+        "title": "Patterns", "page": "patterns", **view(cfg, db, site, now)})  # fmt: skip
 
 
 def view(cfg: Config, db: Connection, site: int, now: datetime) -> dict[str, Any]:

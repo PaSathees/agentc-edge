@@ -126,12 +126,6 @@ def test_no_energy_db_still_shows_the_page(client, tmp_path):  # noqa: F811
     assert "No energy counted yet." in c.get("/patterns").text
 
 
-def test_htmx_gets_only_the_charts(client):  # noqa: F811
-    c, _, _ = client
-    part = c.get("/patterns", headers={"HX-Request": "true"}).text
-    assert "<h3>Today against a usual day</h3>" in part and '<nav class="side"' not in part
-
-
 # speed on the hub
 
 
@@ -189,15 +183,6 @@ def test_home_shows_ai_spend_against_the_limit(client):  # noqa: F811
     page = flat(c.get("/").text)
     limit = cfg_of().budget.month_usd
     assert f'<b class="num">$0.31</b> of ${limit:.2f}' in page
-
-
-def test_home_links_patterns_and_loads_them_only_on_a_wide_screen(client):  # noqa: F811
-    c, _, _ = client
-    page = c.get("/").text
-    assert 'href="/patterns"' in page
-    assert '<div class="patterns-slot"></div>' in page and "/static/home.js" in page
-    home_js = (Path(__file__).parent.parent / "src/wattsitter/web/static/home.js").read_text()
-    assert '"/patterns"' in home_js and 'matchMedia("(min-width: 768px)")' in home_js
 
 
 def test_webpatterns_hours_lists_at_most_4(client):  # noqa: F811
@@ -271,11 +256,6 @@ def test_the_page_says_when_no_5_plugs_use_half():
     assert webpatterns.share(slices, {})["said"] == (
         "No 5 plugs use half the energy: use is spread out."
     )
-
-
-def test_the_page_and_its_part_vary_by_htmx(client):  # noqa: F811
-    c, _, _ = client
-    assert c.get("/patterns").headers["Vary"] == "HX-Request"
 
 
 def test_the_heatmap_rows_fit_its_box():

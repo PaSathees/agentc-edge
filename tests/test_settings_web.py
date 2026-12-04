@@ -262,10 +262,11 @@ def test_said_shows_only_known_words(client):  # noqa: F811
     assert "Pay here" not in c.get("/settings?said=Pay%20here").text
 
 
-def test_the_settings_page_is_under_devices(client):  # noqa: F811
+def test_the_settings_page_is_the_gear_with_a_way_back(client):  # noqa: F811
     c, _, _ = client
     page = flat(c.get("/settings").text)
-    assert 'href="/setup" aria-current="page"' in page and "data-back" in page
+    assert 'class="gear" href="/settings" aria-label="Settings" aria-current="page"' in page
+    assert "data-back" in page
     assert NOW  # the fixture's clock
 
 
@@ -290,12 +291,12 @@ def test_a_missing_database_reads_as_an_iphone(client, tmp_path):  # noqa: F811,
     assert prefs.phone_of(replace(cfg, site="elsewhere")) == "iphone"  # no such site
 
 
-def test_settings_is_in_the_desktop_sidebar_and_devices_stays_lit_on_the_phone(client):  # noqa: F811
+def test_settings_is_at_the_desktop_sidebars_foot_and_no_tab_is_lit(client):  # noqa: F811
     c, _, _ = client
     p = flat(c.get("/settings").text)
     side = p[p.index('<nav class="side"') : p.index("</nav>")]
     tabs = p[p.index('<nav class="tabbar"') :]
-    assert '<a class="nav nav-end" href="/settings" aria-current="page">' in side
-    assert 'href="/settings"' not in tabs and 'href="/setup" aria-current="page"' in tabs
+    assert '<a class="nav nav-foot" href="/settings" aria-current="page">' in side
+    assert 'href="/settings"' not in tabs and 'aria-current="page"' not in tabs
     home = flat(c.get("/").text)
-    assert '<a class="nav nav-end" href="/settings">' in home
+    assert '<a class="nav nav-foot" href="/settings">' in home

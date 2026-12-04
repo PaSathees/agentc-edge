@@ -1,9 +1,9 @@
 {#- The four agents as animals, from the Minimal Agents board: Housemate the owl (forest),
     Planner the squirrel (lime), Assistant the parrot (white), Hub the tortoise (grey, not
     AI). Shape and colour both differ, so they can be told apart without colour. Sizes: 48
-    and 40 on headers, 32 in lists, 22 in chat, 15 as a badge on a device icon. -#}
-{%- macro agent(name, size=22) -%}
-<svg class="agent" width="{{ size }}" height="{{ size }}" viewBox="0 0 64 64" role="img" aria-label="{{ name | capitalize }}">
+    and 40 on headers, 32 in lists, 22 in chat, 15 as a badge on a device icon. label=false: decoration beside a word that names it. -#}
+{%- macro agent(name, size=22, label=true) -%}
+<svg class="agent" width="{{ size }}" height="{{ size }}" viewBox="0 0 64 64" {% if label %}role="img" aria-label="{{ name | capitalize }}"{% else %}aria-hidden="true" data-who="{{ name }}"{% endif %}>
 {%- if name == "housemate" -%}
 <rect x="1" y="1" width="62" height="62" rx="15" fill="#0d3b2e"/><path d="M17 20l6 7M47 20l-6 7" stroke="#c8f169" stroke-width="4" stroke-linecap="round"/><ellipse cx="32" cy="36" rx="16" ry="18" fill="#c8f169"/><circle cx="25.5" cy="31" r="6" fill="#0d3b2e"/><circle cx="38.5" cy="31" r="6" fill="#0d3b2e"/><circle cx="25.5" cy="31" r="2.6" fill="#c8f169"/><circle cx="38.5" cy="31" r="2.6" fill="#c8f169"/><path d="M29.5 38h5L32 42z" fill="#0d3b2e"/><path d="M24 46q8 5 16 0" stroke="#0d3b2e" stroke-width="2" fill="none" stroke-linecap="round"/><rect x="12" y="54" width="40" height="3.5" rx="1.75" fill="#c8f169"/>
 {%- elif name == "planner" -%}

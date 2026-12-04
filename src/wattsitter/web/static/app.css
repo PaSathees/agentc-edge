@@ -49,7 +49,7 @@ main { width: 100%; max-width: 720px; margin: 0 auto; padding: 16px;
 body.chat-page .bell { display: none; }  /* chats have their own bar and menu there */
 /* F3: Settings beside the bell on a phone; the sidebar has it on a desktop. Titles leave
    room for both icons (--top-icons). */
-:root { --top-icons: 104px; }
+:root { --top-icons: 156px; }  /* N1: Logs, Settings, the bell */
 @media (min-width: 768px) { :root { --top-icons: 52px; } }
 .gear { position: absolute; top: max(14px, env(safe-area-inset-top)); right: calc(16px + var(--touch));
   z-index: 4; width: var(--touch); height: var(--touch); border-radius: 50%; display: flex;
@@ -664,13 +664,10 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 .dash, .dash > section.pane { display: contents; }
 .wide-only { display: none !important; }
 .spark path { vector-effect: non-scaling-stroke; }
-.patterns-link { background: var(--surface); border-radius: var(--radius-lg); border-top: 0; }
-.patterns-link .main .caption { display: block; }
-.patterns-slot:empty { display: none; }  /* HTMX still loads it: "load" needs no box */
 @media (min-width: 768px) {
   .wide-page main { max-width: 1240px; }
   .wide-only { display: revert !important; }
-  .narrow-only, .patterns-link { display: none !important; }
+  .narrow-only { display: none !important; }
   .dash { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
     gap: 16px; align-items: start; }
   .dash > section.pane, .dash > section.pane.wide-only { display: flex !important;
@@ -696,7 +693,7 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
    Every class starts with pt- so no older rule (.chart, .plot, .key, .bar) reaches them. */
 .patterns { display: flex; flex-direction: column; gap: 14px; margin-top: 8px; }
 .patterns-head { display: flex; align-items: baseline; justify-content: space-between;
-  flex-wrap: wrap; gap: 8px; }
+  flex-wrap: wrap; gap: 8px; padding-right: var(--top-icons); }  /* Logs, Settings, the bell */
 .patterns-head h1, .patterns-head h2 { margin: 0; font: 600 22px/28px var(--font-display); }
 .pt-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
   gap: 16px; }
@@ -857,3 +854,20 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
   .needs-you .rows .row > form, .needs-you .rows .row > .btn { flex-basis: 100%;
     display: flex; justify-content: center; margin-left: 0; }
 }
+
+/* N1: Logs beside the gear on a phone (the sidebar's foot on a desktop); each place wears its
+   agent as a small badge on its icon */
+.logs { position: absolute; top: max(14px, env(safe-area-inset-top));
+  right: calc(20px + 2 * var(--touch)); z-index: 4; width: var(--touch); height: var(--touch);
+  border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  color: var(--ink); }
+.logs[aria-current="page"] { background: var(--green-tint); color: var(--green); }
+@media (min-width: 768px) { .logs { display: none; } }
+body.chat-page .logs { display: none; }
+.pill { position: relative; }
+.badge { position: absolute; right: 1px; bottom: -2px; display: flex; padding: 1px;
+  border-radius: 5px; background: var(--surface); }
+.side .pill { display: flex; }
+.side .badge { right: -6px; bottom: -6px; }
+.side .nav-foot { margin-top: 0; }
+.brandline { padding-right: var(--top-icons); }  /* N1: room for Logs, Settings, the bell */
