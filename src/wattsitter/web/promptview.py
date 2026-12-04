@@ -34,6 +34,12 @@ def code(who: str, value: Any) -> Block:  # noqa: ANN401 (any JSON)
     return {"who": who, "json": True, "html": colour(text)}
 
 
+def shown(text: str) -> list[Block]:
+    """A step's stored text as one block (L6): laid out and coloured when it is JSON."""
+    data = load(text)
+    return [words("", data) if isinstance(data, str) else code("", data)]
+
+
 def colour(text: str) -> Markup:
     """JSON with each key, string, true/false/null and number in a span to colour."""
     out, at = [], 0

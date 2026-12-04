@@ -46,7 +46,7 @@ def ask_page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db,
     return pages.TemplateResponse(request, "chat.html", {
         **_view(db, chat_id, key), "title": "Ask", "page": "ask", "name": "Ask",
         "animal": "assistant", "turns": turns, "waiting": turns[-1].role == "owner",
-        "subtitle": f"About {about}" if about else "About your home's electricity",
+        "subtitle": f"About {about}" if about else "",  # A1: plain Ask has its title only
         "hint": f"Ask about {about}" if about else "Ask about any device",
         "clear": "/ask?plug=" if about else "", "back": "/", "back_label": "Back",
         "no_restart": True, "starters": STARTERS if fresh else (),

@@ -491,7 +491,8 @@ select.in { appearance: auto; }
 .filter[aria-current="true"] { background: var(--forest); color: var(--on-forest); }
 .trace-head { display: flex; align-items: center; gap: 12px; padding-right: var(--top-icons); }
 .trace-head .head-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.trace-head h1 { font-size: 24px; line-height: 30px; }
+.trace-head h1 { font-size: 22px; line-height: 28px; }
+.trace-head > .chip { flex-shrink: 0; margin-left: auto; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips .chip { background: var(--surface); }
 .grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
@@ -508,8 +509,9 @@ select.in { appearance: auto; }
   letter-spacing: .04em; }
 pre.code.prose { font: 400 14px/21px var(--font-sans); }
 pre.code.json { font-size: 12px; line-height: 18px; }
-pre.code .k { color: var(--green); }
-pre.code .n, pre.code .b { color: var(--warn-ink); }
+pre.code .k { color: var(--code-key); }
+pre.code .s { color: var(--code-str); }
+pre.code .n, pre.code .b { color: var(--code-num); }
 .code { margin: 0; padding: 12px; border-radius: 14px; background: var(--code-bg); color: var(--code-ink);
   font: 400 13px/19px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere;
   max-height: 360px; overflow-y: auto; }
@@ -824,9 +826,9 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
   .fix-head .main { flex-basis: calc(100% - 52px); }
   .fix-head .save { flex-basis: 100%; flex-direction: row; align-items: baseline; gap: 8px;
     text-align: left; padding-left: 52px; }
-  .trace-head { flex-wrap: wrap; row-gap: 6px; padding-right: 0; }  /* F10: icons sit above */
-  .trace-head .head-text { flex-basis: calc(100% - 52px); }
-  .trace-head > .chip { margin-left: 52px; }
+  .trace-head { align-items: flex-start; padding-right: 0; }  /* F10: icons sit above */
+  .trace-head h1 { font-size: 19px; line-height: 25px; }
+  .trace-head > .chip { margin-top: 4px; }
   .settings .row.set .seg { flex-basis: 100%; }
   .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }  /* F9: cost fits */
 }
@@ -1090,3 +1092,17 @@ body.chat-page .logs { display: none; }
   .plan .fix .actions .btn-quiet { padding: 0 8px; gap: 4px; }
   .plan .fix .actions .why summary { padding: 0 2px; }
 }
+/* Logs (L1-L5): the dates in words; the cost chart with its top number; the month's AI
+   spend as a bar with the spent and the limit on it; who decided, on each chip. */
+.sumcard .range { color: var(--ink-muted); }
+.cchart { position: relative; padding-top: 16px; }
+.cchart .ctop { position: absolute; top: 0; left: 0; font-size: 11px; color: var(--ink-muted); }
+.sumcard .limit { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line);
+  padding-top: 10px; }
+.sumcard .limit > .caption { color: var(--ink-muted); }
+.limit-marks { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.limit-marks b { font-size: 14px; }
+.limit-marks .caption { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-muted); }
+.activity .row .chip { display: inline-flex; align-items: center; gap: 4px; }
+.activity .row .chip .i { width: 12px; height: 12px; }
+header.topbar .who b:only-child { font-size: 17px; color: var(--ink); }  /* A1: Ask, title alone */

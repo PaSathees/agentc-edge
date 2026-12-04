@@ -176,7 +176,7 @@ def test_an_ask_chat_about_one_device(home):  # noqa: F811
     c.get(f"/ask/reply?tok={TOK}")
     assert "The owner opened this chat about Desk 2" in seen[0]
     page = flat(c.get("/ask?plug=").text)
-    assert "About your home" in page and 'placeholder="Ask about any device"' in page
+    assert "About Desk 2" not in page and 'placeholder="Ask about any device"' in page
     assert store.chat(db, chat_id=1).plug_mac == ""  # pyright: ignore[reportOptionalMemberAccess]
     assert c.get("/ask?plug=Plug-99").status_code == 404
 

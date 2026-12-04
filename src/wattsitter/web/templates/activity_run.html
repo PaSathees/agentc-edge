@@ -8,7 +8,7 @@
 {% macro ai_card(s) -%}
 <section class="card step-card">
   {% if s.ok %}
-  <span class="caption">{{ s.model }} · {{ "{:,}".format(s.tin) }} in · {{ "{:,}".format(s.tout) }} out · {{ s.took }} · {{ s.usd }}</span>
+  <span class="caption">{{ s.model }} · <span title="tokens in">{{ "{:,}".format(s.tin) }} ↑</span> · <span title="tokens out">{{ "{:,}".format(s.tout) }} ↓</span> · {{ s.took }} · {{ s.usd }}</span>
   {% else %}
   <span class="caption bad">{{ s.model }} · Failed after {{ s.took }}. No output.</span>
   {% endif %}
@@ -47,10 +47,10 @@
 <p class="grp">{{ pick.name }}</p>
 <section class="card step-card">
   <span class="caption">{{ kind_words[pick.kind] }} · {{ pick.took }}{% if pick.step.status != "ok" %} · {{ pick.step.status }}{% endif %}</span>
-  {% if pick.step.given %}<span class="label">Input</span>
-  <pre class="code">{{ pick.step.given }}</pre>{% endif %}
-  {% if pick.step.output %}<span class="label">Output</span>
-  <pre class="code">{{ pick.step.output }}</pre>{% endif %}
+  {% if pick.given %}<span class="label">Input</span>
+  {{ blocks(pick.given) }}{% endif %}
+  {% if pick.said %}<span class="label">Output</span>
+  {{ blocks(pick.said) }}{% endif %}
 </section>
 {% endif %}
 {% else %}

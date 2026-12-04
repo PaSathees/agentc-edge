@@ -41,7 +41,7 @@ def flat(text):
 
 @pytest.mark.parametrize(("period", "start"), [
     ("today", datetime(2026, 11, 1, 18, 30, tzinfo=UTC)),  # 00:00 Mon 2 Nov in Colombo
-    ("week", datetime(2026, 10, 26, 18, 30, tzinfo=UTC)),  # today and the 6 days before
+    ("week", datetime(2026, 11, 1, 18, 30, tzinfo=UTC)),  # from Monday: NOW is a Monday
     ("month", datetime(2026, 10, 31, 18, 30, tzinfo=UTC)),  # the 1st, like the AI limit
 ])  # fmt: skip
 def test_each_period_starts_at_local_midnight(period, start):
@@ -54,9 +54,9 @@ def test_today_crosses_midnight_in_local_time_not_utc(client):  # noqa: F811
     call(db, datetime(2026, 11, 1, 18, 40, tzinfo=UTC), "early")  # 00:10 Monday; UTC is Sunday
     today = activity.load(db, 1, activity.start_of("today", NOW, ZONE), NOW)
     assert [r.run_id for r in today.runs] == ["early"]
-    week = activity.load(db, 1, activity.start_of("week", NOW, ZONE), NOW)
-    assert [r.run_id for r in week.runs] == ["early", "late"]  # newest first
-    page = flat(c.get("/activity?period=week").text)
+    month = activity.load(db, 1, activity.start_of("month", NOW, ZONE), NOW)
+    assert [r.run_id for r in month.runs] == ["early", "late"]  # newest first
+    page = flat(c.get("/activity?period=month").text)
     assert page.index(">Today</p>") < page.index(">Yesterday</p>")  # grouped by local day
 
 
@@ -86,11 +86,12 @@ def test_null_tokens_and_usd_count_as_zero(client):  # noqa: F811
 def test_no_calls_yet_shows_an_empty_state(client):  # noqa: F811
     c, _, _ = client
     page = flat(c.get("/activity").text)
-    assert "<h1>How it works</h1>" in page and "No runs yet." in page
-    assert '<b class="num big">$0</b>' in page and "of $3.00 this month" in page
+    assert "<h1>Logs</h1>" in page and "No runs yet." in page  # L1: no subtitle, no hint
+    assert "what the AI checked" not in page and "Tap a run" not in page
+    assert '<span class="caption">cost</span><b class="num">$0</b>' in page
     assert 'data-stat="runs"><span class="caption">runs</span><b class="num">0</b>' in page
     assert 'data-stat="errors"><span class="caption">errors</span><b class="num">0</b>' in page
-    assert 'data-stat="p50"><span class="caption">time p50</span><b class="num">none</b>' in page
+    assert 'data-stat="time"><span class="caption">time p50</span><b class="num">none</b>' in page
     assert "By model" not in page and "By agent" not in page
 
 
@@ -154,13 +155,20 @@ def test_the_summary_card(client):  # noqa: F811
     failed(db, NOW - timedelta(minutes=30), "ask:1:0", agent="assistant")
     call(db, NOW - timedelta(hours=20), "old", usd=0.2)  # 1 Nov: this month, not today
     page = flat(c.get("/activity").text)
-    assert '<b class="num big">$0.017</b>' in page and "$0.22 of $3.00 this month" in page
+    assert 'data-stat="cost"><span class="caption">cost</span><b class="num">$0.017</b>' in page
+    assert ">AI spend in November<" in page and ">$0.22</b>" in page and "$3.00</span>" in page
+    assert "of $3.00 this month" not in page  # L3: marks on the bar, no sentence
     assert 'style="width:7%"' in page  # 0.217 of 3.00
+    assert '<span class="caption ctop">$0.017</span>' in page  # L3: the top hour, 06:00
+    assert ">Mon 2 Nov<" in page  # L2: the dates in words
     assert 'data-stat="runs"><span class="caption">runs</span><b class="num">3</b>' in page
     assert 'data-stat="calls"><span class="caption">AI calls</span><b class="num">4</b>' in page
-    assert "33.9 k in · 1.3 k out" in page
-    assert 'data-stat="p50"><span class="caption">time p50</span><b class="num">4 s</b>' in page
-    assert 'data-stat="p95"><span class="caption">time p95</span><b class="num">22 s</b>' in page
+    assert "33.9 k ↑ · 1.3 k ↓" in page
+    assert 'data-stat="time"><span class="caption">time p50</span><b class="num">4 s</b>' in page
+    assert ">p95 22 s<" in page
+    keys = ("runs", "cost", "calls", "tokens", "errors", "offline", "time")
+    order = [page.index(f'data-stat="{k}"') for k in keys]
+    assert order == sorted(order)  # L4: the order the owner reads them in
     assert 'data-stat="errors"><span class="caption">errors</span><b class="num">1</b>' in page
     assert 'data-stat="offline"><span class="caption">offline</span><b class="num">0 min' in page
     assert page.count('class="cbar"') == 24  # Today: one bar an hour
@@ -169,7 +177,7 @@ def test_the_summary_card(client):  # noqa: F811
 def test_the_cost_bars_are_one_a_day_for_week_and_month(client):  # noqa: F811
     c, db, _ = client
     call(db, NOW - timedelta(days=1), "y", usd=0.01)
-    assert flat(c.get("/activity?period=week").text).count('class="cbar"') == 7
+    assert flat(c.get("/activity?period=week").text).count('class="cbar"') == 1  # Monday
     page = flat(c.get("/activity?period=month").text)
     assert page.count('class="cbar"') == 2  # 1 and 2 Nov so far
     assert 'class="cbar" style="height:100%" title="1 Nov: $0.01"' in page
@@ -187,7 +195,8 @@ def test_cost_by_model_and_by_agent_with_its_animal(client):  # noqa: F811
     page = flat(c.get("/activity").text)
     models = page[page.index(">By model<") : page.index(">By agent<")]
     assert models.index("Sonnet") < models.index("Haiku")  # the bigger cost first
-    assert "2 calls · 2.2 k tok · Planner" in models and "3 calls · 3.3 k tok" in models
+    assert ">2.2 k tok<" in models and ">3.3 k tok<" in models  # L4: cost and tokens only
+    assert "calls" not in models and "Planner" not in models
     agents = page[page.index(">By agent<") : page.index('aria-label="Show"')]
     assert agents.index('aria-label="Planner"') < agents.index('aria-label="Housemate"')
     assert "2 runs · 10.6 s avg" in agents and "$0.008" in agents  # plan + review chat
@@ -212,11 +221,11 @@ def test_each_row_has_its_animal_title_line_and_chip(client):  # noqa: F811
     assert '<a class="row run" href="/activity/runs/event%3A1">' in rows
     assert "Desk 2 still on at 02:00" in rows  # the event's start, local time
     assert "Haiku · 5.9 k tok · 4.2 s · $0.001" in rows
-    assert '<span class="chip">noted</span>' in rows
-    assert "Weekly plan" in rows and '<span class="chip">plan</span>' in rows
+    assert 'data-who="housemate"' in rows and "</svg>noted</span>" in rows  # L5: who decided
+    assert "Weekly plan" in rows and "</svg>plan</span>" in rows
     assert "“Why is &lt;Desk 2&gt; on?”" in rows and "Teach chat" in rows and "Review chat" in rows
-    assert rows.count('<span class="chip">answered</span>') == 3
-    assert "Housemate run" in rows and '<span class="chip bad">failed</span>' in rows
+    assert rows.count("</svg>answered</span>") == 3
+    assert "Housemate run" in rows and "</svg>failed</span>" in rows
     for animal, n in (("Housemate", 2), ("Planner", 2), ("Assistant", 2)):
         assert rows.count(f'aria-label="{animal}"') == n
 
@@ -233,7 +242,8 @@ def test_the_housemate_chip_says_what_came_of_it(client):  # noqa: F811
     call(db, NOW - timedelta(minutes=10), "event:9")  # no audit row yet
     page = flat(c.get("/activity").text)
     for chip in ("asked you", "no answer", "weird", "done"):
-        assert f'<span class="chip{" warn" if chip == "asked you" else ""}">{chip}</span>' in page
+        assert f'<span class="chip{" warn" if chip == "asked you" else ""}"><svg' in page
+        assert f"</svg>{chip}</span>" in page
 
 
 def test_a_long_question_is_cut(client):  # noqa: F811
@@ -282,7 +292,7 @@ def test_the_list_shows_the_newest_100_runs(client):  # noqa: F811
 def test_period_links_keep_the_filter_and_mark_the_current_one(client):  # noqa: F811
     c, _, _ = client
     page = flat(c.get("/activity?period=month&show=errors").text)
-    assert 'href="/activity?period=month&amp;show=errors" aria-current="true">Month' in page
+    assert 'href="/activity?period=month&amp;show=errors" aria-current="true">This month' in page
     assert 'href="/activity?period=today&amp;show=errors">Today' in page
     assert c.get("/activity?period=year").status_code == 422
 
@@ -395,7 +405,10 @@ def test_the_run_page_shows_each_call(client):  # noqa: F811
     assert '<span class="caption">AI calls</span><b class="num">2</b>' in page
     assert '<span class="caption">time</span><b class="num">31.1 s</b>' in page
     assert ">AI step 1</p>" in page and ">AI step 2</p>" in page
-    assert "Haiku · 1,850 in · 120 out · 1.1 s · $0.0004" in page
+    assert (
+        'Haiku · <span title="tokens in">1,850 ↑</span> · '
+        '<span title="tokens out">120 ↓</span> · 1.1 s · $0.0004'
+    ) in page
     assert "Look at &lt;the&gt; week.</pre>" in page  # F10: each part is its own block
     assert '<span class="tb-who">Calls usual_week</span>' in page
     assert '<span class="tb-who">Tool result</span><pre class="code prose">18 W</pre>' in page
@@ -517,7 +530,8 @@ def test_by_agent_counts_a_run_that_began_before_the_period(client):  # noqa: F8
     page = flat(c.get("/activity").text)
     agents = page[page.index(">By agent<") : page.index('aria-label="Show"')]
     assert "1 run · 1.2 s avg" in agents and "$0.002" in agents  # the same as the summary
-    assert '<b class="num big">$0.002</b>' in page and "No runs yet." in page
+    assert '<span class="caption">cost</span><b class="num">$0.002</b>' in page
+    assert "No runs yet." in page
 
 
 def test_a_run_that_failed_then_worked_says_so_and_a_slash_in_its_id_links(client):  # noqa: F811
@@ -527,4 +541,20 @@ def test_a_run_that_failed_then_worked_says_so_and_a_slash_in_its_id_links(clien
     page = flat(c.get("/activity?show=errors").text)
     assert "· $0.001 · 1 failed" in page and 'href="/activity/runs/eval/x%3A1"' in page
     assert c.get("/activity/runs/eval/x%3A1").status_code == 200
-    assert "last 7 days" in c.get("/activity?period=week").text
+    assert ">Mon 2 Nov<" in c.get("/activity?period=week").text  # Monday: one day so far
+
+
+def test_a_week_starts_on_monday_and_says_its_dates_in_words():
+    thu = datetime(2026, 11, 5, 6, 0, tzinfo=UTC)  # 11:30 Thursday in Colombo
+    assert activity.start_of("week", thu, ZONE) == datetime(2026, 11, 1, 18, 30, tzinfo=UTC)
+    start = activity.start_of("week", thu, ZONE)
+    assert activity.span_words(start, thu, ZONE) == "Mon 2 Nov to Thu 5 Nov"
+
+
+def test_ignore_reads_ignored(client):  # noqa: F811
+    c, db, _ = client
+    call(db, NOW - timedelta(minutes=10), "event:5")
+    store.add_audit(db, site_id=1, at=NOW, actor="agent", action="ignore", ref="event:5",
+                    detail={})  # fmt: skip
+    page = flat(c.get("/activity").text)
+    assert "</svg>ignored</span>" in page and ">ignore<" not in page
