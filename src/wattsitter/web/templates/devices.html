@@ -1,18 +1,21 @@
 {% extends "base.html" %}
+{% block body_class %}wide-page full-page{% endblock %}
 {#- Devices (Minimal, S3b-2): compact rows in the owner's groups; colour only on the icons.
     Second line: the first that applies of a warning, a countdown, the next timer, the card. -#}
+{% from "_toast.html" import toast %}
 {% block main %}
-<div class="devices">
-<div class="title-row"><h1>Devices</h1><span class="caption">{% if total is none %}no readings now{% else %}<b class="num">{{ total }} W</b>{% endif %} · {{ count }} plug{{ "s" if count != 1 }}</span></div>
-{% if said %}<div class="toast" role="status">{{ icon(toast_icon(said)) }}<span>{{ said }}</span></div>{% endif %}
+<div class="devices" hx-target="main" hx-select="main" hx-swap="outerHTML show:none" hx-select-oob="#bell" hx-push-url="false">
+<div class="title-row"><h1>Devices</h1></div>
+{{ toast(said) }}
 
-<div class="setrows">
-  <a class="setrow" href="/settings">{{ icon("eye") }}<span>Watch-only mode</span><span class="caption">{{ "on" if shadow else "off" }} <span aria-hidden="true">›</span></span></a>
-  <a class="setrow" href="/settings">{{ icon("settings") }}<span>Settings</span><span class="caption"><span aria-hidden="true">›</span></span></a>
-  <a class="setrow edit" href="/groups">{{ icon("lines") }}Edit groups</a>
-</div>
+{% if shadow %}<div class="setrows">
+  <a class="setrow" href="/settings">{{ icon("eye") }}<span>Watch-only mode</span><span class="caption">on <span aria-hidden="true">›</span></span></a>
+</div>{% endif %}
+<a class="edit-groups" href="/groups">{{ icon("pencil", "i i-sm") }}Edit groups</a>
 
+<div class="dgroups">
 {% for g in groups %}
+<div class="dgroup">
 <h2 class="grp">{{ g.name }}</h2>
 <div class="rows devlist">
   {% for t in g.rows %}
@@ -25,9 +28,10 @@
       {% elif l.kind == "timer" %}<span class="caption sch">Next: {{ icon("power" if l.on else "power-off", "i i-xs " ~ ("on" if l.on else "off"), "on at" if l.on else "off at") }}{{ l.time }} {{ l.days }}{% if l.more %}<span class="more">+{{ l.more }} more</span>{% endif %}</span>
       {% else %}<span class="caption">{{ l.text }}</span>{% endif %}
     </a>
-    <span class="num w{% if not t.watts %} idle{% endif %}">{% if t.watts is none %}–{% else %}{{ "%.0f" | format(t.watts) }} W{% endif %}</span>
+    {% if t.setup %}<a class="btn btn-quiet setup-btn" href="/setup/{{ t.plug }}">{{ icon("settings") }}Set up</a>
+    {% else %}<span class="num w{% if not t.watts %} idle{% endif %}">{% if t.watts is none %}–{% else %}{{ "%.0f" | format(t.watts) }} W{% endif %}</span>{% endif %}
     {% if t.write and t.on is not none %}
-    <form method="post" action="/switch/{{ t.plug }}">
+    <form method="post" action="/switch/{{ t.plug }}" hx-boost="true">
       <input type="hidden" name="tok" value="{{ t.tok }}">
       <input type="hidden" name="on" value="{{ 'off' if t.on else 'on' }}">
       <button class="switch{% if shadow %} shadow{% endif %}" role="switch" aria-checked="{{ 'true' if t.on else 'false' }}" aria-label="{{ t.name }} power{% if shadow %}, watch-only mode: nothing is sent{% endif %}"><span class="track"><span class="knob"></span></span></button>
@@ -37,6 +41,8 @@
   </div>
   {% endfor %}
 </div>
+</div>
 {% endfor %}
+</div>
 </div>
 {% endblock %}

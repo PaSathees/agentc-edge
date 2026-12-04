@@ -10,6 +10,7 @@ from tests.test_activity import failed
 from tests.test_jobs import CFG, MONDAY, app  # noqa: F401 (app is a fixture)
 from tests.test_send_pass import HUB, KEY, MORNING, asked, energy_at, noted, phone, send, sender  # noqa: F401
 from wattsitter import jobs, notify, prefs, store
+from wattsitter.house import Card
 from wattsitter.owner import Quiet
 from wattsitter.watcher import Event
 
@@ -266,3 +267,34 @@ def test_a_night_of_many_questions_links_to_the_list(app, tmp_path, phone):  # n
         watts[f"P{n}"] = 5.0
     (m,) = send(app, energy_at(tmp_path, watts), phone)
     assert m.click == f"{HUB}/notifications"
+
+
+# a new plug asks to be set up (UI review D4)
+
+
+def test_a_new_plug_without_a_card_is_one_hub_notice_that_opens_its_setup(app, phone):  # noqa: F811
+    store.plug_seen(app, site_id=1, mac="CC", name="Plug-12", ip="192.0.2.9", timers_on=True,
+                    now=NOON - timedelta(minutes=10))  # fmt: skip
+    jobs.setup_pass(app, site_id=1, now=NOON)
+    jobs.setup_pass(app, site_id=1, now=NOON + timedelta(minutes=15))  # once
+    (m,) = jobs.outage_pass(app, sender(phone), site_id=1, now=NOON, tz=CFG.tz)
+    assert (m.title, m.agent) == ("New plug: Plug-12", "hub")
+    assert m.text == "Tell Wattsitter what it powers, so it can watch it."
+    (n,) = store.notices(app, site_id=1, now=NOON)
+    assert (n.kind, n.link, n.phone) == ("alert", "/setup/Plug-12", "sent")
+
+
+def test_an_old_plug_or_one_with_a_card_asks_nothing(app):  # noqa: F811
+    store.plug_seen(app, site_id=1, mac="CC", name="Plug-12", ip="192.0.2.9", timers_on=True,
+                    now=NOON - timedelta(minutes=10))  # fmt: skip
+    store.save_card(app, site_id=1, mac="CC", card=Card("lamp"), now=NOON)
+    jobs.setup_pass(app, site_id=1, now=NOON + jobs.NEW_PLUG)  # Plug-6, Plug-2: seen days ago
+    assert store.notices(app, site_id=1, now=NOON) == []
+
+
+def test_the_watch_pass_runs_the_setup_pass(app, tmp_path, phone):  # noqa: F811
+    store.plug_seen(app, site_id=1, mac="CC", name="Plug-12", ip="192.0.2.9", timers_on=True,
+                    now=NOON)  # fmt: skip
+    sent = jobs.run_due(app, energy_at(tmp_path, {}), replace(CFG, plugs={}), site_id=1,
+                        now=NOON, sender=sender(phone))[2]  # fmt: skip
+    assert [m.title for m in sent] == ["New plug: Plug-12"]

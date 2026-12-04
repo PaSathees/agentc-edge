@@ -13,7 +13,7 @@ from wattsitter.config import Device
 from wattsitter.devices.base import Timer
 from wattsitter.devices.tasmota import TasmotaPlug
 from wattsitter.house import Card
-from wattsitter.web import login
+from wattsitter.web import deps, login
 
 TAP = f"/answer/1/1/{notify.token(KEY, 1, 1)}"  # "Switch off" on Desk 2's question
 
@@ -141,7 +141,7 @@ def test_the_switch_goes_through_the_actuator_then_back_to_the_page(live):
     r = c.post("/switch/Plug-1", data={"on": "off", "tok": tok}, follow_redirects=False)
     assert (r.status_code, r.headers["location"]) == (
         303,
-        "/setup?said=Done%3A%20Desk%202%20is%20off.",
+        deps.toast_url("/setup", "Done: Desk 2 is off.", KEY),
     )
     assert not plug.relay_on  # a reload now reloads the page, not the switch
     page = c.get(r.headers["location"]).text

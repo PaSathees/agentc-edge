@@ -57,6 +57,7 @@ NOTES_SINCE = timedelta(days=1)  # the summary and the inbox show notes this rec
 PROFILE_DAYS = timedelta(days=28)  # the usual week is built from this many days
 OUTAGES = {"no_contact": "Lost contact with the plugs", "logger_stopped": "The logger stopped"}
 OUTAGE_PUSH = timedelta(hours=1)  # an outage noticed later than this stays in the app
+NEW_PLUG = timedelta(days=1)  # a plug first seen this recently, with no card, asks to be set up
 
 
 @dataclass(frozen=True)
@@ -88,6 +89,7 @@ def run_due(
         if llm:
             looked = _safely(app, site_id, now, "look_pass", lambda: look_pass(
                 app, energy, cfg, llm, site_id=site_id, now=now)) or []  # fmt: skip
+        _safely(app, site_id, now, "setup", lambda: setup_pass(app, site_id=site_id, now=now))
         sent += _safely(app, site_id, now, "outage_pass", lambda: outage_pass(
             app, sender, site_id=site_id, now=now, tz=cfg.tz)) or []  # fmt: skip
         _safely(app, site_id, now, "shadow", lambda: shadow_pass(app, site_id=site_id, now=now,
@@ -513,6 +515,18 @@ def outage_pass(app: Connection, sender: Sender | None, *, site_id: int, now: da
             break
         sent += [m] if m else []
     return sent
+
+
+def setup_pass(app: Connection, *, site_id: int, now: datetime) -> None:
+    """A new plug with no card yet becomes one notice from the Hub, "New plug", that opens
+    its setup chat (UI review D4). It goes to the phone with the outages. Only plugs first
+    seen in the last NEW_PLUG: older ones without a card are on Home and Devices already."""
+    for name, mac in store.new_plugs(app, site_id=site_id, since=now - NEW_PLUG).items():
+        if store.load_card(app, mac=mac) == house.Card():
+            store.add_notice(app, site_id=site_id, at=now, kind="alert", agent="hub",
+                             ref=f"setup:{mac}", title=f"New plug: {name}",
+                             text="Tell Wattsitter what it powers, so it can watch it.",
+                             link=f"/setup/{name}")  # fmt: skip
 
 
 def shadow_pass(app: Connection, *, site_id: int, now: datetime, tz: str) -> None:

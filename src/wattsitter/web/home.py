@@ -30,7 +30,8 @@ USUAL_DAYS = 7  # "usual" is the mean of this many days before today
 LOOK = {"media": "media", "computer": "desk", "charger": "charger", "light": "light",
         "heater": "maker", "printer": "maker"}  # fmt: skip
 KIND_ICON = {"media": "tv", "computer": "monitor", "charger": "battery", "light": "bulb",
-             "heater": "flame", "printer": "box"}  # fmt: skip
+             "heater": "flame", "printer": "box", "fridge": "fridge", "fan": "fan",
+             "router": "router", "kitchen": "pot"}  # fmt: skip
 DOES_ICON = {"switch_off_now": "power", "save_habit": "check", "remind_later": "clock",
              "nothing": "x"}  # fmt: skip
 ON_FROM = readings.STANDBY_W  # W: with no relay known, this or more is on (as on Devices)

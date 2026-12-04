@@ -279,7 +279,9 @@ def test_watch_sends_due_questions_to_the_phone(cfg, capsys, tmp_path, monkeypat
     monkeypatch.setattr(owner, "send_at", lambda local, watts, **kw: local)  # day or night: now
     out = run(cfg, capsys, "watch", step=decides("ask"), publish=sent.append)[1]
     assert cli.NO_HUB not in out
-    assert "Sent: Desk 2\n" in out and len(sent) == 1
+    assert "Sent: Desk 2\n" in out and len(sent) == 3
+    news = sorted(m.title for m in sent if m.agent == "hub")  # both plugs are new, no card
+    assert news == ["New plug: Plug-1", "New plug: Plug-2"]
 
 
 def test_watch_with_a_key_runs_the_housemate(cfg, capsys, tmp_path, monkeypatch):

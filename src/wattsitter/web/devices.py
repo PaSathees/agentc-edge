@@ -15,7 +15,6 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Annotated, Any
-from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Form, HTTPException, Request
@@ -36,7 +35,20 @@ from wattsitter import (
 from wattsitter.config import Config
 from wattsitter.devices.base import Plug, PlugError, Timer, describe
 from wattsitter.web import home
-from wattsitter.web.deps import Cfg, Connect, Db, Now, Raw, Secret, Shell, Tok, pages
+from wattsitter.web.deps import (
+    Cfg,
+    Connect,
+    Db,
+    Now,
+    Raw,
+    Secret,
+    Shell,
+    Tok,
+    known,
+    pages,
+    toast,
+    toast_url,
+)
 from wattsitter.web.login import Owner, Ways
 
 router = APIRouter(dependencies=[Owner])
@@ -50,6 +62,7 @@ ACCESS_MEANS = {  # what each level lets Wattsitter do, in plain words
     "advice": "Suggest: it asks you first and never switches this plug.",
     "write": "Switch: it can turn this plug off when you tap OK, and set timers {slots}.",
 }
+STAYS_ON = "Switch: it can set timers {slots}, but never turns this plug off."
 SOURCE = {  # where a habit came from, as its chip: an agent's animal, else an icon
     "tap": {"icon": "check", "label": "Your tap"},
     "chat": {"agent": "assistant", "label": "Assistant chat"},
@@ -62,9 +75,9 @@ Field = Annotated[str, Form()]
 
 @router.get("/setup", response_class=HTMLResponse, dependencies=[Shell])
 def devices_page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, connect: Connect,
-                 said: str = "") -> HTMLResponse:  # fmt: skip
-    """Every plug seen, as compact rows in the owner's groups, with the house's watts now.
-    On top, rows to Watch-only mode, Settings and Edit groups."""
+                 said: str = "", sig: str = "") -> HTMLResponse:  # fmt: skip
+    """Every plug seen, as compact rows in the owner's groups. On top, Watch-only mode when
+    it is on; an Edit beside each group heading (UI review D1, D2)."""
     db, site = data
     zone = ZoneInfo(cfg.tz)
     plugs = placed(cfg, db, site)
@@ -76,8 +89,7 @@ def devices_page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, co
               for g in store.groups(db, site_id=site)]  # fmt: skip
     return pages.TemplateResponse(request, "devices.html", {
         "title": "Devices", "page": "setup", "groups": [g for g in groups if g["rows"]],
-        "total": _total(list(watts.values())), "count": len(plugs), "said": said[:300],
-        "shadow": store.shadow(db, site_id=site)})  # fmt: skip
+        "said": toast(said, sig, key), "shadow": store.shadow(db, site_id=site)})  # fmt: skip
 
 
 def placed(cfg: Config, db: Any, site: int) -> dict[str, tuple[str, house.Card]]:
@@ -91,7 +103,8 @@ def placed(cfg: Config, db: Any, site: int) -> dict[str, tuple[str, house.Card]]
 
 @router.get("/devices/{plug}", response_class=HTMLResponse, dependencies=[Shell])
 def device_page(request: Request, plug: str, cfg: Cfg, raw: Raw, key: Secret, now: Now,
-                data: Db, connect: Connect, said: str = "") -> HTMLResponse:  # fmt: skip
+                data: Db, connect: Connect, said: str = "", sig: str = ""
+                ) -> HTMLResponse:  # fmt: skip
     """One device, read first, top to bottom: its header and switch, its power against a usual
     day, its automations, the habits learned, what Wattsitter can do, and About."""
     db, site = data
@@ -106,7 +119,7 @@ def device_page(request: Request, plug: str, cfg: Cfg, raw: Raw, key: Secret, no
     slots = f"{min(device.slots)} to {max(device.slots)}"
     ceiling = config.device(raw, plug).access
     return pages.TemplateResponse(request, "device.html", {
-        "title": device.name, "page": "setup", "plug": plug, "said": said[:300],
+        "title": device.name, "page": "setup", "plug": plug, "said": toast(said, sig, key),
         "head": {**home.look(cfg, plug, card), "watts": watts, "on": on,
                  "write": device.access == "write",
                  "state": state(on if on is not None else relay, watts),
@@ -121,7 +134,9 @@ def device_page(request: Request, plug: str, cfg: Cfg, raw: Raw, key: Secret, no
         "habits": [habit_row(hid, h) for hid, h in store.habits(db, mac=mac)],
         "habit_tok": notify.token(key, "habit", plug),
         "access": device.access, "ceiling": ceiling, "words": ACCESS_WORDS,
-        "means": ACCESS_MEANS[device.access].format(slots=slots),
+        "means": (STAYS_ON if device.access == "write" and house.runs_always(card)
+                  else ACCESS_MEANS[device.access]).format(slots=slots),
+        "stays_on": stays_on(card),
         "limited": mac in store.access_limits(db, site_id=site),
         "access_tok": notify.token(key, "access", plug),
         "about": about(card), "shadow": store.shadow(db, site_id=site)})  # fmt: skip
@@ -135,7 +150,8 @@ def edit_page(request: Request, plug: str, cfg: Cfg, data: Db, key: Secret) -> H
     return pages.TemplateResponse(request, "device_edit.html", {
         "title": f"Edit {config.device(cfg, plug).name}", "page": "setup", "plug": plug,
         "name": config.device(cfg, plug).name, "ip": cfg.plugs[plug],
-        "card": store.load_card(db, mac=mac), "kinds": house.KINDS,
+        "card": store.load_card(db, mac=mac),
+        "kinds": [(k, home.KIND_ICON.get(k, "plug"), home.LOOK.get(k, "")) for k in house.KINDS],
         "card_tok": notify.token(key, "card", plug)})  # fmt: skip
 
 
@@ -152,7 +168,7 @@ def forget(plug: str, habit_id: int, tok: Tok, cfg: Cfg, key: Secret, now: Now, 
         raise HTTPException(404, "No such habit on this device")
     store.end_habit(db, habit_id=habit_id, now=now)
     said = f"Forgotten: {habit.text}. Wattsitter may ask about it again."
-    return RedirectResponse(f"/devices/{plug}?said={quote(said)}", status_code=303)
+    return RedirectResponse(toast_url(f"/devices/{plug}", said, key), status_code=303)
 
 
 @router.post("/devices/{plug}/card")
@@ -175,7 +191,7 @@ def save_card(plug: str, tok: Tok, kind: Field, room: Field = "", what: Field = 
     except ValueError as err:
         raise HTTPException(422, str(err)) from None
     store.save_card(db, site_id=site, mac=mac, card=card, now=now)
-    return RedirectResponse(f"/devices/{plug}?said={quote('Saved.')}", status_code=303)
+    return RedirectResponse(toast_url(f"/devices/{plug}", "Saved.", key), status_code=303)
 
 
 @router.post("/devices/{plug}/access")
@@ -193,7 +209,7 @@ def set_access(plug: str, tok: Tok, level: Field, raw: Raw, key: Secret, now: No
     store.set_access_limit(db, site_id=site, mac=mac, level=None if level == ceiling else level,
                            now=now)  # fmt: skip
     said = f"Wattsitter may now: {ACCESS_WORDS[level]}."
-    return RedirectResponse(f"/devices/{plug}?said={quote(said)}", status_code=303)
+    return RedirectResponse(toast_url(f"/devices/{plug}", said, key), status_code=303)
 
 
 @router.post("/switch/{plug}")
@@ -210,7 +226,7 @@ def switch(plug: str, on: Field, tok: Tok, cfg: Cfg, key: Secret, now: Now, data
     done = actuator.switch(db, cfg, site_id=site, plug=plug, on=on == "on", why=actuator.OWNER_TAP,
                            now=now, connect=connect)  # fmt: skip
     page = f"/devices/{plug}" if back == "device" else "/setup"
-    return RedirectResponse(f"{page}?said={quote(done)}", status_code=303)
+    return RedirectResponse(toast_url(page, done, key), status_code=303)
 
 
 @router.post("/shadow")
@@ -281,12 +297,23 @@ def habit_row(hid: int, h: house.Habit) -> dict[str, Any]:
             "source": SOURCE[h.source], "matched": h.matched}  # fmt: skip
 
 
+def stays_on(card: house.Card) -> str | None:
+    """The line under the access control when the device must stay on: Wattsitter never
+    switches it off, whatever its access. None when it may be switched off."""
+    if not house.runs_always(card):
+        return None
+    why = f"from its type: {card.kind}" if card.must_run is None else "you set this"
+    return f"Never switched off: it must stay on ({why})."
+
+
 def about(card: house.Card) -> list[tuple[str, str]]:
     """What the device is, as label and words. Must stay on says when it comes from the
-    type, not the owner."""
+    type, not the owner, and what it does."""
     run = "yes" if house.runs_always(card) else "no"
     if card.must_run is None:
         run += " (from its type)"
+    if house.runs_always(card):
+        run += "\nNever switched off, and no unusual-use alerts."
     return [("Type", card.kind), ("Room", card.room or "Not set"),
             ("Plugged in", card.what or "Not set yet"), ("Notes", card.notes or "None"),
             ("Must stay on", run)]  # fmt: skip
@@ -429,7 +456,7 @@ def _row(cfg: Config, db: Any, site: int, plug: str, mac: str, card: house.Card,
                   what=card.what)  # fmt: skip
     return {**home.look(cfg, plug, card), "plug": plug, "watts": watts, "write": write,
             "on": on, "state": state(on if on is not None else relay, watts), "line": second,
-            "tok": notify.token(key, "switch", plug)}  # fmt: skip
+            "tok": notify.token(key, "switch", plug), "setup": not known(card)}  # fmt: skip
 
 
 def _quarters(rows: list[tuple[datetime, float]], start: datetime) -> dict[int, float]:
@@ -488,9 +515,3 @@ def _mac(cfg: Config, db: Any, site: int, plug: str) -> str:
     if plug not in cfg.plugs or mac is None:
         raise HTTPException(404, f"No plug {plug} here")
     return mac
-
-
-def _total(watts: list[float | None]) -> int | None:
-    """Watts added up; None when no plug had a reading now."""
-    got = [w for w in watts if w is not None]
-    return round(sum(got)) if got else None

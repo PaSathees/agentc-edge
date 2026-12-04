@@ -337,7 +337,7 @@ footer.msgbar textarea::placeholder { white-space: nowrap; overflow: hidden; tex
 .device-page .grp { margin: 4px 0 0 !important; }
 .grp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .grp-row .caption { color: var(--ink-muted); }
-.dev-head { display: flex; align-items: center; gap: 12px; padding-right: var(--top-icons); }  /* bell */
+.dev-head { display: flex; align-items: center; gap: 12px; }  /* below Back, so clear of the bell */
 .dev-head .ic { display: flex; color: var(--kind, var(--ink-muted)); }
 .dev-head .who { flex: 1; min-width: 0; display: flex; flex-direction: column;
   align-items: flex-start; gap: 0; }
@@ -350,9 +350,9 @@ footer.msgbar textarea::placeholder { white-space: nowrap; overflow: hidden; tex
 .st.standby { color: var(--warn-ink); }  /* relay on, under 1 W */
 .chart { gap: 6px !important; padding: 14px 16px !important; }
 .chart-head { display: flex; align-items: baseline; gap: 8px; }
-.chart-head .big { font: 700 22px/26px var(--font-display); }
-.chart-head .now { flex: 1; display: inline-flex; align-items: center; gap: 4px; color: var(--ink-muted); }
-.chart-head > .caption:last-child { color: var(--ink-muted); }
+.chart-head > .caption { color: var(--ink-muted); }
+.dev-head .caption .i { vertical-align: -2px; }
+.dev-head .caption b { color: var(--ink); font-weight: 600; }
 .plot { position: relative; }
 .plot svg { display: block; }
 .plot path { fill: none; }
@@ -401,8 +401,8 @@ footer.msgbar textarea::placeholder { white-space: nowrap; overflow: hidden; tex
 .teach, .grp-row .edit { display: flex; align-items: center; gap: 6px; min-height: var(--touch);
   font-size: 14px; font-weight: 600; color: var(--green); text-decoration: none; }
 .teach { border-top: 1px solid var(--line); }
-.access { gap: 10px !important; padding: 14px 16px !important; }
-.access .caption { margin: 0 !important; color: var(--ink-muted); }
+.device-page .access { flex-direction: column; gap: 10px !important; padding: 14px 16px !important; }
+.access .caption { margin: 0 !important; padding: 0 4px; color: var(--ink-muted); }
 .access .seg button { margin: 0; }
 .arow { align-items: flex-start; gap: 12px; padding: 12px 0; }
 .list > .arow:first-child { border-top: 0; }
@@ -410,12 +410,28 @@ footer.msgbar textarea::placeholder { white-space: nowrap; overflow: hidden; tex
 .arow .v { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: pre-line;
   display: flex; flex-direction: column; }
 .arow .v .caption { color: var(--ink-muted); }
-.edit-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  padding-right: var(--top-icons); }  /* the bell */
+.edit-head { display: flex; flex-direction: column; gap: 12px; }
+.edit-head h1 { padding-right: var(--top-icons); }  /* clear of the top icons */
+@media (min-width: 1024px) { .device-edit .edit-head { flex-direction: row; } }
+.edit-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .edit-bar .cancel { font-weight: 600; color: var(--green); text-decoration: none; min-height: var(--touch);
-  display: flex; align-items: center; }
-.edit-bar h1 { flex: 1; min-width: 0; margin: 0; text-align: center; font: 600 15px/21px var(--font-sans); }
+  display: flex; align-items: center; gap: 4px; }
 .edit-bar .btn { margin: 0; min-height: 40px; }
+fieldset.fld { border: 0; margin: 0; padding: 0; min-width: 0; }
+.fld legend { padding: 0; margin-bottom: 6px; font: 600 14px/20px var(--font-sans); }
+/* Type: one tile per kind, its icon in the kind's colour; the radio itself is hidden. */
+.kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.kind { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  min-height: 68px; padding: 8px 4px; border: 1px solid var(--line-strong); border-radius: 14px;
+  color: var(--kind, var(--ink-muted)); background: var(--surface); cursor: pointer; }
+.kind span { font: 500 13px/18px var(--font-sans); color: var(--ink); text-transform: capitalize; }
+.kind input, .seg.pick input { position: absolute; opacity: 0; pointer-events: none; }
+.kind:has(input:checked) { border: 2px solid var(--kind, var(--green));
+  background: var(--kind-tint, var(--surface-sunk)); }
+.kind:has(input:focus-visible), .seg.pick label:has(input:focus-visible) { outline: 2px solid var(--green); outline-offset: 2px; }
+.seg.pick label { flex: 1; min-height: var(--touch); border-radius: 11px; display: flex; align-items: center;
+  justify-content: center; color: var(--ink-muted); font: 600 14px/20px var(--font-sans); cursor: pointer; }
+.seg.pick label:has(input:checked) { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-pop); }
 .device-page .fields { gap: 16px !important; padding: 16px !important; }
 .fld { display: flex; flex-direction: column; gap: 6px; }
 .fld label { font: 600 14px/20px var(--font-sans); }
@@ -667,7 +683,7 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 .spark path { vector-effect: non-scaling-stroke; }
 @media (min-width: 768px) {
   .wide-page main { max-width: 1240px; }
-  .full-page main { max-width: none; }  /* Patterns: the whole width */
+  .full-page main { max-width: none; }  /* Patterns, Devices: the whole width */
   .wide-only { display: revert !important; }
   .narrow-only { display: none !important; }
   .dash { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
@@ -955,3 +971,41 @@ body.chat-page .logs { display: none; }
 .tally.by-agent .count .caption { white-space: nowrap; }  /* "switch-off" never breaks */
 .tally.by-agent .count b { font: 700 32px/36px var(--font-display); }  /* the count, big */
 .tally.by-agent .tally-tile .caption { font-size: 12px; line-height: 16px; }
+
+/* UI review D1, D4: Devices. Edit sits beside each group heading; a plug with no card
+   shows Set up where its switch would be. */
+.devices .edit-groups { align-self: flex-end; margin: -4px 4px 0 0; display: inline-flex; align-items: center; gap: 4px;
+  min-height: 32px; color: var(--green); font: 600 14px/20px var(--font-sans); text-decoration: none; }
+.devlist .row:has(.setup-btn) { flex-wrap: nowrap; }
+.devlist .row:has(.setup-btn) .main { flex: 1; min-width: 0; }
+.devlist .setup-btn { min-height: 36px; padding: 0 4px 0 8px; font-size: 13px; flex: none; }
+
+/* Devices on a wide screen: groups side by side. The device page reads in rows, in the
+   phone's order: Power | Automations, Learned | Can do, then About across. On a phone
+   the wrappers vanish, so the page stacks as before. */
+.dgroups, .dgroup, .dcols, .dblock { display: contents; }
+@media (min-width: 1024px) {
+  .dgroups { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+    gap: 12px 20px; align-items: start; }
+  .dgroup, .dblock { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .dblock > .card { flex: 1; }  /* the two cards in a row end level */
+  .dblock.full { grid-column: 1 / -1; }
+  .dblock .grp { margin: 0 !important; min-height: 20px; }
+  .dgroup .grp { margin: 0 !important; }
+  .dcols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 20px; }
+  .device-edit .fields { display: grid !important; grid-template-columns: 1fr 1fr; gap: 16px 24px !important;
+    align-items: start; }  /* Type on the left, the text fields on the right */
+  .device-edit .fields > fieldset:first-of-type { grid-row: span 4; }
+  .device-edit .by-chat { align-self: flex-start; }
+  .device-edit .kinds { grid-template-columns: repeat(4, 1fr); }  /* fills the column's height */
+  .device-edit .kind { min-height: 76px; }
+  .device-edit .edit-head { display: flex; align-items: center; justify-content: space-between;
+    gap: 16px; padding-right: var(--top-icons); }  /* one row; clear of the bell */
+  .device-edit .edit-head h1 { padding-right: 0; }
+  .device-edit .edit-bar { gap: 16px; }  /* Cancel beside Save */
+  .device-edit .about { display: grid !important; grid-template-columns: 1fr 1fr; column-gap: 24px; }
+  .device-edit .about > .arow { border-top: 0; }
+}
+@media (max-width: 1023px) { .dblock > .grp.wide-only { display: none !important; } }  /* Power: rows only */
+.access .stays-on { display: flex; align-items: center; gap: 6px; color: var(--ink) !important; }
+.access .stays-on .i { color: var(--green); flex: none; }

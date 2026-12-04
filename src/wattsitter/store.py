@@ -421,6 +421,14 @@ def plug_macs(db: sqlite3.Connection, *, site_id: int) -> dict[str, str]:
     return dict(db.execute(sql, (site_id,)).fetchall())
 
 
+def new_plugs(db: sqlite3.Connection, *, site_id: int, since: datetime) -> dict[str, str]:
+    """Plugs first seen at or after `since`: name -> MAC. Times are compared as times, as
+    a plug's first_seen keeps the offset it was written with."""
+    sql = "SELECT name, mac, first_seen FROM plugs WHERE site_id = ? ORDER BY name"
+    return {name: mac for name, mac, at in db.execute(sql, (site_id,))
+            if at and datetime.fromisoformat(at) >= since}  # fmt: skip
+
+
 def plug_seen(
     db: sqlite3.Connection, *, site_id: int, mac: str, name: str, ip: str,
     timers_on: bool, now: datetime,

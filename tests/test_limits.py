@@ -75,7 +75,7 @@ def test_each_jobs_run_reads_the_limits_afresh(client, monkeypatch):  # noqa: F8
 def test_the_device_page_lets_the_owner_lower_access_up_to_the_config(live):  # noqa: F811
     c, db, _, _ = live
     page = " ".join(c.get("/devices/Plug-1").text.split())
-    assert 'action="/devices/Plug-1/access"' in page and "The hub allows up to Switch." in page
+    assert 'action="/devices/Plug-1/access"' in page and 'value="write" aria-pressed' in page
     tok = notify.token(KEY, "access", "Plug-1")
     r = c.post("/devices/Plug-1/access", data={"tok": tok, "level": "advice"},
                follow_redirects=False)  # fmt: skip

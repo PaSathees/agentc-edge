@@ -47,6 +47,6 @@ def test_a_refusal_shows_a_warning_not_a_tick():
     assert deps.toast_icon("Could not switch Desk 2 off: the plug did not answer.") == "alert"
     assert deps.toast_icon("Done: Desk 2 is off.") == "check"
     assert deps.toast_icon("Done: Desk 2 is off.\nNot sent: TV was changed 4 times.") == "alert"
-    for page in ("_toast.html", "devices.html", "device.html", "done.html"):  # Home, Plan: _toast
+    for page in ("_toast.html", "done.html"):  # Home, Plan, Devices use _toast
         text = (TEMPLATES / page).read_text()
         assert 'role="status">{{ icon(toast_icon(' in text, page
