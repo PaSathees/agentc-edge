@@ -39,8 +39,9 @@ def test_each_chart_head_keeps_its_i_button_beside_the_title(client):  # noqa: F
     c, _, _ = client
     fill()
     page = flat(c.get("/patterns").text)
-    assert page.count('<div class="pt-head"><div class="pt-title">') == 6
-    assert page.count('</span></div><details class="pt-info">') == 3  # i comes after the title
+    assert page.count('<div class="pt-head"><h3>') == 6
+    assert page.count('</h3><span class="pt-tools">') == 6  # the i and the table, after it
+    assert page.count('<details class="pt-info pt-nums">') == 6
 
 
 def test_every_back_link_looks_the_same():

@@ -67,27 +67,39 @@ def merge(a: Digest, b: Digest) -> Digest:
     return Digest({**a.house, **b.house}, kwh, {**a.quarters, **b.quarters})
 
 
-CACHE: dict[tuple[str, str, date], Digest] = {}
-LOCK = threading.Lock()  # the web runs pages in threads: one month read at a time
+CACHE: dict[tuple[str, str, date, date, date], Digest] = {}
+LOCK = threading.Lock()  # the web runs pages in threads: one read at a time
+KEEP = 8  # spans kept for today (Patterns' range control asks for a few)
 
 
-def load(path: Path, zone: ZoneInfo, now: datetime) -> tuple[Digest, Digest]:
-    """The DAYS days before today, and today until the last whole quarter hour (an open
-    quarter would count as a whole one). The past is read once a day."""
+def load(path: Path, zone: ZoneInfo, now: datetime, first: date | None = None,
+         last: date | None = None) -> tuple[Digest, Digest]:  # fmt: skip
+    """The days from first to last, as (the whole days before today, today until the last
+    whole quarter hour: an open quarter would count as a whole one). By default the DAYS
+    days before today, and today. Each span's past is read once a day; today each time,
+    and only when the span reaches it."""
     midnight = now.astimezone(zone).replace(hour=0, minute=0, second=0, microsecond=0)
-    key = (str(path), zone.key, midnight.date())
+    day = midnight.date()
+    first = first or day - timedelta(days=DAYS)
+    last = min(last or day, day)
     if not path.exists():
         return Digest(), Digest()
+    start = midnight - timedelta(days=(day - first).days)
+    end = midnight - timedelta(days=(day - last).days - 1) if last < day else midnight
+    key = (str(path), zone.key, day, first, last)
     whole = midnight + (now - midnight) // readings.QUARTER * readings.QUARTER
     energy = readings.connect(path)
     try:
         with LOCK:
             if (past := CACHE.get(key)) is None:
-                start = midnight - timedelta(days=DAYS)
-                past = digest(readings.plug_quarters(energy, start=start, end=midnight), zone)
-                CACHE.clear()  # only today's key is ever needed
+                for old in [k for k in CACHE if k[2] != day]:  # a new day: the old spans go
+                    del CACHE[old]
+                while len(CACHE) >= KEEP:  # too many spans: the oldest goes
+                    del CACHE[next(iter(CACHE))]
+                past = digest(readings.plug_quarters(energy, start=start, end=end), zone)
                 CACHE[key] = past
-        today = digest(readings.plug_quarters(energy, start=midnight, end=whole), zone)
+        today = (digest(readings.plug_quarters(energy, start=midnight, end=whole), zone)
+                 if last == day else Digest())  # fmt: skip
     finally:
         energy.close()
     return past, today

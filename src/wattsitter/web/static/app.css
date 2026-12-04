@@ -667,6 +667,7 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 .spark path { vector-effect: non-scaling-stroke; }
 @media (min-width: 768px) {
   .wide-page main { max-width: 1240px; }
+  .full-page main { max-width: none; }  /* Patterns: the whole width */
   .wide-only { display: revert !important; }
   .narrow-only { display: none !important; }
   .dash { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
@@ -693,20 +694,46 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 /* Patterns (S7): five charts; shapes in SVG, words in HTML, colours from the tokens.
    Every class starts with pt- so no older rule (.chart, .plot, .key, .bar) reaches them. */
 .patterns { display: flex; flex-direction: column; gap: 14px; margin-top: 8px; }
-.patterns-head { display: flex; align-items: baseline; justify-content: space-between;
+.patterns-head { display: flex; align-items: center; justify-content: flex-start;
   flex-wrap: wrap; gap: 8px; padding-right: var(--top-icons); }  /* Logs, Settings, the bell */
-.patterns-head h1, .patterns-head h2 { margin: 0; font: 600 22px/28px var(--font-display); }
-.pt-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
-  gap: 16px; }
+.patterns-head h1 { margin: 0; font: 600 22px/28px var(--font-display); }
+/* Two groups: one day's charts, then a range's. Each has its title on the left and its
+   own control on the right; on a desktop its charts sit two side by side. */
+.pt-group { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
+/* A group's head is rows, all on the left: the title (and its dates), then its control,
+   then a custom range's dates. Nothing wraps under something else. */
+.pt-group-head { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.pt-group-head h2 { margin: 0; font: 600 18px/24px var(--font-display); }
+.pt-group-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.pt-controls { display: flex; flex-direction: column; align-items: flex-start; gap: 10px;
+  max-width: 100%; }
+.pt-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@media (min-width: 900px) { .pt-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .pt-card { gap: 10px !important; margin: 0; border-radius: 20px; min-width: 0; }
-.pt-wide { grid-column: 1 / -1; }
-/* F13: a chart's head is its title over its caption, with the i button beside them */
-.pt-head { position: relative; display: flex; align-items: flex-start; gap: 12px; }
-.pt-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.pt-head + .pt-plot { margin-top: 8px; }  /* room for the top tick's label */
-.pt-head h2, .pt-head h3 { margin: 0; font: 600 13px/18px var(--font-sans);
+/* A chart's head: its title, then the i and the table icon at the top right (PT3) */
+.pt-head { position: relative; display: flex; align-items: center; gap: 12px; }
+.pt-head h3 { flex: 1; min-width: 0; margin: 0; font: 600 13px/18px var(--font-sans);
   color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.5px; }
-.pt-said { margin: 0 !important; font-weight: 500; }
+.pt-tools { display: flex; gap: 6px; flex: none; }
+.pt-head + .pt-plot { margin-top: 8px; }  /* room for the top tick's label */
+/* The range and unit controls */
+.pt-seg { display: flex; background: var(--surface-sunk); border-radius: var(--radius-md); padding: 3px; }
+.pt-seg a { min-height: 40px; padding: 0 14px; border-radius: 11px; display: flex; align-items: center;
+  color: var(--ink-muted); font: 600 14px/20px var(--font-sans); text-decoration: none; white-space: nowrap; }
+.pt-seg a[aria-current] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-pop); }
+.pt-units a { min-height: 34px; padding: 0 10px; gap: 6px; font-size: 13px; }
+.pt-units .i { width: 16px; height: 16px; }
+.pt-dates { display: flex; align-items: center; gap: 8px; margin: 0; }
+.pt-dates label { display: flex; align-items: center; }
+.pt-date { min-height: 40px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 12px;
+  background: var(--ground); color: var(--ink); font: 500 14px/20px var(--font-sans); color-scheme: light dark; }
+@media (max-width: 560px) {
+  .pt-controls, .pt-controls .pt-seg { width: 100%; }
+  .pt-controls .pt-seg a { flex: 1; justify-content: center; padding: 0 4px; font-size: 13px; }
+}
+/* The insight line: a bulb, then what the chart says */
+.pt-said { margin: 0 !important; font-weight: 500; display: flex; gap: 8px; align-items: flex-start; }
+.pt-said .i { flex: none; width: 18px; height: 18px; margin-top: 2px; color: var(--green); }
 .pt-card p.caption { margin: 0; }
 .pt-plot { position: relative; height: 150px; }
 .pt-tall { height: 180px; }
@@ -740,12 +767,16 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 .pt-heat-axis { margin-left: 38px; }
 .pt-cell { fill: var(--green); }
 .pt-bars { display: flex; flex-direction: column; gap: 9px; }
-.pt-row { display: flex; align-items: center; gap: 10px; font-size: 14px; }
-.pt-name { width: 96px; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pt-track { flex: 1; height: 12px; border-radius: 6px; background: var(--surface-sunk); }
+/* PT4: name and value on one line, the bar under them at full width */
+.pt-bars { gap: 12px; }
+.pt-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline;
+  gap: 4px 10px; font-size: 14px; }
+.pt-name { min-width: 0; overflow-wrap: anywhere; }
+.pt-v { display: flex; align-items: baseline; gap: 6px; color: var(--ink-muted); }
+.pt-v b { color: var(--ink); }
+.pt-track { grid-column: 1 / -1; height: 10px; border-radius: 5px; background: var(--surface-sunk); }
 .pt-track span { display: block; height: 100%; border-radius: 6px;
   background: var(--kind, var(--ink-muted)); }
-.pt-row b { width: 40px; text-align: right; }
 .pt-bar { fill: var(--line-strong); }
 .pt-bar.pt-flag { fill: var(--warn-strong); }
 .pt-bar.pt-sofar { fill: var(--green); fill-opacity: 0.35; }
@@ -753,8 +784,6 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 .pt-flagline { stroke: var(--warn-strong); stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
 .pt-floor { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .pt-floor b { font: 700 28px/32px var(--font-display); }
-.pt-card details summary { cursor: pointer; color: var(--green); font-size: 13px; font-weight: 600;
-  min-height: 32px; line-height: 32px; }
 .pt-scroll { overflow-x: auto; max-height: 280px; }
 .pt-card table { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
 .pt-card th, .pt-card td { padding: 2px 8px; text-align: right; white-space: nowrap; }
@@ -789,14 +818,17 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 /* F5: Patterns. An i button opens what a chart means; the day chart labels today and its
    biggest day. */
 .pt-info { flex: none; }  /* its text opens over the chart, the full width of the head */
-.pt-info > summary { list-style: none; width: 28px; height: 28px; border-radius: 50%;
+.pt-info > summary { list-style: none; width: 32px; height: 32px; cursor: pointer; border-radius: 50%;
   border: 1px solid var(--line-strong); display: flex; align-items: center; justify-content: center;
   font: 600 13px/1 var(--font-sans); color: var(--ink-muted); cursor: pointer; }
 .pt-info > summary::-webkit-details-marker { display: none; }
 .pt-info[open] > summary { background: var(--green-tint); color: var(--green); border-color: var(--green); }
-.pt-info > p { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 3;
+.pt-nums .i { width: 16px; height: 16px; }
+.pt-info > p, .pt-info > .pt-pop { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 3;
   margin: 0; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: 14px;
   background: var(--surface); box-shadow: var(--shadow-pop); }
+.pt-pop { max-height: 300px; overflow: auto; }
+.pt-pop .pt-scroll { max-height: none; overflow: visible; }
 .pt-val { position: absolute; transform: translate(-50%, -120%); font: 600 11px/1 var(--font-sans);
   color: var(--ink-muted); pointer-events: none; white-space: nowrap; }
 .pt-val.today { color: var(--green); }

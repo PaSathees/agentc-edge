@@ -3,6 +3,7 @@ text alternative, Home's new cards, and how often energy.db is read."""
 
 import re
 import sqlite3
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -72,11 +73,15 @@ def test_the_patterns_page_draws_six_charts_with_text_alternatives(client):  # n
     c, _, _ = client
     fill()
     page = flat(c.get("/patterns").text)
-    for name in ("Today against a usual day", "When power is used", "Yesterday by device",
-                 "Who uses the most", "Energy per day", "Standby floor"):  # fmt: skip
-        assert f"<h2>{name}</h2>" in page
+    for name in ("Against a usual day", "By device", "When power is used", "Energy per day",
+                 "Standby floor"):  # fmt: skip
+        assert f"<h3>{name}</h3>" in page
+    assert page.count("<h3>By device</h3>") == 2  # one day, and the range
+    assert '<h2 id="pt-day-h">Today</h2>' in page
+    assert '<h2 id="pt-span-h">Over last 30 days</h2>' in page
     charts = page[page.index('id="patterns"') :]
-    assert charts.count('role="img"') == 6 and charts.count("<summary>Numbers</summary>") == 6
+    assert charts.count('role="img"') == 6
+    assert charts.count('<summary aria-label="Numbers for this chart">') == 6
     assert 'aria-current="page"' in page  # the shell, Home tab
 
 
@@ -95,8 +100,12 @@ def test_the_share_floor_and_days_say_what_they_mean(client):  # noqa: F811
     # Desk 2: 20 W x 24 h = 0.48 kWh a day; printer: 100 W x 4 h = 0.4 kWh a day
     assert "Desk 2 alone uses half the energy." in page  # 0.48 of 0.88 kWh a day
     assert '<b class="num">20 W</b>' in page  # the floor: Desk 2 at night
+    assert '<span><b class="num">14</b> kWh a month</span>' in page  # 20 W x 720 h
     lkr = config.rates(cfg_of()).lkr
-    assert lkr is not None and f'LKR <b class="num">{round(14.4 * lkr):,}</b>' in page
+    rupees = flat(c.get("/patterns?u=lkr").text)
+    assert (
+        lkr is not None and f'<span>LKR <b class="num">{round(14.4 * lkr):,}</b> a month' in rupees
+    )
     assert "Flags start after 7 full days." not in page  # 10 full days
     assert "No day stands out." in page
 
@@ -211,10 +220,13 @@ def past(values, quarters=96):
 
 
 def test_one_day_or_more_standing_out_is_said():
-    one = webpatterns.days(past([4.0] * 9 + [8.0]), None, date(2026, 11, 20))
+    one = webpatterns.days(past([4.0] * 9 + [8.0]), date(2026, 11, 1), date(2026, 11, 10),
+                           date(2026, 11, 20))  # fmt: skip
     assert one["said"] == "10 Nov stands out: 8.0 kWh, the mean is 4.4."
     assert one["flag_y"] is not None and sum(b["flag"] for b in one["bars"]) == 1
-    two = webpatterns.days(past([4.0] * 18 + [12.0, 12.0]), {"Plug-1": 1.0}, date(2026, 11, 25))
+    digest = past([4.0] * 18 + [12.0, 12.0])
+    digest.kwh[date(2026, 11, 25)] = {"Plug-1": 1.0}  # today so far
+    two = webpatterns.days(digest, date(2026, 11, 1), date(2026, 11, 25), date(2026, 11, 25))
     assert two["said"] == "2 days stand out: 19 Nov, 20 Nov."
     assert two["bars"][-1]["day"] == "today so far"
 
@@ -229,7 +241,7 @@ def test_a_usual_day_is_said_to_be_inside_the_range(client):  # noqa: F811
 def test_a_part_day_is_drawn_light_and_left_out_of_the_stats():
     digest = past([4.0] * 7 + [0.1])
     digest.quarters[date(2026, 11, 8)] = 20  # the logger stopped that day
-    got = webpatterns.days(digest, None, date(2026, 11, 9))
+    got = webpatterns.days(digest, date(2026, 11, 1), date(2026, 11, 8), date(2026, 11, 9))
     assert got["mean"] == "4.0" and got["spread"] == "0.00"
     assert got["bars"][-1]["day"] == "8 Nov (part day)" and got["bars"][-1]["today"]
     assert got["said"] == "No day stands out."
@@ -264,3 +276,125 @@ def test_the_heatmap_rows_fit_its_box():
     css = (Path(web.__file__).parent / "web" / "static" / "app.css").read_text()
     rule = re.search(r"\.pt-heat \{([^}]*)\}", css)
     assert rule and "grid-template-rows: minmax(0, 1fr)" in rule.group(1)
+
+
+# PT1: a day for the day charts, a range for the range charts, one unit for both
+
+
+TODAY = date(2026, 12, 4)  # a Friday
+
+
+@pytest.mark.parametrize(("text", "want"), [
+    ("", TODAY), ("2026-11-20", date(2026, 11, 20)), ("2027-01-01", TODAY), ("junk", TODAY),
+])  # fmt: skip
+def test_the_day_picker_keeps_to_today_or_before(text, want):
+    assert webpatterns.day_of(text, TODAY) == want
+
+
+@pytest.mark.parametrize(("r", "start", "end", "want"), [
+    ("", "", "", ("30d", date(2026, 11, 5), TODAY)),
+    ("odd", "", "", ("30d", date(2026, 11, 5), TODAY)),
+    ("week", "", "", ("week", date(2026, 11, 30), TODAY)),  # from Monday
+    ("month", "", "", ("month", date(2026, 12, 1), TODAY)),
+    ("custom", "2026-11-28", "2026-11-20", ("custom", date(2026, 11, 20), date(2026, 11, 28))),
+    ("custom", "", "", ("custom", date(2026, 11, 28), TODAY)),  # the last 7 days
+    ("custom", "2026-01-01", "2026-12-01", ("custom", date(2026, 9, 1), date(2026, 12, 1))),
+])  # fmt: skip
+def test_the_range_control_picks_a_span(r, start, end, want):
+    got = webpatterns.span_of(r, start, end, TODAY)
+    assert (got.kind, got.first, got.last) == want
+
+
+def test_the_day_and_the_range_move_apart(client):  # noqa: F811
+    c, _, _ = client
+    fill()
+    page = flat(c.get("/patterns").text)  # 2 Nov
+    assert 'type="date" name="day" value="2026-11-02" max="2026-11-02"' in page
+    assert '<a href="/patterns?" aria-current="true">Last 30 days</a>' in page
+    assert '<span class="caption">4 Oct to 2 Nov</span>' in page
+    week = flat(c.get("/patterns?day=2026-11-01&r=week").text)  # 2 Nov is a Monday
+    assert '<h2 id="pt-day-h">Yesterday (1 Nov)</h2>' in week
+    assert '<h2 id="pt-span-h">Over this week</h2>' in week and ">2 Nov to 2 Nov<" in week
+    assert '<input type="hidden" name="r" value="week">' in week  # the day keeps the range
+    assert '<a href="/patterns?day=2026-11-01&amp;r=month">This month</a>' in week
+    custom = flat(c.get("/patterns?r=custom&start=2026-10-30&end=2026-11-01").text)
+    assert 'name="start" value="2026-10-30"' in custom and 'name="end" value="2026-11-01"' in custom
+    assert '<h2 id="pt-span-h">From 30 Oct to 1 Nov</h2>' in custom
+    assert '<h2 id="pt-day-h">Today</h2>' in custom  # the day charts stay on today
+    assert "<span>30 Oct</span><span>1 Nov</span>" in custom  # energy per day, first and last
+
+
+def test_a_past_day_is_said_by_its_name(client):  # noqa: F811
+    c, _, _ = client
+    fill(days=20)
+    page = flat(c.get("/patterns?day=2026-10-28").text)
+    assert '<h2 id="pt-day-h">Wed 28 Oct</h2>' in page
+    assert "Wed 28 Oct stays inside the usual range." in page
+
+
+def test_each_insight_has_a_bulb(client):  # noqa: F811
+    c, _, _ = client
+    fill()
+    page = flat(c.get("/patterns").text)
+    assert page.count('<p class="pt-said"><svg class="i"') == 6
+
+
+def test_energy_shows_in_kwh_rupees_or_carbon(client):  # noqa: F811
+    c, _, _ = client
+    fill()
+    cfg = cfg_of()
+    r = config.rates(cfg)
+    assert r.lkr and r.kg  # the test config has both
+    page = flat(c.get("/patterns").text)
+    assert '<nav class="pt-seg pt-units" aria-label="Show energy in">' in page
+    assert '<a href="/patterns?u=lkr"><svg class="i"' in page and "</svg>kg CO2e</a>" in page
+    assert "Desk 2 used the most: 0.48 kWh." in flat(c.get("/patterns?day=2026-11-01").text)
+    lkr = flat(c.get("/patterns?day=2026-11-01&u=lkr").text)
+    rupees = webpatterns.Unit("lkr", "LKR", r.lkr).num(0.48 * r.lkr)
+    assert f"Desk 2 used the most: LKR {rupees}." in lkr
+    assert '<a href="/patterns?day=2026-11-01&amp;u=lkr" aria-current="true"><svg' in lkr
+    kg = flat(c.get("/patterns?day=2026-11-01&u=kg").text)
+    assert f"Desk 2 used the most: {webpatterns.kwh(0.48 * r.kg)} kg CO2e." in kg
+    assert '<b class="num">55%</b>' in kg  # by device: its share of the day, 0.48 of 0.88
+
+
+def test_a_unit_without_a_rate_is_not_offered(client):  # noqa: F811
+    cfg = cfg_of()
+    assert [u.key for u in webpatterns.units(replace(cfg, tariff=None, factor=None))] == ["kwh"]
+
+
+@pytest.mark.parametrize(("v", "want"), [(1234.4, "1,234"), (12.6, "13"), (4.25, "4.2")])
+def test_rupees_drop_cents_from_10_up(v, want):
+    assert webpatterns.Unit("lkr", "LKR", 1.0).num(v) == want
+
+
+def test_the_cache_keeps_a_few_spans_of_one_day(client):  # noqa: F811
+    fill()
+    path = cfg_of().energy_db
+    for n in range(patterns.KEEP + 2):
+        patterns.load(path, COLOMBO, NOW, date(2026, 10, 1) + timedelta(days=n))
+    assert len(patterns.CACHE) == patterns.KEEP
+    patterns.load(path, COLOMBO, NOW + timedelta(days=1))  # a new day: the old spans go
+    assert len(patterns.CACHE) == 1
+
+
+def test_the_hourly_charts_follow_the_unit_per_hour(client):  # noqa: F811
+    c, _, _ = client
+    fill()
+    r = config.rates(cfg_of())
+    assert r.lkr and r.kg
+    page = flat(c.get("/patterns").text)
+    assert ">75 W</span>" in page or ">100 W</span>" in page  # energy: watts, an hour's Wh
+    kg = flat(c.get("/patterns?u=kg").text)
+    assert " kg CO2e/h</span>" in kg and "Normal range, kg CO2e/h" in kg
+    lkr = flat(c.get("/patterns?u=lkr").text)
+    busy = webpatterns.Unit("lkr", "LKR", r.lkr).num(120 / 1000 * r.lkr)  # 20 W + 100 W
+    assert f"({busy} LKR/h)" in lkr  # the heat map's busiest hour
+
+
+@pytest.mark.parametrize(("key", "w", "top", "want"), [
+    ("kwh", 75.0, False, "75 W"), ("lkr", 2000.0, True, "80 LKR/h"), ("lkr", 50.0, False, "2.0"),
+])  # fmt: skip
+def test_an_hour_reads_in_its_unit(key, w, top, want):
+    unit = webpatterns.Unit(key, "kWh" if key == "kwh" else "LKR", 40.0)
+    assert unit.per_hour(unit.hourly(w), top) == want

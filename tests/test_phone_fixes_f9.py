@@ -96,5 +96,5 @@ def test_the_layout_rules_hold():
     assert "width: auto; height: auto; border-radius: 0; }" in CSS  # "usual" is not a swatch
     assert ".back { align-self: flex-start; display: inline-flex; align-items: center;" in CSS
     assert "footer.msgbar textarea::placeholder { white-space: nowrap;" in CSS
-    phone = CSS.split("@media (max-width: 560px) {")[1].split("\n}\n")[0]
+    phone = " ".join(b.split("\n}\n")[0] for b in CSS.split("@media (max-width: 560px) {")[1:])
     assert ".grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }" in phone

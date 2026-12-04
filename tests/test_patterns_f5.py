@@ -10,22 +10,24 @@ from wattsitter.web import patterns as webpatterns
 
 
 def card(page: str, title: str) -> str:
-    start = page.index(f">{title}</h2>")
+    start = page.index(f">{title}</h3>")
     return page[start : page.index("</article>", start)]
 
 
-def test_yesterday_by_device_names_the_biggest_first(client):  # noqa: F811
+def test_by_device_names_the_biggest_first_for_the_picked_day(client):  # noqa: F811
     c, _, _ = client
     fill()  # Desk 2 (Plug-1) 0.48 kWh a day, Plug-2 (not seen by the app: its plug name) 0.40
-    got = card(flat(c.get("/patterns").text), "Yesterday by device")
-    assert "Desk 2 used the most yesterday (1 Nov): 0.48 kWh." in got
+    got = card(flat(c.get("/patterns?day=2026-11-01").text), "By device")
+    assert "Desk 2 used the most: 0.48 kWh." in got
     assert got.index("Desk 2") < got.index("Plug-2") and "0.40" in got
-    assert 'role="img" aria-label="Energy by device yesterday, 1 Nov.' in got
+    assert 'role="img" aria-label="Energy by device, Yesterday (1 Nov). Desk 2, Plug-2"' in got
 
 
-def test_yesterday_with_no_readings_says_so():
-    got = webpatterns.yesterday(past([4.0] * 3), date(2026, 11, 20), {})
-    assert got == {"bars": [], "said": "No readings for yesterday, 19 Nov.", "day": "19 Nov"}
+def test_by_device_with_no_readings_says_so():
+    nov = past([4.0] * 3)
+    for day, words in ((19, "yesterday"), (20, "today"), (10, "Tue 10 Nov")):
+        got = webpatterns.by_device(nov, date(2026, 11, day), date(2026, 11, 20), {})
+        assert got == {"bars": [], "said": f"No readings for {words}."}
 
 
 def test_energy_per_day_has_a_grid_and_labels_today(client):  # noqa: F811
@@ -40,7 +42,7 @@ def test_energy_per_day_has_a_grid_and_labels_today(client):  # noqa: F811
 def test_today_vs_usual_is_plainer(client):  # noqa: F811
     c, _, _ = client
     fill()
-    got = card(flat(c.get("/patterns").text), "Today against a usual day")
+    got = card(flat(c.get("/patterns").text), "Against a usual day")
     assert "a usual day</span>" in got and "most days fall here</span>" in got
     assert "percentile" not in got.split('<details class="pt-info">')[0]
 
@@ -57,7 +59,5 @@ def test_explainers_sit_behind_an_i_button(client):  # noqa: F811
 
 def test_a_part_day_yesterday_says_so():
     digest = past([4.0] * 3, quarters=20)  # the logger missed most of each day
-    got = webpatterns.yesterday(digest, date(2026, 11, 4), {})
-    assert got["said"] == (
-        "Plug-1 used the most yesterday (3 Nov): 4.0 kWh. Part day: some readings are missing."
-    )
+    got = webpatterns.by_device(digest, date(2026, 11, 3), date(2026, 11, 4), {})
+    assert got["said"] == "Plug-1 used the most: 4.0 kWh. Part day: some readings are missing."
