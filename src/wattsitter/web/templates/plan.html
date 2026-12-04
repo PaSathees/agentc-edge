@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 {% from "_agent.html" import agent %}
+{% from "_words.html" import change_words %}
+{% from "_toast.html" import toast %}
 {#- The Plan (Minimal, S4): the Planner and when; the month against the goal in kg, with a
     table in kWh, LKR and kg; each open fix with its saving, the watts behind it and round
     buttons; what was done; the plan chat. -#}
@@ -11,13 +13,10 @@
   {% if f.big %}<span class="save"><b class="num">{{ f.big }}</b>{% if f.small %}<span class="caption">{{ f.small }}</span>{% endif %}</span>{% endif %}
 </div>
 {% endmacro %}
-{#- F13: a done or paused change in words: "Off at 00:30, was 01:00", then when, each on its line.
-    No undo line: the undo button goes when its time ends, and its label says when. -#}
-{% macro change_words(f) %}<span class="said">{% if f.move %}{{ "On" if f.move.on else "Off" }} at {{ f.move.new }}, was {{ f.move.old }}{% else %}{{ f.what }}{% endif %}</span>{% endmacro %}
 {% block main %}
-<div class="plan">
+<div class="plan" hx-target="main" hx-select="main" hx-swap="outerHTML show:none" hx-select-oob="#bell" hx-push-url="false">
 <div class="title-row"><h1>Plan</h1>{% if plan %}<span class="caption planner">{{ agent("planner", 20) }}Planner · {{ made }}</span>{% endif %}</div>
-{% if said %}<div class="toast" role="status">{{ icon(toast_icon(said)) }}<span>{{ said }}</span></div>{% endif %}
+{{ toast(said) }}
 {% if not plan %}
 <section class="card quiet">{{ agent("planner", 40) }}<b>No plan yet</b><span class="caption">The first one comes on Sunday at 18:00, or sooner if the month heads over your goal.</span></section>
 {% else %}
@@ -45,8 +44,8 @@
   {% if f.line %}<p class="caption">{{ f.line }}</p>{% endif %}
   {% if f.talk %}<p class="caption">Talk it over first: it would have got in the way on some days.</p>{% endif %}
   <div class="actions">
-    {% if f.primary %}<form method="post" action="{{ f.primary.url }}"><input type="hidden" name="tok" value="{{ f.primary.tok }}"><button class="btn btn-primary">{{ icon("check") }}<span>{{ f.primary.label }}</span></button></form>{% endif %}
-    <form method="post" action="{{ f.not_now.url }}"><input type="hidden" name="tok" value="{{ f.not_now.tok }}"><button class="btn btn-round btn-secondary" aria-label="Not now" title="Not now">{{ icon("x") }}</button></form>
+    {% if f.primary %}<form method="post" action="{{ f.primary.url }}" hx-boost="true"><input type="hidden" name="tok" value="{{ f.primary.tok }}"><button class="btn btn-primary">{{ icon("check") }}<span>{{ f.primary.label }}</span></button></form>{% endif %}
+    <form method="post" action="{{ f.not_now.url }}" hx-boost="true"><input type="hidden" name="tok" value="{{ f.not_now.tok }}"><button class="btn btn-round btn-secondary" aria-label="Not now" title="Not now">{{ icon("x") }}</button></form>
     <a class="btn btn-round btn-secondary" href="/plan/talk/{{ f.id }}" aria-label="Talk it over" title="Talk it over">{{ icon("ask") }}</a>
   </div>
 </section>
@@ -57,18 +56,18 @@
 {% if paused %}<p class="grp">Paused</p>{% endif %}
 {% for f in paused %}
 <section class="card done-row{% if f.look %} kind-{{ f.look }}{% endif %}"><span class="ic">{{ icon(f.icon) }}</span><span class="main"><b>{{ f.name }}</b><span class="caption lines">{{ change_words(f) }}<span>Not now until {{ f.until }}</span></span></span>
-  <form method="post" action="{{ f.allow.url }}"><input type="hidden" name="tok" value="{{ f.allow.tok }}"><button class="btn btn-secondary">Allow again</button></form></section>
+  <form method="post" action="{{ f.allow.url }}" hx-boost="true"><input type="hidden" name="tok" value="{{ f.allow.tok }}"><button class="btn btn-secondary">Allow again</button></form></section>
 {% endfor %}
-{% if earlier or undo %}<p class="grp">Earlier</p>{% endif %}
+{% if earlier or undo %}<p class="grp" id="earlier">Earlier</p>{% endif %}
 {% for u in undo %}
 <section class="card done-row"><span class="main"><b>{{ u.name }}</b><span class="caption lines"><span class="said">{{ u.what }}</span></span></span>
-  <form method="post" action="{{ u.url }}"><input type="hidden" name="tok" value="{{ u.tok }}"><button class="btn btn-round btn-secondary" aria-label="Undo, until {{ u.until }}" title="Undo until {{ u.until }}">{{ icon("undo") }}</button></form></section>
+  <form method="post" action="{{ u.url }}" hx-boost="true"><input type="hidden" name="tok" value="{{ u.tok }}"><button class="btn btn-round btn-secondary" aria-label="Undo, until {{ u.until }}" title="Undo until {{ u.until }}">{{ icon("undo") }}</button></form></section>
 {% endfor %}
 {% for f in earlier %}
-<section class="card done-row{% if f.look %} kind-{{ f.look }}{% endif %}"><span class="ic">{{ icon(f.icon) }}</span><span class="main"><b>{{ f.name }}</b><span class="caption lines">{{ change_words(f) }}<span>{{ f.when }}</span></span></span>
+<section class="card done-row{% if f.look %} kind-{{ f.look }}{% endif %}" id="fix-{{ f.id }}"><span class="ic">{{ icon(f.icon) }}</span><span class="main"><b>{{ f.name }}</b><span class="caption lines">{{ change_words(f) }}<span>{{ f.when }}</span></span></span>
   {% if f.big or f.undo %}<span class="end">{#- the saving and the undo move together -#}
   {% if f.big %}<span class="caption save">{{ f.big }}{% if f.lkr_words %}<span>{{ f.lkr_words }}</span>{% endif %}</span>{% endif %}
-  {% if f.undo %}<form method="post" action="{{ f.undo.url }}" title="Undo until {{ f.undo.until }}"><input type="hidden" name="tok" value="{{ f.undo.tok }}"><button class="btn btn-round btn-secondary" aria-label="Undo, until {{ f.undo.until }}">{{ icon("undo") }}</button></form>{% endif %}</span>{% endif %}</section>
+  {% if f.undo %}<form method="post" action="{{ f.undo.url }}" hx-boost="true" title="Undo until {{ f.undo.until }}"><input type="hidden" name="tok" value="{{ f.undo.tok }}"><button class="btn btn-round btn-secondary" aria-label="Undo, until {{ f.undo.until }}">{{ icon("undo") }}</button></form>{% endif %}</span>{% endif %}</section>
 {% endfor %}
 {% if plan %}<a class="btn btn-secondary talk-all" href="/plan/talk/all">{{ icon("ask") }}<span>Talk about the plan</span></a>{% endif %}
 </div>

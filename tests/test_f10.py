@@ -27,10 +27,10 @@ def test_a_note_opens_in_full_with_how_it_decided(client):  # noqa: F811
     p = flat(c.get("/").text)
     assert p.count('<details class="note') >= 2 and "<summary>" in p
     mine = p.split("Plug-1 ran at midday")[1].split("</details>")[0]
-    assert 'href="/activity/runs/event%3A7"' in mine and "How it decided" in mine
+    assert 'href="/activity/runs/event%3A7"' in mine and "See in Logs" in mine
     hub = p.split("The goal moved.")[1].split("</details>")[0]
-    assert "How it decided" not in hub  # the hub's own notes have no run
-    assert ".note[open] .clamp2 { display: block; -webkit-line-clamp: unset;" in CSS
+    assert "See in Logs" not in hub  # the hub's own notes have no run
+    assert ".note[open] .clamp1 { display: block; -webkit-line-clamp: unset;" in CSS
 
 
 def test_a_runs_prompt_reads_as_labelled_blocks(client):  # noqa: F811

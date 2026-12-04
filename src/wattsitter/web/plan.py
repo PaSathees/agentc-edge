@@ -17,7 +17,6 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from sqlite3 import Connection
 from typing import Any
-from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Request
@@ -26,7 +25,19 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from wattsitter import actuator, config, goal, jobs, notify, planner, store
 from wattsitter.config import Config
 from wattsitter.web import home
-from wattsitter.web.deps import Cfg, Connect, Db, Now, Secret, Shell, Tok, pages
+from wattsitter.web.deps import (
+    Cfg,
+    Connect,
+    Db,
+    Now,
+    Secret,
+    Shell,
+    Tok,
+    came_from,
+    pages,
+    toast,
+    toast_url,
+)
 from wattsitter.web.login import Owner
 
 router = APIRouter(dependencies=[Owner])
@@ -35,7 +46,6 @@ SAID = {"done": "Marked done.",
         "not_now": f"Not now: it will not come back for {planner.NOT_NOW.days} days."
                    " Paused lists it.",
         "allow": "Allowed again: the next plan may suggest it."}  # fmt: skip
-TOO_LONG = 300  # characters of a message shown on the page
 SENDING = threading.Lock()  # one Do it at a time: a double tap must not send a change twice
 SENDS = ("move_timer", "add_pair")  # the changes Do it can send
 
@@ -69,10 +79,11 @@ def plan_page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, said:
                   "item": _item_of(detail)}
             for wid, plug, detail, at in _undoable(db, site, now)}  # fmt: skip
     by_item = {u["item"]: wid for wid, u in undo.items() if u["item"] is not None}
+    # every done fix, from every plan: Home's saving counts them all
     earlier = [{**fix_card(i, looks, key, r), "undo": undo.pop(by_item[i.id], None)
                 if i.id in by_item else None,  # the fix and its undo are one row
                 "when": f"Done {datetime.fromisoformat(i.decided).astimezone(zone):%d %b}"}
-               for i in store.done_items(db, site_id=site)]  # fmt: skip
+               for i in store.done_items(db, site_id=site, limit=-1)]  # fmt: skip
     paused = [{**fix_card(i, looks, key, r), "allow": {"url": f"/plan/{i.id}/allow",
                "tok": notify.token(key, "plan", i.id, "allow")},
                "until": f"{_until(i.decided).astimezone(zone):%d %b}"}
@@ -83,12 +94,11 @@ def plan_page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, said:
     if latest:
         at = datetime.fromisoformat(latest[3]).astimezone(zone)
         made = f"{at:%A %H:%M}" if now - at < timedelta(days=7) else f"{at:%d %b %H:%M}"
-    shown = said[:TOO_LONG] if notify.valid(key, sig, "said", said) else ""
     return pages.TemplateResponse(request, "plan.html", {
         "title": "Plan", "page": "plan", "plan": latest, "summary": latest[2] if latest else "",
         "made": made, "fixes": fixes, "earlier": earlier, "undo": list(undo.values()),
-        "paused": paused,
-        "month": _month(month, fixes, r) if month else None, "said": shown})  # fmt: skip
+        "paused": paused, "said": toast(said, sig, key),
+        "month": _month(month, fixes, r) if month else None})  # fmt: skip
 
 
 # numbers: every LKR and kg is kWh x one rate from config.toml, so the rows always add up
@@ -238,8 +248,8 @@ def fix_card(i: store.PlanItem, looks: dict[str, dict[str, str]], key: str,
 
 
 @router.post("/plan/undo/{write_id}")  # before /plan/{item_id}/{does}: that would match it
-def undo(write_id: int, tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db,
-         connect: Connect) -> RedirectResponse:  # fmt: skip
+def undo(request: Request, write_id: int, tok: Tok, cfg: Cfg, key: Secret, now: Now,
+         data: Db, connect: Connect) -> RedirectResponse:  # fmt: skip
     """Put a plug's timers back as they were before a change, for a day after it."""
     if not notify.valid(key, tok, "plan_undo", write_id):
         raise HTTPException(403, "Not a form from this hub")
@@ -254,7 +264,7 @@ def undo(write_id: int, tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db,
                                  connect=connect)  # fmt: skip
         if text.startswith("Done") and (item := _item_of(detail)) is not None:
             store.reopen_item(db, site_id=site, item_id=item)  # undone: to do again
-    return _back(text, key)
+    return _back(request, text, key)
 
 
 def _item_of(detail: dict[str, str]) -> int | None:
@@ -269,7 +279,8 @@ def _until(decided: str) -> datetime:
 
 
 @router.post("/plan/{item_id}/allow")  # before /plan/{item_id}/{does}: that would match it
-def allow(item_id: int, tok: Tok, key: Secret, now: Now, data: Db) -> RedirectResponse:
+def allow(request: Request, item_id: int, tok: Tok, key: Secret, now: Now, data: Db
+          ) -> RedirectResponse:  # fmt: skip
     """Allow again (F10): take back a Not now, so the next plan may suggest the change."""
     if not notify.valid(key, tok, "plan", item_id, "allow"):
         raise HTTPException(403, "Not a form from this hub")
@@ -280,14 +291,14 @@ def allow(item_id: int, tok: Tok, key: Secret, now: Now, data: Db) -> RedirectRe
             raise HTTPException(404, "No such plan item")
         paused = {i.id for i in store.paused_items(db, site_id=site, since=now - planner.NOT_NOW)}
         if item_id not in paused:
-            return _back("Nothing changed: this item is not paused.", key)
+            return _back(request, "Nothing changed: this item is not paused.", key)
         store.allow_again(db, site_id=site, item_id=item_id, now=now)
-    return _back(SAID["allow"], key)
+    return _back(request, SAID["allow"], key)
 
 
 @router.post("/plan/{item_id}/{does}")
-def decide(item_id: int, does: str, tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db,
-           connect: Connect) -> RedirectResponse:  # fmt: skip
+def decide(request: Request, item_id: int, does: str, tok: Tok, cfg: Cfg, key: Secret,
+           now: Now, data: Db, connect: Connect) -> RedirectResponse:  # fmt: skip
     """Do it, Done or Not now on one item. An item already closed is left as it is. Only a
     change that went through closes it: one recorded in shadow mode, refused or failed
     stays open, to do for real later."""
@@ -300,7 +311,7 @@ def decide(item_id: int, does: str, tok: Tok, cfg: Cfg, key: Secret, now: Now, d
             raise HTTPException(404, "No such plan item")
         if item.status != "open":
             status = item.status.replace("_", " ")
-            return _back(f"Nothing changed: this item is {status} already.", key)
+            return _back(request, f"Nothing changed: this item is {status} already.", key)
         change = json.loads(item.change)
         action = change.get("kind") == "action"
         if does == "do" and (action or not item.ready):
@@ -309,16 +320,16 @@ def decide(item_id: int, does: str, tok: Tok, cfg: Cfg, key: Secret, now: Now, d
             raise HTTPException(409, "Done is for an action you do by hand; use Do it.")
         if does != "do":
             store.decide_item(db, item_id=item_id, status=does, now=now)
-            return _back(SAID[does], key)
+            return _back(request, SAID[does], key)
         plug = next((p for p, m in store.plug_macs(db, site_id=site).items()
                      if m == item.plug_mac), None)  # fmt: skip
         if plug is None or plug not in cfg.plugs:
-            return _back("Not sent: that plug is not in config.toml any more.", key)
+            return _back(request, "Not sent: that plug is not in config.toml any more.", key)
         text = send(db, cfg, site, plug, planner.Change(**change), f"plan:{item_id}", now,
                      connect)  # fmt: skip
         if text.startswith("Done"):
             store.decide_item(db, item_id=item_id, status="done", now=now)
-    return _back(text, key)
+    return _back(request, text, key)
 
 
 def send(db: Connection, cfg: Config, site: int, plug: str, c: planner.Change, why: str,
@@ -346,7 +357,8 @@ def _what(detail: dict[str, str]) -> str:
     return f"off at {detail.get('off')}, on at {detail.get('on')}"
 
 
-def _back(said: str, key: str) -> RedirectResponse:
-    said = said[:TOO_LONG]
-    sig = notify.token(key, "said", said)
-    return RedirectResponse(f"/plan?said={quote(said)}&sig={sig}", status_code=303)
+def _back(request: Request, said: str, key: str) -> RedirectResponse:
+    """Back to the page with a toast: Home when the tap came from Home's Next step, else
+    Plan. A background tap redraws that page in place."""
+    page = "/" if came_from(request) == "/" else "/plan"
+    return RedirectResponse(toast_url(page, said, key), status_code=303)

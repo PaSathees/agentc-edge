@@ -29,6 +29,8 @@ PATHS = {
     "check": '<path d="M5 12l5 5 9-10"/>',
     "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     "x": '<path d="M6 6l12 12M18 6L6 18"/>',
+    "goal": '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/>'
+    '<circle cx="12" cy="12" r="1"/>',
     "trend": '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
     "bolt": '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
     "eye": '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/>'

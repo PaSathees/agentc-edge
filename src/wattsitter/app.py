@@ -10,7 +10,7 @@ from datetime import date, datetime
 from sqlite3 import Connection
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from wattsitter import __version__, actuator, config, jobs, notify, store
@@ -38,6 +38,7 @@ from wattsitter.web.deps import (  # noqa: F401 (re-exported: tests override the
     Now,
     Say,
     Secret,
+    came_from,
     clock,
     connect,
     database,
@@ -47,6 +48,7 @@ from wattsitter.web.deps import (  # noqa: F401 (re-exported: tests override the
     secret,
     settings,
     stepper,
+    toast_url,
 )
 
 config.refuse_old_names()
@@ -68,6 +70,9 @@ app.include_router(review.router)  # before plan: /plan/talk/... must not match 
 app.include_router(plan.router)
 
 
+Tapped = Response  # the done page, or back to Home with a toast (FastAPI takes no union)
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     """Liveness check for the hub's service manager and CI."""
@@ -76,7 +81,7 @@ def health() -> dict[str, str]:
 
 @app.post("/answer/{question_id}/{choice}/{tok}", response_class=HTMLResponse)
 def answer(request: Request, question_id: int, choice: int, tok: str, cfg: Cfg, key: Secret,
-           now: Now, say: Say, data: Db) -> HTMLResponse:  # fmt: skip
+           now: Now, say: Say, data: Db) -> Tapped:  # fmt: skip
     """A tap on one choice of one question."""
     if not notify.valid(key, tok, question_id, choice):
         raise HTTPException(403, "Not a button from this hub")
@@ -86,12 +91,12 @@ def answer(request: Request, question_id: int, choice: int, tok: str, cfg: Cfg, 
                            now=now)  # fmt: skip
     except LookupError as err:
         raise HTTPException(409, err.args[0]) from None
-    return _done(request, done, say, _switched(db, cfg, key, site, now), _hub(cfg))
+    return _done(request, key, done, say, _switched(db, cfg, key, site, now), _hub(cfg))
 
 
 @app.post("/undo/{write_id}/{tok}", response_class=HTMLResponse)
 def undo(request: Request, write_id: int, tok: str, cfg: Cfg, key: Secret, now: Now, say: Say,
-         data: Db) -> HTMLResponse:  # fmt: skip
+         data: Db) -> Tapped:  # fmt: skip
     """Switch a plug back on after a switch off, from the inbox or the phone."""
     if not notify.valid(key, tok, "undo", write_id):
         raise HTTPException(403, "Not a button from this hub")
@@ -101,20 +106,20 @@ def undo(request: Request, write_id: int, tok: str, cfg: Cfg, key: Secret, now: 
         raise HTTPException(409, "It was changed again since, or it is over a day old.")
     done = actuator.switch(db, cfg, site_id=site, plug=plug, on=True, why=f"undo:{write_id}",
                            now=now)  # fmt: skip
-    return _done(request, done, say)
+    return _done(request, key, done, say)
 
 
 @app.post("/ping/{tok}", response_class=HTMLResponse)
-def ping(request: Request, tok: str, key: Secret, say: Say) -> HTMLResponse:
+def ping(request: Request, tok: str, key: Secret, say: Say) -> Tapped:
     """The phone's tap test (`wattsitter ping`): answers with a message back."""
     if not notify.valid(key, tok, "ping"):
         raise HTTPException(403, "Not a button from this hub")
-    return _done(request, "Tap works: the phone reached the hub.", say)
+    return _done(request, key, "Tap works: the phone reached the hub.", say)
 
 
 @app.post("/night/{night}/{does}/{tok}", response_class=HTMLResponse)
 def answer_night(request: Request, night: date, does: str, tok: str, cfg: Cfg, key: Secret,
-                 now: Now, say: Say, data: Db) -> HTMLResponse:  # fmt: skip
+                 now: Now, say: Say, data: Db) -> Tapped:  # fmt: skip
     """One tap for the night's questions, from the morning message."""
     if not notify.valid(key, tok, night, does):
         raise HTTPException(403, "Not a button from this hub")
@@ -123,7 +128,7 @@ def answer_night(request: Request, night: date, does: str, tok: str, cfg: Cfg, k
         done = jobs.answer_night(db, cfg, site_id=site, night=night, does=does, now=now)
     except LookupError as err:
         raise HTTPException(409, err.args[0]) from None
-    return _done(request, done, say, _switched(db, cfg, key, site, now), _hub(cfg))
+    return _done(request, key, done, say, _switched(db, cfg, key, site, now), _hub(cfg))
 
 
 def _hub(cfg: Config) -> str:
@@ -136,10 +141,13 @@ def _switched(db: Connection, cfg: Config, key: str, site: int, now: datetime
     return home.undo_rows(db, cfg, key, site, since=now)
 
 
-def _done(request: Request, text: str, say: Publish | None,
-          undo: list[tuple[str, str]] | None = None, hub: str = "") -> HTMLResponse:  # fmt: skip
-    """What the tap did: as a page (the inbox) and as a quiet message (the phone), with a
-    button to switch back on anything it switched off. hub: the phone's address for the hub."""
+def _done(request: Request, key: str, text: str, say: Publish | None,
+          undo: list[tuple[str, str]] | None = None, hub: str = ""
+          ) -> Tapped:  # fmt: skip
+    """What the tap did: as a page and as a quiet message (the phone), with a button to
+    switch back on anything it switched off. hub: the phone's address for the hub. A tap on
+    Home (in the background, UI review) goes back to Home with a toast: Home's Actions has
+    the Switch back on."""
     undo = undo or []
     if say:
         buttons = tuple(
@@ -149,6 +157,8 @@ def _done(request: Request, text: str, say: Publish | None,
             say(Message("Done", text, buttons[: notify.MAX_BUTTONS], quiet=True))
         except NotSent:
             pass  # the answer is saved; only the echo is lost
+    if came_from(request) == "/":
+        return RedirectResponse(toast_url("/", text, key), status_code=303)
     return pages.TemplateResponse(request, "done.html", {
         "title": "Done", "page": "inbox", "lines": text.splitlines(), "back": "/", "undo": undo,
         "back_label": "Back to the inbox"})  # fmt: skip

@@ -915,20 +915,21 @@ def audit_since(
 
 def notes_since(
     db: sqlite3.Connection, *, site_id: int, since: datetime
-) -> list[tuple[datetime, str | None, str, str, str | None]]:
-    """Notes since a time, oldest first, as (when, the plug's mac or None, text, who wrote
-    it, what it names). An agent's note names its event (also its run's id, F10), the
-    Actuator's its plug, and the goal job's the site. Who: "agent" (the housemate) or
-    "code" (the hub)."""
+) -> list[tuple[datetime, str | None, str, str, str | None, str]]:
+    """Notes and ignores since a time, oldest first, as (when, the plug's mac or None, text,
+    who wrote it, what it names, note or ignore). An agent's note names its event (also its
+    run's id, F10), the Actuator's its plug, and the goal job's the site. Who: "agent" (the
+    housemate) or "code" (the hub)."""
     sql = """SELECT a.ts_utc, COALESCE(e.plug_mac, p.mac), json_extract(a.detail, '$.text'),
-                    a.actor, a.ref
+                    a.actor, a.ref, a.action
              FROM audit a
              LEFT JOIN events e ON a.ref = 'event:' || e.id
              LEFT JOIN plugs p ON a.ref = 'plug:' || p.name AND p.site_id = a.site_id
-             WHERE a.site_id = ? AND a.action = 'note' AND a.ts_utc >= ? ORDER BY a.id"""
+             WHERE a.site_id = ? AND a.action IN ('note', 'ignore') AND a.ts_utc >= ?
+             ORDER BY a.id"""
     rows = db.execute(sql, (site_id, since.astimezone(UTC).isoformat()))
-    return [(datetime.fromisoformat(ts), mac, text, who, ref)
-            for ts, mac, text, who, ref in rows]  # fmt: skip
+    return [(datetime.fromisoformat(ts), mac, text, who, ref, action)
+            for ts, mac, text, who, ref, action in rows]  # fmt: skip
 
 
 def has_event(db: sqlite3.Connection, *, site_id: int, kind: str, since: datetime) -> bool:
@@ -1280,6 +1281,33 @@ def undoable(db: sqlite3.Connection, *, site_id: int, since: datetime) -> list[t
                                AND b.ref = a.ref AND b.id > a.id AND b.action = 'write')
              ORDER BY a.id"""
     return [(i, p) for i, p in db.execute(sql, (site_id, since.astimezone(UTC).isoformat()))]
+
+
+def switch_offs(db: sqlite3.Connection, *, site_id: int, since: datetime
+                ) -> list[tuple[str, str, datetime, datetime | None]]:  # fmt: skip
+    """Each switch off since a time, oldest first, as (plug, why, when, when it was next
+    written to: switched back on, or None while it is still off). Why: "question:3" (the
+    Housemate, after you answered), "ask:1" (the Assistant), "devices" (your own tap)."""
+    sql = """SELECT substr(a.ref, 6), COALESCE(json_extract(a.detail, '$.why'), ''), a.ts_utc,
+                    (SELECT MIN(b.ts_utc) FROM audit b WHERE b.site_id = a.site_id
+                     AND b.ref = a.ref AND b.id > a.id AND b.action = 'write')
+             FROM audit a
+             WHERE a.site_id = ? AND a.action = 'write' AND a.ts_utc >= ?
+               AND json_extract(a.detail, '$.does') = 'switch_off' ORDER BY a.id"""
+    rows = db.execute(sql, (site_id, since.astimezone(UTC).isoformat()))
+    return [(plug, why, datetime.fromisoformat(at), datetime.fromisoformat(back) if back else None)
+            for plug, why, at, back in rows]  # fmt: skip
+
+
+def undoable_why(db: sqlite3.Connection, *, site_id: int, since: datetime
+                 ) -> list[tuple[int, str, str, datetime]]:  # fmt: skip
+    """The same switch-offs as undoable, with why each was made and when, as (audit id,
+    plug, why, when): Home lists only the ones an agent made."""
+    sql = """SELECT a.id, substr(a.ref, 6), json_extract(a.detail, '$.why'), a.ts_utc
+             FROM audit a WHERE a.id IN (%s) ORDER BY a.id"""
+    ids = [i for i, _ in undoable(db, site_id=site_id, since=since)]
+    rows = db.execute(sql % ",".join("?" * len(ids)), ids)
+    return [(i, p, why or "", datetime.fromisoformat(ts)) for i, p, why, ts in rows]
 
 
 # the weekly plan (Phase 5b)

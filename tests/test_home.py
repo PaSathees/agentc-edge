@@ -84,8 +84,8 @@ def test_the_goal_line_has_its_numbers_from_goal_py_and_a_thin_bar(client):  # n
     web.app.dependency_overrides[web.settings] = lambda: cfg
     store.set_setting(db, site_id=1, key="goal_status", value=STATUS.to_json())
     page = " ".join(c.get("/").text.split())
-    assert '<b class="num big">5.0</b>' in page and "of 5.5 kg" in page
-    assert 'aria-label="heading to"' in page and '<b class="num">6.0</b>' in page
+    assert '<b class="num used-at" style="--at:83.3%">5.0</b>' in page  # numbers on the bar
+    assert "</svg>5.5</span>" in page and '<b class="num over-at">6.0</b>' in page
     assert '<span class="risk off-track">Off track</span>' in page
     assert 'class="goal-bar" role="img" aria-label="5.0 of 5.5 kg used, heading to 6.0"' in page
     assert 'style="width:83.3%"' in page and 'style="left:91.7%"' in page  # used, goal mark
@@ -106,7 +106,7 @@ def test_todays_power_has_watts_now_a_usual_line_and_the_change(client):  # noqa
     page = " ".join(c.get("/").text.split())
     assert '<b class="num">47 W</b> now' in page
     assert 'class="usual"' in page and 'class="line"' in page  # two lines in the small chart
-    assert 'class="change down">' in page and '6%<span class="sr"> below usual</span>' in page
+    assert 'class="change down">' in page and "6% below usual so far</span>" in page  # H2: said
 
 
 def test_with_no_past_days_there_is_no_usual_line(client):  # noqa: F811
@@ -119,7 +119,7 @@ def test_with_no_past_days_there_is_no_usual_line(client):  # noqa: F811
 def test_a_question_card_names_its_device_agent_and_time_with_icon_buttons(client):  # noqa: F811
     c, _, _ = client
     page = " ".join(c.get("/").text.split())
-    assert "Needs you</h2>" in page and 'class="card question' in page
+    assert 'aria-label="Needs you"' in page and 'class="card question' in page
     assert 'role="img" aria-label="Housemate"' in page and "Housemate · 07:00" in page
     assert 'class="btn btn-primary"' in page and ">Switch off</span></button>" in page
     assert 'class="btn btn-secondary"' in page and ">Normal</span></button>" in page
@@ -132,7 +132,7 @@ def test_with_nothing_open_home_says_all_quiet_with_the_owl(client):  # noqa: F8
     db.commit()
     page = " ".join(c.get("/").text.split())
     assert 'class="card quiet"' in page and "<b>All quiet</b>" in page
-    assert "Nothing needs you. Housemate is watching 1 plug." in page
+    assert "Housemate is watching 1 plug. Nothing unusual." in page
     assert 'width="48" height="48" viewBox="0 0 64 64" role="img" aria-label="Housemate"' in page
     assert 'class="card question' not in page
 
@@ -143,12 +143,12 @@ def test_notes_show_the_last_three_with_device_icon_and_agent_badge(client):  # 
         store.add_audit(db, site_id=1, at=NOW - timedelta(minutes=m), actor=actor,
                         action="note", ref="event:1", detail={"text": f"note {m}"})  # fmt: skip
     page = " ".join(c.get("/").text.split())
-    notes = page[page.index("Today&#39;s notes</h2>") :]  # one heading at every width
+    notes = page[page.index("Today&#39;s notes</h3>") :]  # one heading at every width
     assert notes.index("note 20") < notes.index("note 30") < notes.index("note 40")
     assert "Desk 1 ran" not in notes  # the fourth, older one waits on Activity
     assert notes.count('class="agent-badge"') == 3 and notes.count('aria-label="Hub"') == 1
     assert notes.count('aria-label="Housemate"') == 2 and "06:40" in notes
-    assert 'href="/activity"' in notes and "All activity" in notes
+    assert "All activity" not in notes  # H7: Logs is in the top bar
 
 
 def test_no_notes_says_so(client):  # noqa: F811

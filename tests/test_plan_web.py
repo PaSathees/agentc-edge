@@ -191,8 +191,8 @@ def test_done_fixes_move_to_earlier_with_kg_and_lkr(home):
     c, _, _, _ = home
     tap(c, 2, "done")
     p = page(c)
-    assert '<p class="grp">2 to do</p>' in p and '<p class="grp">Earlier</p>' in p
-    earlier = p[p.index('<p class="grp">Earlier</p>') :]
+    assert '<p class="grp">2 to do</p>' in p and '<p class="grp" id="earlier">Earlier</p>' in p
+    earlier = p[p.index('<p class="grp" id="earlier">Earlier</p>') :]
     assert "Done 02 Nov" in earlier and "−0.40 kg" in earlier and "LKR 49" in earlier
 
 
@@ -204,7 +204,7 @@ def test_do_it_moves_the_timer_and_it_can_be_put_back_once(home):
     assert store.plan_item(db, site_id=1, item_id=1).status == "done"  # pyright: ignore[reportOptionalMemberAccess]
     p = page(c)
     assert 'aria-label="Undo, until Tue 03 Nov 07:00"' in p and p.count('aria-label="Undo') == 1
-    earlier = p[p.index('<p class="grp">Earlier</p>') :]
+    earlier = p[p.index('<p class="grp" id="earlier">Earlier</p>') :]
     assert earlier.count("<b>Desk 2</b>") == 1  # the done fix and its undo are one row
     ((wid, *_),) = store.timer_undoable(db, site_id=1, since=NOW)
     url, tok = f"/plan/undo/{wid}", notify.token(KEY, "plan_undo", wid)

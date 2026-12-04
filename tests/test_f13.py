@@ -57,7 +57,7 @@ def test_a_done_timer_move_says_what_and_when_on_their_own_lines(home):  # noqa:
     c, *_ = home
     plan_t.tap(c, 1, "do")
     p = flat(plan_t.page(c))
-    row = p[p.index('<p class="grp">Earlier</p>') :].split("</section>")[0]
+    row = p[p.index('<p class="grp" id="earlier">Earlier</p>') :].split("</section>")[0]
     caption = row.split('<span class="caption lines">', 1)[1].split("</span></span>")[0]
     assert "→" not in caption and "·" not in caption
     assert '<span class="said">On at 07:30, was 06:00</span>' in caption

@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from sqlite3 import Connection
 from typing import Annotated
+from urllib.parse import quote, urlparse
 
 import anthropic
 from fastapi import Depends, Form, HTTPException, Request
@@ -55,6 +56,25 @@ def toast_icon(said: str) -> str:
 
 
 pages.env.globals["toast_icon"] = toast_icon
+
+TOO_LONG = 300  # characters of a message shown in a toast
+
+
+def toast_url(path: str, said: str, key: str) -> str:
+    """A page with a toast on top: the text and its signature, so a link cannot put any
+    words on the page."""
+    said = said[:TOO_LONG]
+    return f"{path}?said={quote(said)}&sig={notify.token(key, 'said', said)}"
+
+
+def toast(said: str, sig: str, key: str) -> str:
+    """The toast's text, if its signature holds; else none."""
+    return said[:TOO_LONG] if notify.valid(key, sig, "said", said) else ""
+
+
+def came_from(request: Request) -> str:
+    """The page a background (HTMX) tap came from, by its path; "" for a plain form post."""
+    return urlparse(request.headers.get("HX-Current-URL", "")).path
 
 
 def settings() -> Config:

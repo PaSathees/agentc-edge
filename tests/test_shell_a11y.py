@@ -63,7 +63,7 @@ def test_no_arrow_is_read_and_links_are_named_in_full(client):  # noqa: F811
         page = flat(c.get(path).text)
         assert re.search(r'(?<!<span aria-hidden="true">)›', page) is None, path
     page = flat(c.get("/").text)
-    for name in ("All 1 devices", "AI details", "All activity"):
+    for name in ("All 1 devices", "AI details"):
         assert f'aria-label="{name}"' in page, name
 
 

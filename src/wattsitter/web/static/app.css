@@ -225,7 +225,7 @@ footer.msgbar textarea::placeholder { white-space: nowrap; overflow: hidden; tex
 .note > summary { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 0;
   list-style: none; cursor: pointer; }
 .note > summary::-webkit-details-marker { display: none; }
-.note[open] .clamp2 { display: block; -webkit-line-clamp: unset; overflow: visible; }
+.note[open] .clamp1 { display: block; -webkit-line-clamp: unset; overflow: visible; }
 .note .how { display: block; padding: 0 0 10px 32px; color: var(--green); font-weight: 600;
   text-decoration: none; }
 .note .ic { position: relative; display: flex; color: var(--kind, var(--ink-muted)); }
@@ -660,24 +660,25 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 .settings .row.set.wide > .times, .settings .row.set.wide > .input { flex: 1; }
 .settings label.main { font-weight: 400; }
 
-/* Desktop Home (S7): the same panes stack on a phone and sit in a grid from 768 px */
-.dash, .dash > section.pane { display: contents; }
+/* Desktop Home (S7, UI review): the same panes stack on a phone; from 768 px General sits
+   on the left and the Housemate on the right */
+.dash, .col, .col > section.pane, .pane > section { display: contents; }
 .wide-only { display: none !important; }
 .spark path { vector-effect: non-scaling-stroke; }
 @media (min-width: 768px) {
   .wide-page main { max-width: 1240px; }
   .wide-only { display: revert !important; }
   .narrow-only { display: none !important; }
-  .dash { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
-    gap: 16px; align-items: start; }
-  .dash > section.pane, .dash > section.pane.wide-only { display: flex !important;
+  .dash { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .col > section.pane, .col > section.pane.wide-only { display: flex !important;
     flex-direction: column; gap: 10px; background: var(--surface); border-radius: 20px;
     padding: 16px; min-width: 0; }
-  .dash > .summary .power-line .spark { order: 9; flex-basis: 100%; width: 100%; height: 90px; }
-  .dash > section.pane > .card { padding: 0; background: none; box-shadow: none; border-radius: 0; }
-  .dash > section.pane > .card + .card { border-top: 1px solid var(--line); padding-top: 12px; }
-  .dash > section.pane .rows { background: none; }
-  .dash > section.pane .rows .row, .on-now .row { padding: 8px 0; }
+  .summary .power-line .spark { height: 90px; }
+  .col > section.pane > .card { padding: 0; background: none; box-shadow: none; border-radius: 0; }
+  .col > section.pane > .card + .card { border-top: 1px solid var(--line); padding-top: 12px; }
+  .col > section.pane .rows { background: none; }
+  .col > section.pane .rows .row, .on-now .row { padding: 8px 0; }
   .dash .grp { margin: 0 !important; }
   .pane-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
   .pane-head a { text-decoration: none; }
@@ -800,8 +801,8 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
   color: var(--ink-muted); pointer-events: none; white-space: nowrap; }
 .pt-val.today { color: var(--green); }
 
-/* F7: Home shows at most 2 lines of a note; Activity has it in full */
-.clamp2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* H6: Home shows one line of a note; a tap opens it all, Logs has it in full */
+.clamp1 { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* F8: on a desktop the chat bar's icons sit over the 720 px talk column, not at the
    window's edges */
@@ -811,8 +812,6 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 
 /* F11: Home tells the story. The goal says how far over or under; What Wattsitter did and
    Next step sit under it, then Needs you (first when a question is due) and the notes. */
-.summary .gap { color: var(--green); }
-.summary .gap.at-risk, .summary .gap.off-track { color: var(--warn-ink); }
 .card.story { display: flex; flex-direction: column; gap: 6px; }
 .story .save { color: var(--green); font-weight: 600; }
 .story b.save { font: 700 22px/28px var(--font-display); }
@@ -871,3 +870,56 @@ body.chat-page .logs { display: none; }
 .side .badge { right: -6px; bottom: -6px; }
 .side .nav-foot { margin-top: 0; }
 .brandline { padding-right: var(--top-icons); }  /* N1: room for Logs, Settings, the bell */
+
+/* UI review, Home. H1: the part of the bar over the goal is warn coloured, and the goal
+   and how far over sit under the bar as numbers. H3: Saved reads as one line. H6: each note
+   has a small chip (Noted, Ignored). H4: a switch off wears the agent who made it. */
+.goal-bar .over { background: var(--warn); border-radius: 0 3px 3px 0; }
+.bar-marks { display: flex; margin-top: 4px; font-size: 14px; line-height: 18px; white-space: nowrap; }
+/* each label ends at its point on the bar; when they crowd, the boxes shrink and push left */
+.bar-marks .used-at, .bar-marks .goal-at { flex: 0 1 var(--at); min-width: max-content;
+  display: inline-flex; align-items: center; justify-content: flex-end; gap: 3px; }
+.bar-marks .goal-at { min-width: 0; padding-left: 8px; }
+.bar-marks .over-at { margin-left: auto; padding-left: 8px; color: var(--warn-ink); }
+.story .saved b.save { font: inherit; font-weight: 700; }
+.story .more { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; }
+.note .chip { padding: 2px 8px; font-size: 12px; line-height: 16px; background: var(--surface-sunk);
+  color: var(--ink-muted); }
+.actions-pane .row .ic { position: relative; }
+.actions-pane .row .agent-badge { position: absolute; right: -6px; bottom: -6px; display: flex;
+  padding: 1.5px; border-radius: 7px; background: var(--ground); }
+
+/* UI review, Home groups: the today chart gets its own full-width line under the watts and
+   the change, at every width (64 x 18 was too small on a phone); each group's head wears its
+   agent */
+.summary .power-line .spark { order: 9; flex-basis: 100%; width: 100%; height: 56px; }
+.who-head { display: flex; align-items: center; gap: 8px; }
+
+/* UI review: a toast floats over the page, above the tabs on a phone, and fades after a few
+   seconds; the page under it never moves */
+.toast.float { position: fixed; z-index: 6; left: 50%; bottom: 104px; width: max-content;
+  max-width: min(480px, calc(100vw - 32px)); transform: translateX(-50%);
+  animation: ws-toast 5s var(--ease-out) both; pointer-events: none; }
+@keyframes ws-toast {
+  0% { opacity: 0; translate: 0 8px; }
+  6%, 85% { opacity: 1; translate: 0 0; }
+  100% { opacity: 0; visibility: hidden; }
+}
+@media (min-width: 768px) { .toast.float { bottom: 32px; } }
+@media (prefers-reduced-motion: reduce) { .toast.float { animation-duration: 8s; } }
+/* What Wattsitter did: one line per agent; the name stands out, the count reads as text */
+.story .who-line { font-weight: 400; color: var(--ink-muted); }
+.story .who-line b { color: var(--ink); font-weight: 600; }
+.story .who-line > [aria-hidden] { color: var(--green); font-weight: 600; }
+
+/* What Wattsitter saved: the numbers as stat tiles (the ones people look for), then one per
+   agent, its animal on top, with what it did and its share */
+.tally { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }  /* tiles in a row share one height */
+.tally-tile > svg.agent { width: 22px; height: 22px; flex: none; }
+.tally-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0;
+  padding: 10px 12px; border-radius: 14px; background: var(--surface-sunk); }
+.tally.sums .tally-tile b { font: 700 20px/24px var(--font-display); color: var(--green); }
+.tally.by-agent .count { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.tally.by-agent .count .caption { white-space: nowrap; }  /* "switch-off" never breaks */
+.tally.by-agent .count b { font: 700 32px/36px var(--font-display); }  /* the count, big */
+.tally.by-agent .tally-tile .caption { font-size: 12px; line-height: 16px; }
