@@ -89,14 +89,22 @@ def plan_page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, said:
                "until": f"{_until(i.decided).astimezone(zone):%d %b}"}
               for i in store.paused_items(db, site_id=site,
                                           since=now - planner.NOT_NOW)]  # fmt: skip
-    month = month_status(db, cfg, site, now) if latest and r.kg is not None else None
+    status = month_status(db, cfg, site, now)
+    # the biggest saving first; each says how much of the month's gap it closes
+    fixes.sort(key=lambda f: -(f["kwh"] if f["kwh"] is not None else -math.inf))
+    for f in fixes:
+        f["gap"] = gap_share(f["kg"], status)
+    month = status if latest and r.kg is not None else None
     made = ""
     if latest:
         at = datetime.fromisoformat(latest[3]).astimezone(zone)
         made = f"{at:%A %H:%M}" if now - at < timedelta(days=7) else f"{at:%d %b %H:%M}"
     return pages.TemplateResponse(request, "plan.html", {
-        "title": "Plan", "page": "plan", "plan": latest, "summary": latest[2] if latest else "",
-        "made": made, "fixes": fixes, "earlier": earlier, "undo": list(undo.values()),
+        "title": "Plan", "page": "plan", "plan": latest, "made": made,
+        "summary": latest[2] if latest else "",
+        "goal": home.goal_view(status) if status else None,
+        "past": [past_row(p, db, zone) for p in store.plans(db, site_id=site)[1:]],
+        "fixes": fixes, "earlier": earlier, "undo": list(undo.values()),
         "paused": paused, "said": toast(said, sig, key),
         "month": _month(month, fixes, r) if month else None})  # fmt: skip
 
@@ -173,13 +181,46 @@ def saving_parts(kwh: float | None, r: config.Rates) -> tuple[str, str]:
     return big, " · ".join(small)
 
 
+# Who acts on a to-do card, as its tag: Wattsitter sends it, the owner does it, or a talk first
+TAGS: dict[str, dict[str, str] | None] = {
+    "do": {"kind": "auto", "icon": "clock", "text": "Wattsitter sets it"},
+    "done": {"kind": "hand", "icon": "check", "text": "You do this"},
+    "talk": {"kind": "talk", "icon": "ask", "text": "Talk first"}, "": None}  # fmt: skip
+
+
+def saves_words(kwh: float | None, w: Worth) -> str:
+    """A to-do card's saving in words: "Saves 0.15 kg", or "Costs ..." for one that adds."""
+    if kwh is None:
+        return ""
+    amount = kg_words(abs(w.kg)) if w.kg is not None else kwh_words(abs(kwh))
+    return f"{'Saves' if kwh >= 0 else 'Costs'} {amount}"
+
+
+def saves_small(kwh: float | None, w: Worth) -> str:
+    """The rest of a to-do card's saving, no signs: "0.36 kWh · LKR 37"."""
+    if kwh is None:
+        return ""
+    small = [kwh_words(abs(kwh))] if w.kg is not None else []
+    small += [lkr_words(abs(w.lkr))] if w.lkr is not None else []
+    return " · ".join(small)
+
+
+def gap_share(kg: float | None, status: goal.Status | None) -> str:
+    """How far one fix gets the month to its goal: "Closes 15% of the gap"."""
+    if kg is None or kg <= 0 or status is None or status.gap_kg <= 0:
+        return ""
+    share = kg / status.gap_kg
+    if share >= 1:
+        return "Closes the whole gap"
+    return f"Closes {max(round(share * 100), 1)}% of the gap"
+
+
 def _month(month: goal.Status, fixes: list[dict[str, Any]], r: config.Rates) -> dict[str, Any]:
     """The month card. Only fixes with a number count in With all N (With the fix for one)."""
     saves = [f["kwh"] for f in fixes if f["kwh"] is not None]
     t = month_table(month.projected_kwh, saves, r)
     n = len(saves)
     both = "With the fix" if n == 1 else f"With all {n}"
-    with_ = both if n == 1 else f"{both} fixes"
     bars = [("As is", t["as_is"].kg or 0.0, "as-is")]
     bars += [(both, t["with_all"].kg or 0.0, "with-all")] if n else []
     kgs = [kg for _, kg, _ in bars]
@@ -194,19 +235,16 @@ def _month(month: goal.Status, fixes: list[dict[str, Any]], r: config.Rates) -> 
     if r.lkr is not None:
         rows.append(("Cost", [lkr_words(c.lkr or 0.0) for _, c in cols]))
     rows.append(("CO2e", [kg_words(c.kg or 0.0) for _, c in cols]))
-    rates = [f"costs at LKR {r.lkr:.0f}"] if r.lkr is not None else []
-    rates.append(f"{r.kg or 0.0:.2f} kg per kWh")
+    rates = [f"LKR {r.lkr:.0f}/kWh"] if r.lkr is not None else []
+    rates.append(f"{r.kg or 0.0:.2f} kg CO2e/kWh")
     label = (f"{goal.month_name(month.month)} in kg CO2e: heading to {kgs[0]:.1f}"
              + (f", {kgs[1]:.1f} {both.lower()}" if n else "")
              + f", goal {num(month.goal_kg)}. The scale starts at {num(low)}.")  # fmt: skip
-    track = "off track" if kgs[0] > month.goal_kg else "on track"
-    line = (f"{goal.month_name(month.month)} is heading to {kgs[0]:.1f} kg CO2e against a "
-            f"{num(month.goal_kg)} kg goal, so it is {track}."
-            + (f" {with_} it would be {kgs[1]:.1f} kg." if n else ""))  # fmt: skip
-    return {"bars": [(c, kg, at(kg), cls) for c, kg, cls in bars], "line": line,
+    # P1: the goal bar above says where the month heads; bars here only to compare a plan
+    return {"bars": [(c, kg, at(kg), cls) for c, kg, cls in bars] if n else [],
             "goal": num(month.goal_kg), "mark": at(month.goal_kg), "label": label,
             "heads": [c for c, _ in cols], "rows": rows, "low": num(low),
-            "rates": " and ".join(rates),
+            "rates": " · ".join(rates),
             "no_price": r.lkr is None}  # fmt: skip
 
 
@@ -230,6 +268,7 @@ def fix_card(i: store.PlanItem, looks: dict[str, dict[str, str]], key: str,
                 "new": change.get("time", "")}  # fmt: skip
     primary = (("do", "Do it") if i.ready and kind in SENDS
                else ("done", "Done it") if kind == "action" else None)  # fmt: skip
+    talk = not i.ready and kind != "action"
     buttons = {
         does: {
             "label": label,
@@ -242,9 +281,54 @@ def fix_card(i: store.PlanItem, looks: dict[str, dict[str, str]], key: str,
             "what": change.get("do", "") if kind == "action" else i.becomes, "move": move,
             "kwh": kwh, "lkr": w.lkr, "big": big, "small": small,
             "lkr_words": lkr_words(abs(w.lkr)) if w.lkr is not None else "",
-            "line": i.draws or i.why, "talk": not i.ready and kind != "action",
+            "saves": saves_words(kwh, w), "saves_small": saves_small(kwh, w),
+            "tag": TAGS["talk" if talk else "do" if primary and primary[0] == "do"
+                        else "done" if primary else ""],
+            "kg": w.kg, "gap": "",
+            "line": i.draws or i.why, "why": i.why if i.draws else "", "talk": talk,
             "primary": buttons.get(primary[0]) if primary else None,
             "not_now": buttons["not_now"]}  # fmt: skip
+
+
+# an old plan's item, in words; a newer plan expires the open ones
+PAST = {"done": "Done", "not_now": "Not now", "failed": "Did not work",
+        "expired": "Not answered", "open": "Open"}  # fmt: skip
+
+
+def past_row(p: tuple[int, str, str, str], db: Connection, zone: ZoneInfo) -> dict[str, Any]:
+    """One older plan in the list (P2): its week, when it was made, and how it went."""
+    items = store.plan_items(db, plan_id=p[0])
+    done = sum(i.status == "done" for i in items)
+    count = f"{len(items)} change{'s' * (len(items) != 1)}" if items else "No changes"
+    return {"id": p[0], "week": f"Week of {datetime.fromisoformat(p[1]):%d %b}",
+            "made": f"{datetime.fromisoformat(p[3]).astimezone(zone):%a %d %b}",
+            "how": f"{count} · {done} done" if items else count}  # fmt: skip
+
+
+@router.get("/plan/past/{plan_id}", response_class=HTMLResponse, dependencies=[Shell])
+def past_page(request: Request, plan_id: int, cfg: Cfg, key: Secret, data: Db
+              ) -> HTMLResponse:  # fmt: skip
+    """An older plan (P2), to read: what the Planner said then, and what came of each item."""
+    db, site = data
+    found = [p for p in store.plans(db, site_id=site) if p[0] == plan_id]
+    if not found:
+        raise HTTPException(404, "No such plan")
+    zone = ZoneInfo(cfg.tz)
+    looks, r = looks_of(cfg, db, site), config.rates(cfg)
+    items = [{**fix_card(i, looks, key, r), "status": i.status, "said": PAST[i.status]
+              + (f" {datetime.fromisoformat(i.decided).astimezone(zone):%d %b}"
+                 if i.status == "done" else "")}
+             for i in store.plan_items(db, plan_id=plan_id)]  # fmt: skip
+    row = past_row(found[0], db, zone)
+    done = [i for i in store.plan_items(db, plan_id=plan_id) if i.status == "done"]
+    kwh = sum(i.wh or 0 for i in done) / 1000
+    w = worth(kwh, r)
+    row |= {"n": len(items), "done": len(done),
+            "saved": kg_words(w.kg) if w.kg is not None else kwh_words(kwh),
+            "lkr": lkr_words(w.lkr) if w.lkr is not None else ""}  # fmt: skip
+    return pages.TemplateResponse(request, "plan_past.html", {
+        "title": f"Plan, {row['week'].lower()}", "page": "plan", "row": row,
+        "summary": found[0][2], "items": items})  # fmt: skip
 
 
 @router.post("/plan/undo/{write_id}")  # before /plan/{item_id}/{does}: that would match it

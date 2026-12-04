@@ -1009,3 +1009,84 @@ body.chat-page .logs { display: none; }
 @media (max-width: 1023px) { .dblock > .grp.wide-only { display: none !important; } }  /* Power: rows only */
 .access .stays-on { display: flex; align-items: center; gap: 6px; color: var(--ink) !important; }
 .access .stays-on .i { color: var(--green); flex: none; }
+
+/* Plan (P1, P2): the goal bar on top as on Home; the plan's bars show where they start;
+   older plans as a list that opens each one to read. */
+.goal-card { display: flex; flex-direction: column; }
+.bar-row.scale { margin-top: -6px; }
+.bar-row.scale > .caption { flex: 1; width: auto; font-size: 12px; }
+.past .row { color: var(--ink); text-decoration: none; }
+.past .chev { color: var(--ink-muted); font-size: 20px; }
+.plan-past .quiet-text p { margin: 0; }
+.plan-past .st-done { color: var(--green); }
+.month .table:first-child { border-top: 0; padding-top: 0; }  /* no bars above it */
+.past .main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.plan.plan-past .title-row { flex-direction: column; align-items: flex-start; gap: 4px; padding-right: 0; }
+.bar-row.scale > span:first-child { width: 78px; flex: none; }  /* under the names */
+/* The Planner's words, folded: a quiet link that opens the full text. */
+.planner-said { margin: -4px 0 0; }
+.planner-said summary { display: inline-flex; align-items: center; gap: 6px; min-height: 36px;
+  color: var(--green); font: 600 14px/20px var(--font-sans); cursor: pointer; list-style: none; }
+.planner-said summary::-webkit-details-marker { display: none; }
+.planner-said[open] summary { color: var(--ink-muted); }
+.planner-said p { margin: 4px 0 0; padding: 12px 14px; border-radius: 14px; background: var(--surface);
+  color: var(--ink-muted); font-size: 14px; line-height: 20px; }
+/* A past plan's numbers, like the goal card: what it asked, what was done, what it saved. */
+.past-sum { display: grid !important; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 8px; }
+.past-sum .cell { display: flex; flex-direction: column; gap: 2px; }
+.past-sum .num { font: 700 22px/26px var(--font-display); }
+.past-sum .save .num { color: var(--green); }
+.past-items { display: contents; }
+/* Plan on a wide screen: the month on the left with the talk and past plans under it; the
+   fixes, paused and earlier on the right. On a phone the wrappers vanish. */
+.pcols, .pcol { display: contents; }
+@media (min-width: 1024px) {
+  .pcols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr; gap: 12px 20px; align-items: start; }
+  .pcol { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .pcol.top { grid-column: 1; grid-row: 1; }
+  .pcol.main-col { grid-column: 2; grid-row: 1 / span 2; }
+  .pcol.foot { grid-column: 1; grid-row: 2; }
+  .pcol .grp { margin: 4px 0 0 !important; }
+  .plan-past .past-items { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 20px; }
+}
+/* To-do cards: who acts as a tag on top; the saving in words; how much of the gap it
+   closes; labelled buttons; the Planner's reason behind Why. */
+.fix-tag { align-self: flex-start; display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 9px; border-radius: 999px; font: 600 12px/16px var(--font-sans);
+  background: var(--surface-sunk); color: var(--ink-muted); }
+.fix-tag.auto { color: var(--green); }
+.fix-tag.talk { color: var(--warn-ink); }
+.fix-head .main .caption .to { color: var(--ink); }
+.fix-head .main .caption .was { color: var(--ink-muted); margin-left: 4px; }
+.fix-head .save b { font: 700 16px/22px var(--font-sans); }
+.plan .fix .gap { display: flex; align-items: center; gap: 6px; margin: 0; font: 600 13px/18px var(--font-sans);
+  color: var(--green); }
+.plan .fix .why summary { display: inline-flex; min-height: 32px; align-items: center; cursor: pointer;
+  color: var(--green); font: 600 13px/18px var(--font-sans); list-style: none; }
+.plan .fix .why summary::-webkit-details-marker { display: none; }
+.plan .fix .why summary::before { content: "›"; display: inline-block; margin-right: 6px; transition: transform .15s; }
+.plan .fix .why[open] summary::before { transform: rotate(90deg); }
+.plan .fix .why p { color: var(--ink-muted); font-size: 14px; line-height: 20px; }
+.plan .fix .actions .btn-quiet { min-height: 40px; padding: 0 12px; gap: 6px; }
+/* Why holds the evidence (what the plug draws) and the Planner's reason, under one tap. */
+.plan .fix .why { display: flex; flex-direction: column; }
+.plan .fix .why p { margin: 0 0 8px !important; }
+.plan .fix .why .seen { display: flex; gap: 6px; align-items: flex-start; color: var(--ink); }
+.plan .fix .why .seen .i { margin-top: 3px; flex: none; color: var(--green); }
+/* Concise to-do card: who acts and the gap share share one line; Why sits at the end of the
+   buttons and opens below them, full width. */
+.plan .fix .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; }
+.plan .fix .meta .fix-tag { align-self: center; }
+.plan .fix .meta .gap { display: inline-flex; align-items: center; gap: 5px;
+  font: 600 13px/18px var(--font-sans); color: var(--green); }
+.plan .fix .actions .why { margin-left: auto; }
+.plan .fix .actions .why summary { min-height: 40px; padding: 0 4px; }
+.plan .fix .actions .why[open] { flex-basis: 100%; margin-left: 0; order: 9; }
+.plan .fix .actions .why[open] summary { margin-bottom: 4px; }
+@media (max-width: 560px) {  /* phone: Do it, Not now, Talk and Why fit one row */
+  .plan .fix .actions { gap: 2px; }
+  .plan .fix .actions .btn-primary { padding: 0 14px; }
+  .plan .fix .actions .btn-quiet { padding: 0 8px; gap: 4px; }
+  .plan .fix .actions .why summary { padding: 0 2px; }
+}

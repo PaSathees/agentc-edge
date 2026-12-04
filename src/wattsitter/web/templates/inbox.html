@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_goal.html" import goal_bar %}
 {% from "_agent.html" import agent %}
 {% from "_words.html" import change_words %}
 {% from "_toast.html" import toast %}
@@ -27,11 +28,7 @@
 {%- if today and today.now_w is not none %}{% set _ = said.append("Now %s W." | format(today.now_w)) %}{% endif -%}
 <a class="card summary pane" href="/plan" aria-label="{{ (said + ['Open the plan.']) | join(' ') }}">
   {% if month %}
-  {#- H1: the numbers sit on the bar; the head only names the month's state -#}
-  <span class="goal-head"><span class="caption of">This month, kg CO2e</span><span class="risk {{ month.state | replace(' ', '-') }}">{{ month.state | capitalize }}</span></span>
-  <span class="goal-bar" role="img" aria-label="{{ '%.1f' | format(month.used_kg) }} of {{ '%.1f' | format(month.goal_kg) }} kg used, heading to {{ '%.1f' | format(month.projected_kg) }}"><span class="heading" style="width:{{ month.heading }}%"></span><span class="used" style="width:{{ month.used }}%"></span>{% if month.over %}<span class="over" style="left:{{ month.goal }}%;width:{{ "%.1f" | format(100 - month.goal) }}%"></span>{% endif %}<span class="mark" style="left:{{ month.goal }}%"></span></span>
-  {#- H1: used at the end of the fill, the goal at its mark, where it heads at the end -#}
-  <span class="bar-marks" aria-hidden="true"><b class="num used-at" style="--at:{{ month.used }}%">{{ "%.1f" | format(month.used_kg) }}</b><span class="caption goal-at" style="--at:{{ "%.1f" | format(month.goal - month.used) }}%">{{ icon("goal", "i i-xs") }}{{ "%.1f" | format(month.goal_kg) }}</span>{% if month.over %}<b class="num over-at">{{ "%.1f" | format(month.projected_kg) }}</b>{% endif %}</span>
+  {{ goal_bar(month) }}
   {% endif %}
   <span class="power-line">
     {% if today %}

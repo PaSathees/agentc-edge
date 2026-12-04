@@ -66,9 +66,8 @@ def home(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, said: str 
         "unknown": [(plug, devices[mac]["name"]) for plug, mac in macs.items()
                     if not known(cards[mac])],
         "undo": agent_offs(db, cfg, key, site, now, zone),
-        "month": month and {**bar(month), "line": month.text(tz=cfg.tz), "state": month.state,
-                            "gap": story.gap_line(month),
-                            "over": month.gap_kg > 0},
+        "month": month and {**goal_view(month), "line": month.text(tz=cfg.tz),
+                            "gap": story.gap_line(month)},
         "did": story.did(db, cfg, site, now), "next": story.next_step(db, cfg, site, key, month),
         "shadow": store.shadow(db, site_id=site),
         "until": prefs.shadow_until(db, site_id=site),
@@ -158,6 +157,11 @@ def look(cfg: Config, plug: str, card: Any) -> dict[str, str]:
     kind = card.kind if card else "other"
     return {"name": config.device(cfg, plug).name, "look": LOOK.get(kind, ""),
             "icon": KIND_ICON.get(kind, "plug")}  # fmt: skip
+
+
+def goal_view(month: goal.Status) -> dict[str, Any]:
+    """What the goal bar macro (_goal.html) needs: the bar, the state and if it is over."""
+    return {**bar(month), "state": month.state, "over": month.gap_kg > 0}
 
 
 def bar(month: goal.Status) -> dict[str, float]:

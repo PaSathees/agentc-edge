@@ -1,7 +1,10 @@
 {% extends "base.html" %}
+{% block body_class %}wide-page full-page{% endblock %}
 {% from "_agent.html" import agent %}
 {% from "_words.html" import change_words %}
 {% from "_toast.html" import toast %}
+{% from "_goal.html" import goal_bar %}
+{% from "_planner_said.html" import said_by_planner %}
 {#- The Plan (Minimal, S4): the Planner and when; the month against the goal in kg, with a
     table in kWh, LKR and kg; each open fix with its saving, the watts behind it and round
     buttons; what was done; the plan chat. -#}
@@ -9,44 +12,52 @@
 <div class="fix-head{% if f.look %} kind-{{ f.look }}{% endif %}">
   <span class="ic">{{ icon(f.icon) }}</span>
   <span class="main"><b>{{ f.name }}</b>
-    <span class="caption">{% if f.move %}{{ icon("power" if f.move.on else "power-off", "i i-xs " ~ ("on" if f.move.on else "off"), "on at" if f.move.on else "off at") }} <s>{{ f.move.old }}</s> → <b class="num">{{ f.move.new }}</b>{% else %}{{ f.what }}{% endif %}</span></span>
-  {% if f.big %}<span class="save"><b class="num">{{ f.big }}</b>{% if f.small %}<span class="caption">{{ f.small }}</span>{% endif %}</span>{% endif %}
+    <span class="caption">{% if f.move %}{{ icon("power" if f.move.on else "power-off", "i i-xs " ~ ("on" if f.move.on else "off")) }}<span class="to">{{ "On" if f.move.on else "Off" }} at <b class="num">{{ f.move.new }}</b></span><span class="was">was {{ f.move.old }}</span>{% else %}{{ f.what }}{% endif %}</span></span>
+  {% if f.saves %}<span class="save"><b>{{ f.saves }}</b>{% if f.saves_small %}<span class="caption">{{ f.saves_small }}</span>{% endif %}</span>{% endif %}
 </div>
 {% endmacro %}
 {% block main %}
 <div class="plan" hx-target="main" hx-select="main" hx-swap="outerHTML show:none" hx-select-oob="#bell" hx-push-url="false">
 <div class="title-row"><h1>Plan</h1>{% if plan %}<span class="caption planner">{{ agent("planner", 20) }}Planner · {{ made }}</span>{% endif %}</div>
 {{ toast(said) }}
+{% if summary %}{{ said_by_planner(summary) }}{% endif %}
+<div class="pcols"><div class="pcol top">
+{% if goal %}<section class="card summary goal-card">{{ goal_bar(goal) }}</section>{% endif %}
 {% if not plan %}
 <section class="card quiet">{{ agent("planner", 40) }}<b>No plan yet</b><span class="caption">The first one comes on Sunday at 18:00, or sooner if the month heads over your goal.</span></section>
 {% else %}
 {% if month %}{% set m = month %}
-<p class="summary-line">{{ m.line }}</p>
-{% if summary %}<p class="caption summary-then">When the plan was made: {{ summary }}</p>{% endif %}
-{% elif summary %}<p class="summary-line">{{ summary }}</p>{% endif %}
-{% if month %}
 <section class="card month">
+  {% if m.bars %}
   <div class="bars" role="img" aria-label="{{ m.label }}">
     {% for name, kg, at, cls in m.bars %}<div class="bar-row"><span class="caption">{{ name }}</span><span class="track"><span class="fill {{ cls }}" style="width: {{ at }}%"></span></span><b class="num">{{ "%.1f" | format(kg) }}</b></div>{% endfor %}
+    <div class="bar-row scale" aria-hidden="true"><span></span><span class="caption">{{ m.low }}</span><b></b></div>
     <span class="mark" style="--at: {{ m.mark }}"><span class="caption goal-at">goal {{ m.goal }}</span></span>
   </div>
+  {% endif %}
   <div class="table" style="--cols: {{ m.heads | length }}">
     <span class="name"></span>{% for h in m.heads %}<span class="caption head{% if loop.last and loop.length > 1 %} save{% endif %}">{{ h }}</span>{% endfor %}
     {% for name, cells in m.rows %}<span class="caption name">{{ name }}</span>{% for c in cells %}{% if loop.last and loop.length > 1 %}<b class="num save">{{ c }}</b>{% else %}<span class="num">{{ c }}</span>{% endif %}{% endfor %}{% endfor %}
   </div>
-  <div class="caption month-key"><span>kg CO2e this month, bars start at {{ m.low }}{% if m.rates %} · {{ m.rates }}{% endif %}{% if m.no_price %} · No price set in config.toml{% endif %}</span></div>
+  <div class="caption month-key"><span>{{ m.rates }}{% if m.no_price %} · No price set in config.toml{% endif %}</span></div>
 </section>
 {% endif %}
+{% endif %}
+</div><div class="pcol main-col">
+{% if plan %}
 {% if fixes %}<p class="grp">{{ fixes | length }} to do</p>{% endif %}
 {% for f in fixes %}
 <section class="card fix">
   {{ fix_head(f) }}
-  {% if f.line %}<p class="caption">{{ f.line }}</p>{% endif %}
-  {% if f.talk %}<p class="caption">Talk it over first: it would have got in the way on some days.</p>{% endif %}
+  {% if f.tag or f.gap %}<p class="meta">{% if f.tag %}<span class="fix-tag {{ f.tag.kind }}">{{ icon(f.tag.icon, "i i-xs") }}{{ f.tag.text }}</span>{% endif %}{% if f.gap %}<span class="gap">{{ icon("goal", "i i-xs") }}{{ f.gap }}</span>{% endif %}</p>{% endif %}
   <div class="actions">
-    {% if f.primary %}<form method="post" action="{{ f.primary.url }}" hx-boost="true"><input type="hidden" name="tok" value="{{ f.primary.tok }}"><button class="btn btn-primary">{{ icon("check") }}<span>{{ f.primary.label }}</span></button></form>{% endif %}
-    <form method="post" action="{{ f.not_now.url }}" hx-boost="true"><input type="hidden" name="tok" value="{{ f.not_now.tok }}"><button class="btn btn-round btn-secondary" aria-label="Not now" title="Not now">{{ icon("x") }}</button></form>
-    <a class="btn btn-round btn-secondary" href="/plan/talk/{{ f.id }}" aria-label="Talk it over" title="Talk it over">{{ icon("ask") }}</a>
+    {% if f.talk %}<a class="btn btn-primary" href="/plan/talk/{{ f.id }}">{{ icon("ask") }}<span>Talk it over</span></a>
+    {% elif f.primary %}<form method="post" action="{{ f.primary.url }}" hx-boost="true"><input type="hidden" name="tok" value="{{ f.primary.tok }}"><button class="btn btn-primary">{{ icon("check") }}<span>{{ f.primary.label }}</span></button></form>{% endif %}
+    <form method="post" action="{{ f.not_now.url }}" hx-boost="true"><input type="hidden" name="tok" value="{{ f.not_now.tok }}"><button class="btn btn-quiet">{{ icon("x", "i i-sm") }}<span>Not now</span></button></form>
+    {% if not f.talk %}<a class="btn btn-quiet" href="/plan/talk/{{ f.id }}">{{ icon("ask", "i i-sm") }}<span>Talk</span></a>{% endif %}
+    {% if f.line %}<details class="why"><summary>Why</summary>
+      <p class="seen">{{ icon("bolt", "i i-xs") }}<span>{{ f.line }}{% if f.talk %} It would have got in the way on some days.{% endif %}</span></p>
+      {% if f.why %}<p>{{ f.why }}</p>{% endif %}</details>{% endif %}
   </div>
 </section>
 {% else %}
@@ -69,6 +80,10 @@
   {% if f.big %}<span class="caption save">{{ f.big }}{% if f.lkr_words %}<span>{{ f.lkr_words }}</span>{% endif %}</span>{% endif %}
   {% if f.undo %}<form method="post" action="{{ f.undo.url }}" hx-boost="true" title="Undo until {{ f.undo.until }}"><input type="hidden" name="tok" value="{{ f.undo.tok }}"><button class="btn btn-round btn-secondary" aria-label="Undo, until {{ f.undo.until }}">{{ icon("undo") }}</button></form>{% endif %}</span>{% endif %}</section>
 {% endfor %}
+</div><div class="pcol foot">
 {% if plan %}<a class="btn btn-secondary talk-all" href="/plan/talk/all">{{ icon("ask") }}<span>Talk about the plan</span></a>{% endif %}
+{% if past %}<p class="grp">Past plans</p>
+<div class="rows past">{% for p in past %}<a class="row" href="/plan/past/{{ p.id }}"><span class="main"><span class="name">{{ p.week }}</span><span class="caption">{{ p.how }} · made {{ p.made }}</span></span><span class="chev" aria-hidden="true">›</span></a>{% endfor %}</div>{% endif %}
+</div></div>
 </div>
 {% endblock %}

@@ -1372,6 +1372,12 @@ def latest_plan(db: sqlite3.Connection, *, site_id: int) -> tuple[int, str, str,
     return (row[0], row[1], row[2], row[3]) if row else None
 
 
+def plans(db: sqlite3.Connection, *, site_id: int) -> list[tuple[int, str, str, str]]:
+    """Every plan as (id, week, summary, created), the newest first."""
+    sql = "SELECT id, week, summary, created FROM plans WHERE site_id = ? ORDER BY week DESC"
+    return [(r[0], r[1], r[2], r[3]) for r in db.execute(sql, (site_id,))]
+
+
 def has_plan(db: sqlite3.Connection, *, site_id: int, week: str) -> bool:
     sql = "SELECT 1 FROM plans WHERE site_id = ? AND week = ?"
     return db.execute(sql, (site_id, week)).fetchone() is not None
