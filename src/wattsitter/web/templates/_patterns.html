@@ -7,7 +7,7 @@
 <div class="pt-cards">
 
 <article class="card pt-card pt-wide">
-  <div class="pt-head"><{{ ht }}>Today against a usual day</{{ ht }}><span class="caption">by hour, W</span><details class="pt-info"><summary aria-label="About this chart"><span aria-hidden="true">i</span></summary><p class="caption">The shaded area is where 8 of 10 days fall at that hour (the 10th to 90th percentile of the last 28 days). The usual day is the middle one (the median). Outside the shaded area means something is different today.</p></details></div>
+  <div class="pt-head"><div class="pt-title"><{{ ht }}>Today against a usual day</{{ ht }}><span class="caption">by hour, W</span></div><details class="pt-info"><summary aria-label="About this chart"><span aria-hidden="true">i</span></summary><p class="caption">The shaded area is where 8 of 10 days fall at that hour (the 10th to 90th percentile of the last 28 days). The usual day is the middle one (the median). Outside the shaded area means something is different today.</p></details></div>
   <div class="pt-plot pt-tall">
     <svg viewBox="0 0 {{ usual.width }} 100" preserveAspectRatio="none" role="img" aria-label="House power by hour today against the usual range of the last 28 days. {{ usual.said }}">
       {% for t, at in usual.ticks %}<line class="pt-grid" x1="0" x2="{{ usual.width }}" y1="{{ at }}" y2="{{ at }}"/>{% endfor %}
@@ -28,7 +28,7 @@
 </article>
 
 <article class="card pt-card">
-  <div class="pt-head"><{{ ht }}>When power is used</{{ ht }}><span class="caption">weekday × hour</span></div>
+  <div class="pt-head"><div class="pt-title"><{{ ht }}>When power is used</{{ ht }}><span class="caption">weekday × hour</span></div></div>
   <div class="pt-heat">
     <div class="pt-days caption">{% for d in ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] %}<span>{{ d }}</span>{% endfor %}</div>
     <svg viewBox="0 0 24 7" preserveAspectRatio="none" role="img" aria-label="Average house power by weekday and hour over the last 4 weeks. {{ heat.said }}">
@@ -45,7 +45,7 @@
 </article>
 
 <article class="card pt-card">
-  <div class="pt-head"><{{ ht }}>Yesterday by device</{{ ht }}><span class="caption">kWh, {{ yesterday.day }}</span></div>
+  <div class="pt-head"><div class="pt-title"><{{ ht }}>Yesterday by device</{{ ht }}><span class="caption">kWh, {{ yesterday.day }}</span></div></div>
   {% if yesterday.bars %}
   <div class="pt-bars" role="img" aria-label="Energy by device yesterday, {{ yesterday.day }}. {% for b in yesterday.bars %}{{ b.name }} {{ b.kwh }} kWh. {% endfor %}">
     {% for b in yesterday.bars %}<div class="pt-row {% if b.look %}kind-{{ b.look }}{% endif %}"><span class="pt-name">{{ b.name }}</span><span class="pt-track"><span style="width:{{ b.width }}%"></span></span><b class="num">{{ b.kwh }}</b></div>{% endfor %}
@@ -59,7 +59,7 @@
 </article>
 
 <article class="card pt-card">
-  <div class="pt-head"><{{ ht }}>Who uses the most</{{ ht }}><span class="caption">share of kWh, last 30 days and today</span></div>
+  <div class="pt-head"><div class="pt-title"><{{ ht }}>Who uses the most</{{ ht }}><span class="caption">share of kWh, last 30 days and today</span></div></div>
   {% if share.bars %}
   <div class="pt-bars" role="img" aria-label="Each plug's share of the energy. {% for b in share.bars %}{{ b.name }} {{ b.pct }}%. {% endfor %}">
     {% for b in share.bars %}<div class="pt-row {% if b.look %}kind-{{ b.look }}{% endif %}"><span class="pt-name">{{ b.name }}</span><span class="pt-track"><span style="width:{{ b.width }}%"></span></span><b class="num">{{ b.pct }}%</b></div>{% endfor %}
@@ -73,7 +73,7 @@
 </article>
 
 <article class="card pt-card">
-  <div class="pt-head"><{{ ht }}>Energy per day</{{ ht }}><span class="caption">kWh, last 30 days</span><details class="pt-info"><summary aria-label="About this chart"><span aria-hidden="true">i</span></summary><p class="caption">Each bar is one day. The line is the average of the last 7 days. A day in orange used more than the mean plus 2 spreads: something unusual ran. Today is pale: it is not over yet.</p></details></div>
+  <div class="pt-head"><div class="pt-title"><{{ ht }}>Energy per day</{{ ht }}><span class="caption">kWh, last 30 days</span></div><details class="pt-info"><summary aria-label="About this chart"><span aria-hidden="true">i</span></summary><p class="caption">Each bar is one day. The line is the average of the last 7 days. A day in orange used more than the mean plus 2 spreads: something unusual ran. Today is pale: it is not over yet.</p></details></div>
   <div class="pt-plot">
     <svg viewBox="0 0 {{ days.width }} 100" preserveAspectRatio="none" role="img" aria-label="Energy per day for the last 30 days with a 7-day average. {{ days.said }}">
       {% for t, at in days.ticks %}<line class="pt-grid" x1="0" x2="{{ days.width }}" y1="{{ at }}" y2="{{ at }}"/>{% endfor %}
@@ -94,7 +94,7 @@
 </article>
 
 <article class="card pt-card">
-  <div class="pt-head"><{{ ht }}>Standby floor</{{ ht }}><span class="caption">lowest power each night</span><details class="pt-info"><summary aria-label="About this chart"><span aria-hidden="true">i</span></summary><p class="caption">The floor is the lowest house power between 02:00 and 05:00, when nobody uses anything. Rises here usually mean something was left on.</p></details></div>
+  <div class="pt-head"><div class="pt-title"><{{ ht }}>Standby floor</{{ ht }}><span class="caption">lowest power each night</span></div><details class="pt-info"><summary aria-label="About this chart"><span aria-hidden="true">i</span></summary><p class="caption">The floor is the lowest house power between 02:00 and 05:00, when nobody uses anything. Rises here usually mean something was left on.</p></details></div>
   {% if floor.median is not none %}
   <div class="pt-floor"><b class="num">{{ floor.median }} W</b><span class="caption">always on, night minimum (02:00 to 05:00)</span></div>
   <div class="pt-plot pt-short">

@@ -63,8 +63,9 @@
 {% endfor %}
 {% for f in earlier %}
 <section class="card done-row{% if f.look %} kind-{{ f.look }}{% endif %}"><span class="ic">{{ icon(f.icon) }}</span><span class="main"><b>{{ f.name }}</b><span class="caption">{% if f.move %}{{ f.move.old }} → {{ f.move.new }}{% else %}{{ f.what }}{% endif %} · {{ f.when }}{% if f.undo %} · undo until {{ f.undo.until }}{% endif %}</span></span>
+  {% if f.big or f.undo %}<span class="end">{#- the saving and the undo move together -#}
   {% if f.big %}<span class="caption save">{{ f.big }}{% if f.lkr_words %}<span>{{ f.lkr_words }}</span>{% endif %}</span>{% endif %}
-  {% if f.undo %}<form method="post" action="{{ f.undo.url }}" title="Undo until {{ f.undo.until }}"><input type="hidden" name="tok" value="{{ f.undo.tok }}"><button class="btn btn-round btn-secondary" aria-label="Undo">{{ icon("undo") }}</button></form>{% endif %}</section>
+  {% if f.undo %}<form method="post" action="{{ f.undo.url }}" title="Undo until {{ f.undo.until }}"><input type="hidden" name="tok" value="{{ f.undo.tok }}"><button class="btn btn-round btn-secondary" aria-label="Undo">{{ icon("undo") }}</button></form>{% endif %}</span>{% endif %}</section>
 {% endfor %}
 {% if plan %}<a class="btn btn-secondary talk-all" href="/plan/talk/all">{{ icon("ask") }}<span>Talk about the plan</span></a>{% endif %}
 </div>

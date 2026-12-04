@@ -253,7 +253,6 @@ footer.msgbar textarea::placeholder { white-space: nowrap; overflow: hidden; tex
 .now-total { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
 .now-total .i { width: 16px; height: 16px; color: var(--green); }
 .shadow-card form { margin: 0; }
-.back { align-self: flex-start; padding-left: 0; }
 .timeline .on-mark { background: var(--green); }
 .seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-pop); }
 .seg button[disabled] { opacity: 0.45; cursor: not-allowed; }
@@ -323,7 +322,6 @@ footer.msgbar textarea::placeholder { white-space: nowrap; overflow: hidden; tex
   border: 2px dashed var(--line-strong); background: transparent; }
 .new-group summary::-webkit-details-marker { display: none; }
 
-.settings .back { margin: 0; }
 .settings .rows { border-radius: 20px; padding: 0 16px; }
 .settings .row.set { padding: 8px 0; min-height: 56px; }
 .settings .main { display: flex; flex-direction: column; }
@@ -335,7 +333,6 @@ footer.msgbar textarea::placeholder { white-space: nowrap; overflow: hidden; tex
 /* One device (Minimal, S3b-3): reads first; white lists with thin lines; colour only on the
    icons and the lines; the card's form on its own Edit page */
 .device-page { gap: 12px; }
-.device-page .back { margin: 0; min-height: 32px; }
 .device-page .card { border-radius: 20px; }
 .device-page .grp { margin: 4px 0 0 !important; }
 .grp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -476,8 +473,6 @@ select.in { appearance: auto; }
   border-radius: var(--radius-pill); background: var(--surface); color: var(--ink);
   font: 600 14px/20px var(--font-sans); text-decoration: none; }
 .filter[aria-current="true"] { background: var(--forest); color: var(--on-forest); }
-.trace .back { align-self: flex-start; display: flex; align-items: center; gap: 4px; min-height: 32px;
-  font-size: 14px; font-weight: 600; color: var(--green); text-decoration: none; }
 .trace-head { display: flex; align-items: center; gap: 12px; padding-right: var(--top-icons); }
 .trace-head .head-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .trace-head h1 { font-size: 24px; line-height: 30px; }
@@ -579,7 +574,6 @@ pre.code .n, pre.code .b { color: var(--warn-ink); }
 .plan .btn, .change-card .btn { margin: 0; }
 .plan .card.done-row { flex-direction: row; align-items: center; gap: 12px; padding: 12px 16px; }
 .done-row .ic { width: 36px; height: 36px; }
-.done-row > .save { text-align: right; display: flex; flex-direction: column; }
 .talk-all { align-self: stretch; color: var(--green); background: var(--surface); }
 
 /* chats (S5): the agent's line, a chip per tool it used, typing dots, the mic's wave */
@@ -626,8 +620,6 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 /* Notifications (Min-Notify, S6b): a white card of rows; a dot for unread; the device icon
    with the agent's animal as its badge, or the animal alone for the whole home. */
 .notify { display: flex; flex-direction: column; gap: 12px; }
-.notify .back { margin: 0; min-height: 32px; display: flex; align-items: center; font-size: 14px;
-  font-weight: 600; color: var(--green); text-decoration: none; }
 .notify .title-row { align-items: center; padding-right: var(--top-icons); }  /* the bell sits top right */
 .notify .title-row form, .notify .title-row .btn { margin: 0; }
 .notify .grp { margin: 4px 0 0 !important; }
@@ -710,9 +702,11 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
   gap: 16px; }
 .pt-card { gap: 10px !important; margin: 0; border-radius: 20px; min-width: 0; }
 .pt-wide { grid-column: 1 / -1; }
-/* the title keeps its whole width; a long caption drops below it on a phone */
-.pt-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
-.pt-head h2, .pt-head h3 { flex: 1 0 auto; margin: 0; font: 600 13px/18px var(--font-sans);
+/* F13: a chart's head is its title over its caption, with the i button beside them */
+.pt-head { position: relative; display: flex; align-items: flex-start; gap: 12px; }
+.pt-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pt-head + .pt-plot { margin-top: 8px; }  /* room for the top tick's label */
+.pt-head h2, .pt-head h3 { margin: 0; font: 600 13px/18px var(--font-sans);
   color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.5px; }
 .pt-said { margin: 0 !important; font-weight: 500; }
 .pt-card p.caption { margin: 0; }
@@ -796,22 +790,18 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 
 /* F5: Patterns. An i button opens what a chart means; the day chart labels today and its
    biggest day. */
-.pt-info { position: relative; flex: none; }
-.pt-info > summary { list-style: none; width: 24px; height: 24px; border-radius: 50%;
+.pt-info { flex: none; }  /* its text opens over the chart, the full width of the head */
+.pt-info > summary { list-style: none; width: 28px; height: 28px; border-radius: 50%;
   border: 1px solid var(--line-strong); display: flex; align-items: center; justify-content: center;
-  font: 600 12px/1 var(--font-sans); color: var(--ink-muted); cursor: pointer; }
+  font: 600 13px/1 var(--font-sans); color: var(--ink-muted); cursor: pointer; }
 .pt-info > summary::-webkit-details-marker { display: none; }
 .pt-info[open] > summary { background: var(--green-tint); color: var(--green); border-color: var(--green); }
-.pt-info > p { flex-basis: 100%; margin: 6px 0 0; }
-.pt-head:has(.pt-info[open]) { flex-wrap: wrap; }
-.pt-head .pt-info[open] { flex-basis: 100%; order: 9; }
-.pt-head .pt-info[open] > summary { margin-left: auto; }
+.pt-info > p { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 3;
+  margin: 0; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: 14px;
+  background: var(--surface); box-shadow: var(--shadow-pop); }
 .pt-val { position: absolute; transform: translate(-50%, -120%); font: 600 11px/1 var(--font-sans);
   color: var(--ink-muted); pointer-events: none; white-space: nowrap; }
 .pt-val.today { color: var(--green); }
-.pt-head h2, .pt-head h3 { flex: 0 1 auto; }
-.pt-head > .caption { margin-left: auto; }
-.pt-head { align-items: center; }
 
 /* F7: Home shows at most 2 lines of a note; Activity has it in full */
 .clamp2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -836,3 +826,23 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 .story .actions .more { margin-left: auto; padding: 0; }
 .story .more { text-decoration: none; }
 .story .warn a { color: var(--green); font-weight: 600; text-decoration: none; }
+
+/* F13: one layout everywhere.
+   Rows: an icon, the text, then a value or buttons. The text keeps at least --text-min;
+   when the rest does not fit beside it, the rest wraps to a second line on the right, so
+   a button never squeezes a name into one letter a line. */
+:root { --text-min: 160px; }
+/* F13 rows */
+.row > .main, .done-row > .main, .trow > .main, .hrow > .main, .notice > .main,
+.change-row > .main { flex: 1 1 var(--text-min); min-width: 0; }
+/* F13 wrap */
+.rows .row, .done-row, .trow, .hrow, .change-row { flex-wrap: wrap; row-gap: 8px; }
+.rows .row > .main + *, .done-row > .main + *, .rows .row > .main ~ :last-child,
+.done-row > .main ~ :last-child { margin-left: auto; }
+.done-row .end { display: flex; align-items: center; gap: 12px; }
+.done-row .save { text-align: right; display: flex; flex-direction: column; white-space: nowrap; }
+
+/* Back: one look on every page, a small green link top left */
+.back { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px;
+  min-height: 32px; margin: 0; padding: 0; font: 600 14px/20px var(--font-sans);
+  color: var(--green); text-decoration: none; }

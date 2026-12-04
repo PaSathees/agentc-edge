@@ -9,6 +9,9 @@ PATHS = {
     '<circle cx="12" cy="12" r="1"/>',
     "ask": '<path d="M4 5h16v11H9l-5 4z"/>',
     "activity": '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+    "log": '<path d="M15 12h-5M15 8h-5M19 17V5a2 2 0 00-2-2H4"/>'
+    '<path d="M8 21h12a2 2 0 002-2v-1a1 1 0 00-1-1H11a1 1 0 00-1 1v1a2 2 0 11-4 0V5a2 2 0 10-4 0v2'
+    'a1 1 0 001 1h3"/>',
     "phone": '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
     "bell": '<path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 004 0"/>',
     "settings": '<path d="M12.2 2h-.4a2 2 0 00-2 2v.2a2 2 0 01-1 1.7l-.4.3'

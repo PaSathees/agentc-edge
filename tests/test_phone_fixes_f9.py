@@ -94,7 +94,7 @@ def test_the_layout_rules_hold():
     assert ".sch { display: inline-flex" not in CSS  # the Next line wraps between words
     assert ".devlist .more { display: inline-block; white-space: nowrap;" in CSS
     assert "width: auto; height: auto; border-radius: 0; }" in CSS  # "usual" is not a swatch
-    assert "display: flex; align-items: center; gap: 4px; min-height: 32px;" in CSS  # ‹ Back
+    assert ".back { align-self: flex-start; display: inline-flex; align-items: center;" in CSS
     assert "footer.msgbar textarea::placeholder { white-space: nowrap;" in CSS
     phone = CSS.split("@media (max-width: 560px) {")[1].split("\n}\n")[0]
     assert ".grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }" in phone
