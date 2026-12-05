@@ -255,7 +255,7 @@ def _view(cfg: Config, db: Connection, plug: str, mac: str, chat: int, key: str
     draft = setup.Draft.from_json(raw, base=store.load_card(db, mac=mac)) if raw else None
     return {"plug": plug, "name": config.device(cfg, plug).name, "draft": draft,
             "tok": notify.token(key, "setup", plug), "base": f"/setup/{plug}",
-            "draft_tpl": "_draft.html", "turn_animal": "assistant"}  # fmt: skip
+            "draft_tpl": "_draft.html", "turn_animal": "assistant", "log_chat": chat}  # fmt: skip
 
 
 def end(chat: int, run: Run) -> None:

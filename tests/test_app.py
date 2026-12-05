@@ -274,7 +274,7 @@ def test_a_message_is_saved_and_its_reply_streams(chat):
     got = events(c.get(f"/setup/Plug-1/reply?tok={tok}").text)
     assert got[:2] == [("step", "looking at its power"), ("step", "reading its card")]
     assert got[2] == ("text", "Which room?")
-    assert got[-1][0] == "done" and "data-say>Which room?</div>" in got[-1][1]
+    assert got[-1][0] == "done" and "data-say><p>Which room?</p></div>" in got[-1][1]
     assert [role for _, role, _ in store.turns(db, chat_id=1)] == ["agent", "owner", "agent"]
     found = store.chat(db, chat_id=1)
     assert found is not None and [a for a, _ in found.reads] == [
@@ -308,7 +308,9 @@ def test_a_reload_while_answered_shows_the_answer_without_a_model_call(chat):
     store.add_turn(db, chat_id=1, site_id=1, role="agent", text="Which room?", now=NOW)
     web.app.dependency_overrides[web.stepper] = lambda: None
     ((kind, html),) = events(c.get(f"/setup/Plug-1/reply?tok={tok}").text)
-    assert kind == "done" and html.endswith('<div class="bubble agent" data-say>Which room?</div>')
+    assert kind == "done" and html.endswith(
+        '<div class="bubble agent rich" data-say><p>Which room?</p></div>'
+    )
     assert "<b>Assistant</b>" in html
 
 

@@ -333,12 +333,10 @@ def run_page(request: Request, run_id: str, cfg: Cfg, now: Now, data: Db, key: S
     """One run: its chips and numbers, its steps as bars and the chosen one (?step=N); a run
     from before S6 shows each AI call with its new input and its output."""
     db, site = data
-    found = store.run_calls(db, site_id=site, run_id=run_id)
-    traces = store.run_traces(db, site_id=site, run_id=run_id)
-    if not found and not traces:
+    if (run := _run(db, site, run_id)) is None:
         raise HTTPException(404, "No such run.")
+    found, traces = store.run_calls(db, site_id=site, run_id=run_id), run.traces
     zone = ZoneInfo(cfg.tz)
-    run = Run(run_id, [_call(row) for row, _, _ in found], traces)
     actions = store.last_actions(db, site_id=site, refs=[run_id])
     title = _titles(db, site, [run], _names(cfg, db, site), zone)[run_id]
     calls = {c.id: _ai_step(c, prompt, output) for c, (_, prompt, output) in
@@ -360,6 +358,43 @@ def run_page(request: Request, run_id: str, cfg: Cfg, now: Now, data: Db, key: S
             *([last.outcome] if last.outcome and last.outcome != chip[0] else []),
         ]
     return pages.TemplateResponse(request, "activity_run.html", view)
+
+
+@router.get("/activity/chats/{chat_id}", response_class=HTMLResponse,
+            dependencies=[login.Owner, Shell])  # fmt: skip
+def chat_page(request: Request, chat_id: int, cfg: Cfg, data: Db) -> HTMLResponse:
+    """One chat's log: each answer as a run, oldest first, and what they took in all."""
+    db, site = data
+    found = store.chat(db, chat_id=chat_id)
+    if found is None or found.site_id != site:
+        raise HTTPException(404, "No such chat.")
+    ids = dict.fromkeys(t.run_id for t in store.chat_log(db, chat_id=chat_id) if t.run_id)
+    runs = [r for r in (_run(db, site, i) for i in ids) if r is not None]
+    titles = _titles(db, site, runs, _names(cfg, db, site), ZoneInfo(cfg.tz))
+    actions = store.last_actions(db, site_id=site, refs=list(ids))
+    calls = [c for r in runs for c in r.calls]
+    return pages.TemplateResponse(request, "activity_chat.html", {
+        "title": "Chat log", "page": "activity", "home": _chat_home(db, site, chat_id, found),
+        "rows": [_run_row(r, titles[r.run_id], actions) for r in runs],
+        "grid": [("answers", str(len(runs))), ("AI calls", str(len(calls))),
+                 ("tokens", short(sum(c.tokens_in + c.tokens_out for c in calls))),
+                 ("cost", money(sum(c.usd for c in calls)))]})  # fmt: skip
+
+
+def _run(db: Connection, site: int, run_id: str) -> Run | None:
+    """One run from its calls and traces; None if nothing of it was saved."""
+    found = store.run_calls(db, site_id=site, run_id=run_id)
+    traces = store.run_traces(db, site_id=site, run_id=run_id)
+    return Run(run_id, [_call(row) for row, _, _ in found], traces) if found or traces else None
+
+
+def _chat_home(db: Connection, site: int, chat_id: int, c: store.Chat) -> str:
+    """Where the chat itself is: its Ask page, its device's setup or the plan talk."""
+    if c.kind == "setup":
+        return f"/setup/{store.plug_of(db, site_id=site, mac=c.plug_mac)}"
+    if c.kind == "review":
+        return f"/plan/talk/{c.item_id or 'all'}"
+    return "/ask" if c.status == "open" else f"/ask/chats/{chat_id}"
 
 
 @router.get("/activity/outages/{key}", response_class=HTMLResponse,

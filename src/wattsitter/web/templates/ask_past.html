@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_controls.html" import chat_log %}
 {#- A past Ask chat, to read back (F2), and to continue (F9). -#}
 {% block body_class %}chat-page{% endblock %}
 {% block header %}
@@ -6,6 +7,7 @@
   <a class="icon" href="/ask" aria-label="Back" data-back>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
   <div class="who"><b>Past chat</b><span class="muted">From before. Continue it to ask more.</span></div>
+  {{ chat_log(chat_id, turns) }}
 </header>
 {% endblock %}
 {% block main %}

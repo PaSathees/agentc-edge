@@ -72,7 +72,7 @@ def test_a_message_and_its_streamed_reply(home):
         [{"type": "text", "text": "Nobody uses it."}]
     )
     got = events(c.get(f"/plan/talk/1/reply?tok={tok('1')}").text)
-    assert got[0] == ("text", "Nobody uses it.") and "Nobody uses it.</div>" in got[-1][1]
+    assert got[0] == ("text", "Nobody uses it.") and "<p>Nobody uses it.</p></div>" in got[-1][1]
     web.app.dependency_overrides[web.stepper] = lambda: None  # a reload: no model call
     assert "Nobody uses it." in events(c.get(f"/plan/talk/1/reply?tok={tok('1')}").text)[-1][1]
     assert [role for _, role, _ in store.turns(db, chat_id=1)] == ["agent", "owner", "agent"]

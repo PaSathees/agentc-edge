@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from "_controls.html" import back, run_row %}
+{#- One chat's log: each answer the agent gave as a run, oldest first, and their totals.
+    The chat's header links here once an answer has come. -#}
+{% block main %}
+<div class="activity trace">
+{{ back(home) }}
+<h1>Chat log</h1>
+<div class="grid4">
+  {% for label, value in grid %}<div class="card stat"><span class="caption">{{ label }}</span><b class="num">{{ value }}</b></div>{% endfor %}
+</div>
+{% if rows %}<section class="rows">{% for r in rows %}{{ run_row(r) }}{% endfor %}</section>
+{% else %}<div class="card empty"><span class="caption">No answers in this chat yet.</span></div>{% endif %}
+</div>
+{% endblock %}

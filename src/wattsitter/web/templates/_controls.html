@@ -1,4 +1,5 @@
 {#- Controls used on several pages: one copy each, so they never drift apart. -#}
+{% from "_agent.html" import agent %}
 
 {#- An on/off switch: a form that posts the other state. fields: hidden inputs (tok first).
     watch_only: watch-only mode, so a tap is recorded, not sent. -#}
@@ -14,4 +15,16 @@
 {#- Back to the page before (back.js), or to href with no script. -#}
 {% macro back(href) -%}
 <a class="back" href="{{ href }}" data-back><span aria-hidden="true">‹</span> Back</a>
+{%- endmacro %}
+
+
+{#- A run or an outage as a row, on Logs and on a chat's log. -#}
+{% macro run_row(r) -%}
+<a class="row {{ r.kind }}" href="/activity/{{ 'runs' if r.kind == 'run' else 'outages' }}/{{ r.href | urlencode }}"><span class="who-ic">{{ agent(r.animal, 32) }}</span><span class="main">{{ r.title }}{% if r.bits %}<span class="sr">{{ r.line }}</span><span class="bits" aria-hidden="true">{% for b in r.bits %}<span class="bit">{{ b }}</span>{% endfor %}</span>{% else %}<span class="caption">{{ r.line }}</span>{% endif %}</span><span class="chip{% if r.look %} {{ r.look }}{% endif %}">{% if r.kind == "run" %}{{ agent(r.animal, 14, false) }}{% endif %}{{ r.chip }}</span></a>
+{%- endmacro %}
+
+{#- The header's link to a chat's log: hidden until an answer with a run has come (chat.js
+    shows it then). -#}
+{% macro chat_log(chat_id, turns) -%}
+{% if chat_id %}<a class="icon" id="chat-log" href="/activity/chats/{{ chat_id }}" aria-label="This chat's log"{% if not turns | selectattr("secs", "ne", none) | list %} hidden{% endif %}>{{ icon("log") }}</a>{% endif %}
 {%- endmacro %}

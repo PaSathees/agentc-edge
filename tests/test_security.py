@@ -141,15 +141,15 @@ def test_a_token_for_one_purpose_opens_no_other(client):
 
 
 def test_templates_escape_and_raw_html_comes_only_from_code():
-    """A guard: autoescape is on; the one |safe is a fixed separator; Markup only in icons.py
-    and promptview.py (F10), which escapes every piece of text it wraps."""
+    """A guard: autoescape is on; the one |safe is a fixed separator; Markup only in icons.py,
+    promptview.py (F10) and fmt.py (rich), which escape every piece of text they wrap."""
     assert deps.pages.env.autoescape("page.html") is True  # pyright: ignore[reportCallIssue]
     safes = [m for p in TEMPLATES.glob("*.html") for m in re.findall(r"[^\s{(]*\s*\|\s*safe",
                                                                      p.read_text())]  # fmt: skip
     assert safes == ['"<br>"|safe']
     code = ROOT / "src" / "wattsitter"
     raw = sorted(p.name for p in code.rglob("*.py") if "Markup(" in p.read_text())
-    assert raw == ["icons.py", "promptview.py"]
+    assert raw == ["fmt.py", "icons.py", "promptview.py"]
 
 
 def test_a_plug_timer_joined_with_line_breaks_stays_text():

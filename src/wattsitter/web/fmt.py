@@ -2,11 +2,14 @@
 in words, and the month against the goal. Pages import this; it imports no page.
 """
 
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from sqlite3 import Connection
 from typing import Any
 from zoneinfo import ZoneInfo
+
+from markupsafe import Markup, escape
 
 from wattsitter import config, goal, jobs, store
 from wattsitter.config import Config
@@ -142,3 +145,48 @@ def month_status(db: Connection, cfg: Config, site: int, now: datetime) -> goal.
             or month.goal_kg != cfg.goal.month_kg):  # fmt: skip
         return None
     return month
+
+
+BULLET = re.compile(r"^\s*[-*•]\s+(.*)$")
+NUMBERED = re.compile(r"^\s*\d+[.)]\s+(.*)$")
+HEADING = re.compile(r"^#{1,6}\s+(.*)$")
+BOLD = re.compile(r"\*\*(\S(?:.*?\S)?)\*\*")
+
+
+def rich(text: str) -> Markup:
+    """A model's reply as HTML: **bold**, "- " and "1. " lists, headings as bold lines, and
+    paragraphs. All else is escaped first, so a reply can never add a link or a script."""
+    out: list[str] = []
+    lines: list[str] = []  # the paragraph being read
+    kind = ""  # the list being read: "ul", "ol" or ""
+
+    def close() -> None:
+        nonlocal kind
+        if lines:
+            out.append("<p>" + "<br>".join(lines) + "</p>")
+            lines.clear()
+        if kind:
+            out.append(f"</{kind}>")
+            kind = ""
+
+    for raw in text.strip().splitlines():
+        line = BOLD.sub(r"<strong>\1</strong>", str(escape(raw.rstrip())))
+        bullet, numbered = BULLET.match(line), NUMBERED.match(line)
+        if item := bullet or numbered:
+            want = "ul" if bullet else "ol"
+            if want != kind:
+                close()
+                out.append(f"<{want}>")
+                kind = want
+            out.append(f"<li>{item[1]}</li>")
+        elif not line.strip():
+            close()
+        elif head := HEADING.match(line):
+            close()
+            out.append(f"<p><strong>{head[1]}</strong></p>")
+        else:
+            if kind:
+                close()
+            lines.append(line)
+    close()
+    return Markup("".join(out))

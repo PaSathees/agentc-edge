@@ -12,7 +12,7 @@ Open `http://<the hub>:8765`. Five tabs:
 |---|---|
 | Home | See the month against your carbon goal, what needs you, and the next step |
 | Plan | The week's plan to the goal. **Do it**, **Done** or **Not now** on each change. A timer change can be undone for a day |
-| Ask | Ask about your home's electricity. The Assistant answers from the readings and can draft a change. Nothing is done until you tap |
+| Ask | Ask about your home's electricity. The Assistant answers from the readings and can draft a change. Nothing is done until you tap. Once an answer has come, the log icon at the top opens the chat's log: each answer's run, and what they cost |
 | Devices | Set up each device by chatting. Your **Save** is the only thing that writes its card |
 | Log | Every signal, question, change and AI run, with how it decided |
 

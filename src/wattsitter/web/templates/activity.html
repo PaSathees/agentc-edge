@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_agent.html" import agent %}
+{% from "_controls.html" import run_row %}
 {#- Activity (Minimal, S3b-4), for checking the agents: the period's cost and numbers, cost by
     model and by agent, then every run and outage, newest first, by day. Each row opens what
     is stored about it; step by step traces come in S6. -#}
@@ -55,7 +56,7 @@
 {% for day, rows in days %}
 <p class="grp">{{ day }}</p>
 <section class="rows">
-  {% for r in rows %}<a class="row {{ r.kind }}" href="/activity/{{ 'runs' if r.kind == 'run' else 'outages' }}/{{ r.href | urlencode }}"><span class="who-ic">{{ agent(r.animal, 32) }}</span><span class="main">{{ r.title }}{% if r.bits %}<span class="sr">{{ r.line }}</span><span class="bits" aria-hidden="true">{% for b in r.bits %}<span class="bit">{{ b }}</span>{% endfor %}</span>{% else %}<span class="caption">{{ r.line }}</span>{% endif %}</span><span class="chip{% if r.look %} {{ r.look }}{% endif %}">{% if r.kind == "run" %}{{ agent(r.animal, 14, false) }}{% endif %}{{ r.chip }}</span></a>{% endfor %}
+  {% for r in rows %}{{ run_row(r) }}{% endfor %}
 </section>
 {% else %}
 <div class="card empty"><span class="caption">{{ "No runs match." if any_runs else "No runs yet." }}</span></div>

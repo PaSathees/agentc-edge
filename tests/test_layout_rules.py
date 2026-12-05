@@ -11,6 +11,7 @@ from wattsitter.web import deps, icons
 
 WEB = Path(deps.__file__).parent
 CSS = (WEB / "static" / "app.css").read_text()
+COMPONENTS = (WEB / "static" / "components.css").read_text()
 
 
 def test_logs_have_a_log_icon_not_a_pulse(client):
@@ -87,3 +88,20 @@ def test_phone_rows_keep_their_right_side_in_one_piece():
     assert re.search(r"\.row > \.end \{[^}]*display: flex", CSS)
     pick = CSS.split(".seg.pick label {")[1].split("}")[0]
     assert "white-space: nowrap" in pick and "padding: 0 8px" in pick
+
+
+def test_no_text_box_is_under_16_px_so_an_iphone_never_zooms_in():
+    """iPhone Safari zooms the page into any box with text under 16 px, and the page jumps."""
+    for box in (".in {", ".settings .input {", ".field {", ".pt-date {", ".login input {",
+                "footer.msgbar textarea {"):  # fmt: skip
+        rule = (CSS + COMPONENTS).split(box)[1].split("}")[0]
+        size = re.search(r"font: \d+ (\d+)px", rule)
+        assert size and int(size[1]) >= 16, box
+
+
+def test_a_chat_holds_still_while_typing_on_a_phone():
+    """The chat is pinned to the part of the screen the keyboard leaves, and the tab bar
+    hides while the message box is in use, so nothing jumps."""
+    page = CSS.split("body.chat-page {")[1].split("}")[0]
+    assert "position: fixed" in page and "top: var(--seen-top, 0)" in page
+    assert re.search(r"body\.chat-page\.typing \.tabbar \{[^}]*display: none", CSS)
