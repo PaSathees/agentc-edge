@@ -20,7 +20,7 @@
 <div class="past-items">
 {% for f in items %}
 <section class="card done-row{% if f.look %} kind-{{ f.look }}{% endif %}"><span class="ic">{{ icon(f.icon) }}</span><span class="main"><b>{{ f.name }}</b><span class="caption lines">{{ change_words(f) }}<span class="st-{{ f.status }}">{{ f.said }}</span></span></span>
-  {% if f.big %}<span class="end"><span class="caption save">{{ f.big }}{% if f.lkr_words %}<span>{{ f.lkr_words }}</span>{% endif %}</span></span>{% endif %}</section>
+  {% if f.saves %}<span class="end"><span class="caption save">{{ f.saves }}{% if f.lkr_words %}<span>{{ f.lkr_words }}</span>{% endif %}</span></span>{% endif %}</section>
 {% endfor %}
 </div>
 </div>

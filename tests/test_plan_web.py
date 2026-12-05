@@ -260,7 +260,8 @@ def test_done_fixes_move_to_earlier_with_kg_and_lkr(home):
     p = page(c)
     assert '<p class="grp">2 to do</p>' in p and '<p class="grp" id="earlier">Earlier</p>' in p
     earlier = p[p.index('<p class="grp" id="earlier">Earlier</p>') :]
-    assert "Done 02 Nov" in earlier and "−0.40 kg" in earlier and "LKR 49" in earlier
+    assert "Done 02 Nov" in earlier and "Saves 0.40 kg" in earlier and "LKR 49" in earlier
+    assert "−" not in earlier  # the same words as a to-do card
 
 
 def test_do_it_moves_the_timer_and_it_can_be_put_back_once(home):

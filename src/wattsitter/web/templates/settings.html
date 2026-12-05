@@ -75,9 +75,9 @@
   {% else %}
   <div class="row set">{{ ic("goal") }}<span class="main">Monthly goal<span class="caption">Needs [carbon] in config.toml: a goal is in kg CO2e.</span></span>{{ lock() }}</div>
   {% endif %}
-  <div class="row set">{{ ic("coins") }}<span class="main">Electricity price<span class="caption">per kWh</span></span><b class="num">{% if lkr %}LKR {{ "%.2f" | format(lkr) }}{% else %}Not set{% endif %}</b>{{ lock() }}</div>
-  <div class="row set">{{ ic("leaf") }}<span class="main">Grid carbon<span class="caption">kg CO2e per kWh</span></span><b class="num">{% if kg %}{{ "%g" | format(kg) }}{% else %}Not set{% endif %}</b>{{ lock() }}</div>
-  <div class="row set">{{ ic("ask") }}<span class="main">AI spend limit<span class="caption">a month</span></span><b class="num">${{ "%.2f" | format(month_usd) }}</b>{{ lock() }}</div>
+  <div class="row set">{{ ic("coins") }}<span class="main">Electricity price<span class="caption">per kWh</span></span><span class="end"><b class="num">{% if lkr %}LKR {{ "%.0f" | format(lkr) }}{% else %}Not set{% endif %}</b>{{ lock() }}</span></div>
+  <div class="row set">{{ ic("leaf") }}<span class="main">Grid carbon<span class="caption">kg CO2e per kWh</span></span><span class="end"><b class="num">{% if kg %}{{ "%g" | format(kg) }}{% else %}Not set{% endif %}</b>{{ lock() }}</span></div>
+  <div class="row set">{{ ic("ask") }}<span class="main">AI spend limit<span class="caption">a month</span></span><span class="end"><b class="num">${{ "%.2f" | format(month_usd) }}</b>{{ lock() }}</span></div>
 </div>
 <p class="caption lock-note">{{ icon("lock", "i i-xs") }}Items with a lock can't be changed here. Update config.toml on the hub.</p>
 

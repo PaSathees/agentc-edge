@@ -169,7 +169,8 @@ def test_a_row_shows_its_next_timer_with_days_and_the_count_of_the_rest(client):
     reading(0.2)
     page = " ".join(c.get("/setup").text.split())
     assert 'aria-label="on at"' in page and "07:30 weekdays" in page
-    assert '<span class="more">+1 more</span>' in page and 'aria-label="off"' in page
+    assert '<span class="more">+1<span class="sr"> more timer</span></span>' in page
+    assert 'aria-label="off"' in page
     db.execute("UPDATE plugs SET timers_on = 0")  # the plug's Timers switch is off
     db.commit()
     page = " ".join(c.get("/setup").text.split())
@@ -385,6 +386,8 @@ def test_edit_shows_the_card_form_and_save_comes_back(live):
     assert 'value="living room"' in page and 'name="kind" value="media" checked>' in page
     assert page.count('name="kind"') == len(house.KINDS)  # one tile per type, each with its icon
     assert 'class="kind kind-media"' in page and 'name="must_run" value="auto" checked>' in page
+    assert ">By type</label>" in page and "From its type" not in page  # fits a 320 px phone
+    assert "By type: a fridge or router stays on." in page
     assert '<a class="cancel" href="/devices/Plug-1">' in page and 'href="/setup/Plug-1"' in page
     assert "set in config.toml" in page  # the name and plug: shown, not edited
     assert c.get("/devices/Plug-77/edit").status_code == 404
@@ -436,3 +439,13 @@ def test_a_plug_with_no_card_offers_set_up_and_keeps_its_switch(client):
     assert '<a class="btn btn-quiet setup-btn" href="/setup/Plug-1">' in page  # D4
     store.save_card(db, site_id=1, mac="AA", now=NOW, card=Card("media"))
     assert 'href="/setup/Plug-1"' not in c.get("/setup").text
+
+
+def test_a_rows_watts_and_switch_sit_together_on_the_right(client):
+    """On a 320 px phone the switch no longer wraps to a line of its own: the watts and the
+    state stack in one column beside the name."""
+    c, db, _ = client
+    store.save_card(db, site_id=1, mac="AA", now=NOW, card=Card("media"))
+    reading(6.4)
+    page = " ".join(c.get("/setup").text.split())
+    assert '<span class="end"><span class="num w">6 W</span>' in page

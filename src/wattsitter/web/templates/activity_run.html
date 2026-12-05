@@ -24,7 +24,7 @@
 {% block main %}
 <div class="activity trace">
 {{ back("/activity") }}
-<header class="trace-head"><span class="who-ic">{{ agent(animal, 40) }}</span><div class="head-text"><h1>{{ title }}</h1><span class="caption">{{ who }} · {{ at }} · run {{ run.run_id }}</span></div><span class="chip{% if chip[1] %} {{ chip[1] }}{% endif %}">{{ chip[0] }}</span></header>
+<header class="trace-head"><span class="who-ic">{{ agent(animal, 40) }}</span><div class="head-text"><h1>{{ title }}</h1><span class="caption">{{ who }} · {{ at }}</span></div><span class="chip{% if chip[1] %} {{ chip[1] }}{% endif %}">{{ chip[0] }}</span></header>
 <div class="chips">{% for m in (chips if bars else models) %}<span class="chip">{{ m }}</span>{% endfor %}</div>
 <div class="grid4">
   {% for label, value in grid %}<div class="card stat"><span class="caption">{{ label }}</span><b class="num">{{ value }}</b></div>{% endfor %}
