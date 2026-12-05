@@ -41,3 +41,17 @@ def test_an_older_app_db_keeps_watch_only_off_and_its_end_date(tmp_path):
         old = db.execute("SELECT count(*) FROM settings WHERE key LIKE 'shadow%'").fetchone()
         assert old == (0,)
         db.close()
+
+
+def test_a_choice_made_before_the_upgrade_ran_wins_and_the_upgrade_still_runs(tmp_path):
+    """The web app opens app.db without upgrading it. A tap there can write the new key
+    before the jobs upgrade the file: the newer choice stays, and the jobs still start."""
+    _old_app_db(tmp_path / "app.db")
+    db = store.open_app(tmp_path / "app.db")
+    with db:
+        db.execute("INSERT INTO settings VALUES (1, 'watch_only', 'on')")
+    db.close()
+    db = store.connect(tmp_path / "app.db")
+    assert store.watch_only(db, site_id=1) is True
+    assert db.execute("SELECT count(*) FROM settings WHERE key LIKE 'shadow%'").fetchone() == (0,)
+    assert db.execute("PRAGMA user_version").fetchone()[0] == store.SCHEMA_VERSION

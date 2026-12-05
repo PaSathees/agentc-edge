@@ -284,3 +284,16 @@ def test_rates_per_kwh_come_from_the_tariff_and_the_carbon_factor():
     # the band the month sits in, never a fixed charge or the move to the next schedule
     for month, band in ((60, 20.0), (61, 40.0), (91, 50.0), (0, 10.0)):
         assert config.rates(replace(cfg, month_kwh=month)).lkr == pytest.approx(band / 0.975)
+
+
+def test_a_secret_is_made_even_when_another_container_has_the_same_process_id(
+    tmp_path, monkeypatch
+):
+    """Compose runs the jobs and the web app each as process 1, on one data folder. A temp
+    file left by one, or made by both at once, must not stop the other making the key."""
+    monkeypatch.delenv("WATTSITTER_SECRET", raising=False)
+    path = tmp_path / "config.toml"
+    path.write_text(MINIMAL)
+    monkeypatch.setattr(config.os, "getpid", lambda: 1)
+    (tmp_path / ".secret-1").write_text("left by a crash")
+    assert len(config.secret(config.load(path))) == 64

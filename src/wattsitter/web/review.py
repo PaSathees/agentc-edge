@@ -58,6 +58,7 @@ def talk_page(request: Request, scope: str, cfg: Cfg, key: Secret, now: Now,
 def say(request: Request, scope: str, text: Field, tok: Tok, cfg: Cfg, key: Secret, now: Now,
         data: Db) -> HTMLResponse:  # fmt: skip
     require(key, tok, "review", scope)
+    text = chat.said(text)
     db, site = data
     chat_id, _ = _open(cfg, db, site, _scope(db, site, scope), now)
     return chat.take(request, data, chat_id, text, tok=tok, base=f"/plan/talk/{scope}",

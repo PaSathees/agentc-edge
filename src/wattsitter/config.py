@@ -6,6 +6,7 @@ Only [site] (name, time zone) and [plugs] are needed to start; the rest is optio
 import math
 import os
 import secrets
+import tempfile
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
@@ -244,9 +245,10 @@ def secret(cfg: Config) -> str:
     if path.exists():
         return path.read_text().strip()
     # written in full under a temporary name, then put in place in one step: another service
-    # never reads it empty (S18). If one got there first, its key is the key.
-    tmp = path.with_name(f".secret-{os.getpid()}")
-    fd = os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)  # the owner reads it only
+    # never reads it empty (S18). If one got there first, its key is the key. The name is
+    # random: in Compose every service is process 1, so a process id is not unique.
+    fd, name = tempfile.mkstemp(prefix=".secret-", dir=path.parent)  # the owner reads it only
+    tmp = Path(name)
     with os.fdopen(fd, "w") as f:
         f.write(secrets.token_hex(32))
     try:

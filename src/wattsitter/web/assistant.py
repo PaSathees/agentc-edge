@@ -140,6 +140,7 @@ def _recent(cfg: Config, db: Connection, site: int) -> list[tuple[int, str, str]
 def say(request: Request, text: Field, tok: Tok, key: Secret, now: Now,
         data: Db) -> HTMLResponse:  # fmt: skip
     require(key, tok, "ask")
+    text = chat.said(text)
     db, site = data
     chat_id, _ = _open(db, site, now)
     return chat.take(request, data, chat_id, text, tok=tok, base=BASE, animal="assistant",

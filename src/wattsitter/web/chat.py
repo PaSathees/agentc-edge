@@ -143,13 +143,19 @@ def setup_page(request: Request, plug: str, cfg: Cfg, key: Secret, now: Now,
         "turns": turns, "waiting": turns[-1].role == "owner"})  # fmt: skip
 
 
+def said(text: str) -> str:
+    """The owner's message, trimmed; a 422 if it is empty or too long. Called before a chat
+    is opened, so a bad message makes nothing."""
+    if not (text := text.strip()) or len(text) > TEXT_MAX:
+        raise HTTPException(422, f"Say something, in under {TEXT_MAX} characters.")
+    return text
+
+
 def take(request: Request, data: tuple[Connection, int], chat_id: int, text: str, *, tok: str,
          base: str, animal: str, now: datetime) -> HTMLResponse:  # fmt: skip
     """The owner's message in any chat: saved, then shown with a reply that streams in. One
     message waits for its reply: a second is a 409. Checked and saved as one step under
-    RUNS_LOCK, so two quick sends cannot both pass."""
-    if not (text := text.strip()) or len(text) > TEXT_MAX:
-        raise HTTPException(422, f"Say something, in under {TEXT_MAX} characters.")
+    RUNS_LOCK, so two quick sends cannot both pass. The text is checked first (`said`)."""
     db, site = data
     with RUNS_LOCK:
         if store.turns(db, chat_id=chat_id)[-1][1] == "owner":
@@ -166,6 +172,7 @@ def take(request: Request, data: tuple[Connection, int], chat_id: int, text: str
 def say(request: Request, plug: str, text: Field, tok: Tok, cfg: Cfg, key: Secret, now: Now,
         data: Db) -> HTMLResponse:  # fmt: skip
     require(key, tok, "setup", plug)
+    text = said(text)
     db, site = data
     chat, _ = _open(cfg, db, site, plug, mac_of(cfg, db, site, plug), now)  # greeted if new
     return take(request, data, chat, text, tok=tok, base=f"/setup/{plug}", animal="assistant",

@@ -349,10 +349,12 @@ def _new_name_in_notes(db: sqlite3.Connection) -> None:
 
 def _watch_only(db: sqlite3.Connection) -> None:
     """Schema 22: shadow mode is called watch-only mode in the code too. The owner's choice,
-    its end date and the audit rows take the new names, so nothing changes for the owner."""
+    its end date and the audit rows take the new names, so nothing changes for the owner. A
+    new key written first (by the web app, which does not upgrade) is newer, so it stays."""
     with db:
         for old, new in (("shadow", "watch_only"), ("shadow_until", "watch_only_until")):
-            db.execute("UPDATE settings SET key = ? WHERE key = ?", (new, old))
+            db.execute("UPDATE OR IGNORE settings SET key = ? WHERE key = ?", (new, old))
+            db.execute("DELETE FROM settings WHERE key = ?", (old,))
         db.execute("""UPDATE audit SET action = 'watch_only', detail = json_object('watch_only',
                       json_extract(detail, '$.shadow')) WHERE action = 'shadow'""")
         db.execute("UPDATE audit SET action = 'watch_only_action' WHERE action = 'shadow_action'")

@@ -112,7 +112,9 @@ def card(
     lines = [_what(device.name, c)]
     if c.notes:
         lines.append(f"Notes: {c.notes}")
-    lines.append(f"Access: {device.access}. Must run: {'yes' if runs_always(c) else 'no'}.")
+    lines.append(
+        f"Access: {device.access}. Must run: {'yes' if runs_always(c, device.must_run) else 'no'}."
+    )
     lines += [f"Rule ({'hard' if r.hard else 'soft'}): {r.text}" for r in device.rules]
     set_timers = [t for t in timers if t.enable]
     lines += [

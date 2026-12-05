@@ -268,3 +268,9 @@ def test_keep_the_old_one_waits_for_a_reply_in_progress(home):
         assert c.post("/plan/talk/1/drop", data={"tok": tok("1")}).status_code == 409
     finally:
         del chat.RUNS[chat_id]
+
+
+def test_an_empty_message_opens_no_chat(home):
+    c, db, _, _ = home
+    assert c.post("/plan/talk/1/say", data={"text": " ", "tok": tok("1")}).status_code == 422
+    assert db.execute("SELECT count(*) FROM chats").fetchone() == (0,)
