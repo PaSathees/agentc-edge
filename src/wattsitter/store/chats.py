@@ -328,16 +328,19 @@ class Chat:
     reads: tuple[tuple[str, str], ...] = ()  # (what it asked a tool, the result), oldest first
     plan_id: int | None = None  # a review chat's plan
     item_id: int | None = None  # a review chat's item; None: the whole plan
+    kind: str = ""  # setup, review or assistant
+    site_id: int = 0
 
 
 def chat(db: sqlite3.Connection, *, chat_id: int) -> Chat | None:
     """One chat, or None."""
-    sql = "SELECT plug_mac, status, draft, reads, plan_id, item_id FROM chats WHERE id = ?"
+    sql = ("SELECT plug_mac, status, draft, reads, plan_id, item_id, kind, site_id FROM chats"
+           " WHERE id = ?")  # fmt: skip
     if (row := db.execute(sql, (chat_id,)).fetchone()) is None:
         return None
     reads = tuple((a, r) for a, r in json.loads(row[3])) if row[3] else ()
     return Chat(row[0] or "", row[1], json.loads(row[2]) if row[2] else None, reads, row[4],
-                row[5])  # fmt: skip
+                row[5], row[6], row[7])  # fmt: skip
 
 
 def clear_reads(db: sqlite3.Connection, *, chat_id: int) -> None:

@@ -188,3 +188,78 @@ def test_each_message_bar_has_its_hint_the_mic_and_its_own_class(home):
         assert '<footer class="msgbar">' in page and 'class="wave"' in page
     css = c.get("/static/app.css").text
     assert "footer.msgbar {" in css and "footer.say" not in css
+
+
+def test_an_answer_shows_its_bold_and_lists_and_the_owners_text_stays_as_typed(home):
+    c, _, _, _ = home
+    done = flat(ask(c, said("On now:\n- **Desk 2:** on"), text="List **all**"))
+    assert "<p>On now:</p><ul><li><strong>Desk 2:</strong> on</li></ul>" in done
+    page = flat(c.get("/ask").text)
+    assert '<div class="bubble agent rich" data-say>' in page and "<strong>Desk 2:</strong>" in page
+    assert "List **all**" in page  # the owner's own words: never turned into HTML
+
+
+def test_the_header_links_the_chats_log_once_a_reply_came(home):
+    c, _, _, _ = home
+    fresh = flat(c.get("/ask").text)
+    assert 'id="chat-log" href="/activity/chats/1" aria-label="This chat\'s log" hidden' in fresh
+    ask(c, said("Desk 2 is on."))
+    page = flat(c.get("/ask").text)
+    assert 'id="chat-log" href="/activity/chats/1" aria-label="This chat\'s log">' in page
+
+
+def test_the_chats_log_lists_each_answer_and_adds_them_up(home):
+    c, _, _, _ = home
+    ask(c, [use("usual", 1, device="Desk 2")], said("Desk 2 is on."), text="What is on?")
+    ask(c, said("Yes."), text="Is that all?")
+    page = flat(c.get("/activity/chats/1").text)
+    assert "<h1>Chat log</h1>" in page and "What is on?" in page and "Is that all?" in page
+    assert (
+        'href="/activity/runs/ask%3A1%3A2"' in page and 'href="/activity/runs/ask%3A1%3A4"' in page
+    )
+    assert '<span class="caption">answers</span><b class="num">2</b>' in page
+    assert '<span class="caption">AI calls</span><b class="num">3</b>' in page
+    assert 'href="/ask" data-back' in page  # back to the chat
+
+
+def test_a_chat_with_no_answer_yet_or_another_kind_or_none(home):
+    c, db, _, _ = home
+    c.get("/ask")
+    assert "No answers in this chat yet." in flat(c.get("/activity/chats/1").text)
+    assert c.get("/activity/chats/99").status_code == 404
+    tok = notify.token(KEY, "setup", "Plug-1")
+    c.post("/setup/Plug-1/say", data={"text": "A desk lamp", "tok": tok})
+    web.app.dependency_overrides[web.stepper] = lambda: speaks(said("Which room?"))
+    events(c.get(f"/setup/Plug-1/reply?tok={tok}").text)
+    setup = flat(c.get("/setup/Plug-1").text)
+    assert (
+        'id="chat-log" href="/activity/chats/2"' in setup
+        and "hidden" not in setup.split('id="chat-log"')[1].split(">")[0]
+    )
+    assert 'href="/setup/Plug-1" data-back' in flat(c.get("/activity/chats/2").text)
+
+
+def test_a_past_chat_links_its_log_too(home):
+    c, _, _, _ = home
+    ask(c, said("Desk 2 is on."))
+    c.get("/ask/new")
+    page = flat(c.get("/ask/chats/1").text)
+    assert 'id="chat-log" href="/activity/chats/1" aria-label="This chat\'s log">' in page
+    assert 'href="/ask/chats/1" data-back' in flat(c.get("/activity/chats/1").text)
+
+
+def test_another_sites_chat_has_no_log_here(home):
+    c, db, _, _ = home
+    store.add_site(db, name="other", tz="UTC")
+    other = store.open_assistant(db, site_id=2, now=NOW)
+    assert c.get(f"/activity/chats/{other}").status_code == 404
+
+
+def test_a_plan_talks_log_goes_back_to_the_talk(home):
+    c, _, _, _ = home
+    c.get("/plan/talk/1")
+    c.post("/plan/talk/1/say", data={"text": "Why?", "tok": PLAN})
+    web.app.dependency_overrides[web.stepper] = lambda: speaks(said("Nobody uses it then."))
+    events(c.get(f"/plan/talk/1/reply?tok={PLAN}").text)
+    assert 'id="chat-log" href="/activity/chats/1"' in flat(c.get("/plan/talk/1").text)
+    assert 'href="/plan/talk/1" data-back' in flat(c.get("/activity/chats/1").text)

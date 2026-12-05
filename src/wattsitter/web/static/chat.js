@@ -38,19 +38,52 @@
     form.requestSubmit();
   }));
 
-  // iPhone: the keyboard pans the page up, and after a send it can stay so, the chat
-  // squeezed. The chat's height follows the visible part of the screen, and the page goes
-  // back to the top when the keyboard closes.
+  // iPhone: the keyboard covers the bottom of the screen and pans the page. The chat is
+  // held to the part still seen (its top and height), so nothing jumps, and the tab bar
+  // hides while typing (body.typing), so the talk keeps its room.
   const view = window.visualViewport;
   if (view) {
     const size = () => {
       document.body.style.setProperty("--seen-h", view.height + "px");
-      if (view.height >= window.innerHeight - 1) window.scrollTo(0, 0);
+      document.body.style.setProperty("--seen-top", view.offsetTop + "px");
+      if (follow) toEnd();
     };
     view.addEventListener("resize", size);
+    view.addEventListener("scroll", size);
     size();
   }
-  box.addEventListener("blur", () => setTimeout(() => window.scrollTo(0, 0), 100));
+  box.addEventListener("focus", () => document.body.classList.add("typing"));
+  box.addEventListener("blur", () => {
+    document.body.classList.remove("typing");
+    setTimeout(() => window.scrollTo(0, 0), 100);
+  });
+
+  // While an answer is on its way: Send waits (a second tap would send twice), and if no
+  // answer comes in time, say so with a way to load the chat again. Once an answer with a
+  // run has come, the header's link to this chat's log shows.
+  const send = form.querySelector("button.primary");
+  const log = document.getElementById("chat-log");
+  const LATE_MS = 120000;
+  let late = null;
+  const watch = () => {
+    const waiting = chat.querySelector('.reply[aria-busy="true"]');
+    send.disabled = Boolean(waiting);
+    if (log && log.hidden && chat.querySelector(".chip.run")) log.hidden = false;
+    if (waiting && !late) late = setTimeout(() => stuck(waiting), LATE_MS);
+    if (!waiting && late) { clearTimeout(late); late = null; }
+  };
+  const stuck = (reply) => {
+    late = null;
+    if (!reply.isConnected) return;
+    reply.removeAttribute("aria-busy");
+    reply.querySelector(".bubble").innerHTML =
+      'No answer came. <button type="button" class="btn btn-secondary again">Load the chat again</button>';
+    reply.querySelector(".again").addEventListener("click", () => location.reload());
+    watch();
+  };
+  new MutationObserver(watch).observe(chat, { childList: true, subtree: true, attributes: true,
+                                              attributeFilter: ["aria-busy"] });
+  watch();
 
   // The message box grows with the text, up to a few lines, and shrinks after sending.
   const fit = () => {

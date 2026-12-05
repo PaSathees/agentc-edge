@@ -216,7 +216,7 @@ def _view(cfg: Config, db: Connection, site: int, scope: str, s: review.Scope, c
     big, small = fmt.saving_parts(draft.wh / 1000 if draft and draft.wh else None, r)
     return {"name": name, "subtitle": f"{count}{total}",
             "draft": draft, "draft_tpl": "_plan_draft.html", "draft_big": big,
-            "draft_small": small, "turn_animal": "planner",
+            "draft_small": small, "turn_animal": "planner", "log_chat": chat_id,
             "tok": notify.token(key, "review", scope), "base": f"/plan/talk/{scope}"}  # fmt: skip
 
 

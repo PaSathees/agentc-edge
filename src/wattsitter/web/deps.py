@@ -21,7 +21,7 @@ from wattsitter.devices.base import Plug, days_words
 from wattsitter.devices.tasmota import TasmotaPlug
 from wattsitter.llm import StepSend
 from wattsitter.notify import Publish
-from wattsitter.web import icons
+from wattsitter.web import fmt, icons
 
 # One tap's read-and-act at a time across the app (Do it, the chats' drafts): a double tap
 # must not send a change twice
@@ -39,6 +39,7 @@ def _shell(request: Request) -> dict[str, int | None]:
 pages = Jinja2Templates(directory=WEB / "templates", context_processors=[_shell])  # escapes
 pages.env.filters["days"] = days_words  # "0111110" -> "Monday to Friday"
 pages.env.filters["runs_always"] = house.runs_always  # the owner's word, else its kind
+pages.env.filters["rich"] = fmt.rich  # a model's **bold** and lists as HTML
 
 
 def asset_stamp(static: Path) -> str:

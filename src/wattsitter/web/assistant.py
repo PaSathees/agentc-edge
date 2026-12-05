@@ -257,7 +257,8 @@ def _view(db: Connection, chat_id: int, key: str) -> dict[str, Any]:
     except (KeyError, TypeError, ValueError):  # a draft from an older version: drop it
         draft = None
     return {"draft": draft, "draft_tpl": "_ask_draft.html", "tok": notify.token(key, "ask"),
-            "base": BASE, "turn_animal": "assistant", "joins": True}  # fmt: skip
+            "base": BASE, "turn_animal": "assistant", "joins": True,
+            "log_chat": chat_id}  # fmt: skip
 
 
 def _answer(cfg: Config, site: int, chat_id: int, talk: list[tuple[str, str]], about: str,

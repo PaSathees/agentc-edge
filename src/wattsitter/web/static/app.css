@@ -63,12 +63,14 @@ button.primary { background: var(--forest); color: var(--lime); }
 
 /* Chats, laid out like a phone chat app: a bar on top, the talk in the middle
    (the only part that scrolls), the message box at the bottom. */
-body.chat-page { height: 100vh; height: var(--seen-h, 100dvh); display: flex; flex-direction: column;
-  overflow: hidden; }
+body.chat-page { position: fixed; left: 0; right: 0; top: var(--seen-top, 0); height: 100vh;
+  height: var(--seen-h, 100dvh); display: flex; flex-direction: column; overflow: hidden; }
+/* held to the part of the screen the keyboard leaves (chat.js), so the page never jumps */
 body.chat-page .app { flex: 1; min-height: 0; }
 body.chat-page main { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
   padding-bottom: 8px; }
 body.chat-page .tabbar { position: static; }  /* under the message bar, as on the boards */
+body.chat-page.typing .tabbar { display: none; }  /* room to read while the keyboard is up */
 .topbar svg, .round svg, .icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor;
   stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .icon { display: inline-flex; align-items: center; justify-content: center; width: var(--touch);
@@ -93,6 +95,11 @@ header.topbar > .agent { flex: none; margin-right: 6px; }
 
 .chat { display: flex; flex-direction: column; gap: 10px; }
 .bubble { white-space: pre-wrap; }
+.bubble.rich { white-space: normal; }  /* a model's reply: its own paragraphs and lists */
+.bubble.rich p, .bubble.rich ul, .bubble.rich ol { margin: 0 0 8px; }
+.bubble.rich > :last-child { margin-bottom: 0; }
+.bubble.rich ul, .bubble.rich ol { padding-left: 20px; }
+.bubble.rich li + li { margin-top: 2px; }
 .step { color: var(--ink-muted); font-size: 14px; font-style: italic; }
 .step:empty { display: none; }
 .chat .card { margin: 0; }
@@ -726,7 +733,7 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 .pt-dates { display: flex; align-items: center; gap: 8px; margin: 0; }
 .pt-dates label { display: flex; align-items: center; }
 .pt-date { min-height: 40px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 12px;
-  background: var(--ground); color: var(--ink); font: 500 14px/20px var(--font-sans); color-scheme: light dark; }
+  background: var(--ground); color: var(--ink); font: 500 16px/20px var(--font-sans); color-scheme: light dark; }
 @media (max-width: 560px) {
   .pt-controls, .pt-controls .pt-seg { width: 100%; }
   .pt-controls .pt-seg a { flex: 1; justify-content: center; padding: 0 4px; font-size: 13px; }
