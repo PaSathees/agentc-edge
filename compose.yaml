@@ -43,7 +43,7 @@ services:
 
   ntfy:  # push messages to the phone, on port 8090; iOS gets only a message id via ntfy.sh
     # 2.22.0 fixed a critical hole (SECURITY.md); pinned by digest, Dependabot updates it
-    image: binwiederhier/ntfy:v2.38.1@sha256:038da2be5e668fee6d36a62884eea48975e1b71c29a56964e5298c1b9165a573
+    image: binwiederhier/ntfy:v2.38.3@sha256:874299b207a9815e7a0cf551b3a094241db7604fa2d274bbd86f569154b6ea51
     # Its own network, not the host's: the web app trusts a Tailscale login header from the
     # hub's own 127.0.0.1, and a hole in ntfy must not reach it there (SECURITY.md S17).
     ports: ["8090:8090"]
