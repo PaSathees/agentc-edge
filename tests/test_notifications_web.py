@@ -53,6 +53,7 @@ def test_today_and_earlier_newest_first_with_the_new_count(client):  # noqa: F81
 def test_each_row_has_its_dot_animal_link_and_where_it_went(client):  # noqa: F811
     c, db, _ = client
     with_phone()
+    prefs.set_push(db, site_id=1, kind="note", on=True)  # notes stay in the app until on
     plan_and_outage(db)
     store.set_phone(db, ids=store.notice_ids(db, site_id=1, refs=["outage:ai-7"]), phone="sent")
     plan_id = store.notice_ids(db, site_id=1, refs=["plan:2026-11-02"])

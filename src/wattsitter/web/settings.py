@@ -1,10 +1,10 @@
 """Settings (Min-Settings, S6b): what the owner may change in the app, and, with a lock, what
 only config.toml sets.
 
-In the app: watch-only mode and the day it ends, quiet hours, which kinds of notice reach the
-phone, a test push, and the monthly goal. In config.toml only, shown with a lock: how much
-Wattsitter may do, the price, grid carbon and the AI spend limit. Those shape what the agents
-may do and spend, so a login can never raise them (ADR-011).
+In the app: watch-only mode and the day it ends, quiet hours, ntfy on or off, which kinds of
+notice reach the phone, a test push, and the monthly goal. In config.toml only, shown with a
+lock: how much Wattsitter may do, the price, grid carbon and the AI spend limit. Those shape
+what the agents may do and spend, so a login can never raise them (ADR-011).
 """
 
 from datetime import date, datetime, timedelta
@@ -33,18 +33,17 @@ SAID = {"sent": "Sent. Check your phone.", "nohub": "Not sent: set WATTSITTER_HU
 def settings_page(request: Request, cfg: Cfg, raw: Raw, key: Secret, ways: Ways, now: Now,
                   data: Db, said: str = "") -> HTMLResponse:  # fmt: skip
     db, site = data
-    writable = [config.device(cfg, p).name for p in cfg.plugs
-                if config.device(cfg, p).access == "write"]  # fmt: skip
     rates = config.rates(raw)
     return pages.TemplateResponse(request, "settings.html", {
         "title": "Settings", "page": "settings", "shadow": store.shadow(db, site_id=site),
         "until": prefs.shadow_until(db, site_id=site),
         "tomorrow": _today(cfg, now) + timedelta(days=1),
-        "login": ways.set, "short": 0 < len(ways.password) < LONG_ENOUGH, "writable": writable,
+        "login": ways.set, "short": 0 < len(ways.password) < LONG_ENOUGH,
         "tok": notify.token(key, "shadow"),
         "set_tok": notify.token(key, "settings"), "out_tok": notify.token(key, "logout"),
         "quiet": prefs.quiet_hours(db, site_id=site), "pushes": prefs.pushes(db, site_id=site),
-        "labels": prefs.PUSHES, "phone": bool(cfg.owner), "phones": prefs.PHONES,
+        "ntfy": prefs.ntfy(db, site_id=site), "labels": prefs.PUSHES, "senders": prefs.SENDER,
+        "phone": bool(cfg.owner), "phones": prefs.PHONES,
         "phone_kind": prefs.phone(db, site_id=site), "said": SAID.get(said, ""),
         "goal": cfg.goal, "carbon": bool(raw.factor), "lkr": rates.lkr, "kg": rates.kg,
         "month_usd": raw.budget.month_usd, "who": who(signed_in(request, ways, key, now), ways.set),
@@ -100,6 +99,17 @@ def quiet(start: Field, end: Field, tok: Tok, key: Secret, data: Db) -> Redirect
     return _back()
 
 
+@router.post("/settings/quiet/on")
+def quiet_on(on: Field, tok: Tok, key: Secret, data: Db) -> RedirectResponse:
+    """Quiet hours on or off. Off: notifications at any time; the times stay for later."""
+    _form(key, tok)
+    if on not in ("on", "off"):
+        raise HTTPException(422, "on or off")
+    db, site = data
+    prefs.set_quiet_on(db, site_id=site, on=on == "on")
+    return _back()
+
+
 @router.post("/settings/push")
 def push(kind: Field, on: Field, tok: Tok, key: Secret, data: Db) -> RedirectResponse:
     _form(key, tok)
@@ -107,6 +117,17 @@ def push(kind: Field, on: Field, tok: Tok, key: Secret, data: Db) -> RedirectRes
         raise HTTPException(422, f"A kind ({', '.join(prefs.PUSHES)}) and on or off")
     db, site = data
     prefs.set_push(db, site_id=site, kind=kind, on=on == "on")
+    return _back()
+
+
+@router.post("/settings/ntfy")
+def ntfy(on: Field, tok: Tok, key: Secret, data: Db) -> RedirectResponse:
+    """S4: ntfy on or off. Off keeps every notice in the app only."""
+    _form(key, tok)
+    if on not in ("on", "off"):
+        raise HTTPException(422, "on or off")
+    db, site = data
+    prefs.set_ntfy(db, site_id=site, on=on == "on")
     return _back()
 
 

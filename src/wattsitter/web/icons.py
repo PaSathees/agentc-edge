@@ -8,6 +8,10 @@ PATHS = {
     "plan": '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/>'
     '<circle cx="12" cy="12" r="1"/>',
     "ask": '<path d="M4 5h16v11H9l-5 4z"/>',
+    "moon": '<path d="M12 3a6 6 0 009 9 9 9 0 11-9-9z"/>',
+    "user": '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/>',
+    "info": '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>',
+    "shield": '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
     "activity": '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
     "chart": '<path d="M3 3v16a2 2 0 002 2h16"/><path d="M18 17V9M13 17V5M8 17v-3"/>',
     "log": '<path d="M15 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V7z"/>'

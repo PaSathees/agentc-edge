@@ -92,8 +92,11 @@ def secret(cfg: Annotated[Config, Depends(settings)]) -> str:
 
 def publisher(cfg: Annotated[Config, Depends(settings)],
               key: Annotated[str, Depends(secret)]) -> Publish | None:  # fmt: skip
-    """ntfy, to say back what a tap did. None without WATTSITTER_HUB."""
-    return notify.ntfy(cfg.owner, key, phone=lambda: prefs.phone_of(cfg)) if cfg.owner else None
+    """ntfy, to say back what a tap did. None without WATTSITTER_HUB, or with ntfy off in
+    Settings (then nothing goes to the phone)."""
+    if not cfg.owner or not prefs.ntfy_of(cfg):
+        return None
+    return notify.ntfy(cfg.owner, key, phone=lambda: prefs.phone_of(cfg))
 
 
 def database(cfg: Annotated[Config, Depends(settings)]) -> Iterator[tuple[Connection, int]]:

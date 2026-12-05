@@ -80,7 +80,7 @@ def test_in_shadow_mode_a_tap_offers_no_undo(client):  # noqa: F811
 def test_settings_says_watch_only_is_on_and_how_to_turn_it_off(client):  # noqa: F811
     c, _, _ = client
     page = c.get("/settings").text
-    assert "Watch-only mode is on" in page and "set its access to write in config.toml" in page
+    assert '<span class="main">Watch-only mode<span class="caption">' in page
     assert "set a login in .env first" in page and 'action="/shadow"' not in page
 
 
@@ -96,7 +96,7 @@ def test_with_a_login_the_owner_turns_watch_only_off_and_on(live):
     assert (r.status_code, r.headers["location"]) == (303, "/settings")
     assert not store.shadow(db, site_id=1)
     page = c.get("/settings").text
-    assert "A tap on Off switches Desk 2." in page and 'aria-checked="false"' in page
+    assert 'aria-checked="false" aria-label="Watch-only mode"' in page
     c.post("/shadow", data={"on": "on", "tok": tok})
     assert store.shadow(db, site_id=1)
 

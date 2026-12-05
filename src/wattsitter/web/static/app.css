@@ -328,7 +328,9 @@ footer.msgbar textarea::placeholder { white-space: nowrap; overflow: hidden; tex
 .settings form { margin: 0; }
 .lock { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; line-height: 18px;
   color: var(--ink-muted); }
-.settings > .caption { margin: 0; color: var(--ink-muted); }
+.settings .lock-note { margin: 0; color: var(--ink-muted); }
+.settings .lock-note { display: flex; align-items: center; gap: 6px; }  /* S6 */
+.settings .row.set .who-ic { display: flex; flex-shrink: 0; }  /* S5: who sends it */
 
 /* One device (Minimal, S3b-3): reads first; white lists with thin lines; colour only on the
    icons and the lines; the card's form on its own Edit page */
@@ -669,13 +671,29 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 .settings .input { font: 400 16px/22px var(--font-sans); min-height: 40px; padding: 6px 10px;
   border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface);
   color: var(--ink); }
-.settings .input.kg { width: 6.5em; }
+.settings .input.kg { width: 4.5em; }
 .settings .times { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .settings .row.set { flex-wrap: wrap; }
 .settings .row.set > .btn { margin: 0; }
+.settings .row.set > .main { flex: 1 1 0; min-width: 96px; }  /* words give way first */
 .settings .row.set.wide { padding: 12px 0; row-gap: 8px; }
 .settings .row.set.wide > .main { flex-basis: 100%; }
 .settings .row.set.wide > .times, .settings .row.set.wide > .input { flex: 1; }
+/* S2: the two times side by side on their own line, Save below them on a phone */
+.settings .row.set.hush > .times { flex: 1 1 260px; flex-wrap: nowrap; }
+.settings .hush .times .input { flex: 1; min-width: 0; }
+.settings .row.set.hush > .btn { margin-left: auto; }
+/* each setting's icon, as wide as an agent's animal, so the words line up; a row that belongs
+   to the one above starts under its words */
+.settings .sic { width: 28px; flex-shrink: 0; display: flex; justify-content: center;
+  color: var(--ink-muted); }
+.settings .row.set.sub { padding-left: 40px; border-top: 0; padding-top: 0; }
+.settings .row.set.sub.hush { padding-left: 0; }  /* two times need the whole width on a phone */
+.scols, .scol { display: contents; }
+@media (min-width: 1024px) {
+  .scols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; align-items: start; }
+  .scol { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+}
 .settings label.main { font-weight: 400; }
 
 /* Desktop Home (S7, UI review): the same panes stack on a phone; from 768 px General sits

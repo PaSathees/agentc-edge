@@ -1,6 +1,6 @@
 """The Settings page with real controls (UI v2 S6b): watch-only mode and its end date, quiet
-hours, which kinds reach the phone, a test push, the monthly goal, what config.toml sets (with a
-lock), who is signed in, and the version."""
+hours, ntfy and which kinds reach the phone, a test push, the monthly goal, what config.toml
+sets (with a lock), who is signed in, and the version."""
 
 from dataclasses import replace
 from datetime import date, time
@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from tests.test_app import KEY, NOW, client  # noqa: F401 (a fixture)
 from wattsitter import app as web
 from wattsitter import limits, notify, prefs, store
+from wattsitter.config import Owner
 from wattsitter.owner import Quiet
 from wattsitter.web import login
 from wattsitter.web.settings import up_words
@@ -41,7 +42,7 @@ def section(page, name):
 def test_the_sections_come_in_the_boards_order(client):  # noqa: F811
     c, _, _ = client
     page = flat(c.get("/settings").text)
-    names = ["Agents", "Phone pushes", "Goal and rates", "You"]
+    names = ["Agents", "Notifications", "Goal and rates", "You"]
     assert sorted(names, key=lambda n: page.index(f'<p class="grp">{n}</p>')) == names
 
 
@@ -52,10 +53,19 @@ def test_what_config_sets_is_read_only_with_a_lock(client):  # noqa: F811
     for words in ("Electricity price", "Grid carbon", "AI spend limit"):
         row = rates[rates.index(words) :]
         row = row[: row.index("</div>")]
-        assert "config</span>" in row and "<input" not in row, words
+        assert 'aria-label="set in config.toml"' in row and "<input" not in row, words
     assert "LKR 51.28" in rates and "0.4242" in rates and "$3.00" in rates
-    assert "Most Wattsitter may do" in section(page, "Agents") and "config</span>" in section(
-        page, "Agents")  # fmt: skip
+    agents = section(page, "Agents")
+    assert "Most Wattsitter may do" in agents and 'aria-label="set in config.toml"' in agents
+    assert '<a class="row set link" href="/setup">' in agents  # S3: to the device pages
+    assert "Items with a lock can't be changed here. Update config.toml on the hub." in page
+
+
+def test_watch_only_mode_is_a_plain_switch(client):  # noqa: F811
+    c, _, _ = client
+    agents = section(flat(c.get("/settings").text), "Agents")
+    assert '<span class="main">Watch-only mode<span class="caption">To turn it off' in agents
+    assert "is off" not in agents and "A tap on Off" not in agents  # S1: no second line
 
 
 # quiet hours
@@ -64,6 +74,7 @@ def test_what_config_sets_is_read_only_with_a_lock(client):  # noqa: F811
 def test_quiet_hours_show_and_save(client):  # noqa: F811
     c, db, _ = client
     page = flat(c.get("/settings").text)
+    assert "No notifications between</span>" in page  # S2
     assert 'name="start" value="23:30"' in page and 'name="end" value="07:00"' in page
     r = c.post("/settings/quiet", data={"tok": TOK, "start": "22:00", "end": "06:30"},
                follow_redirects=False)  # fmt: skip
@@ -81,24 +92,74 @@ def test_quiet_hours_need_the_token_and_2_times(client, tok, start, end, code): 
     assert prefs.quiet_hours(db, site_id=1) == Quiet.parse("23:30-07:00")
 
 
+def test_quiet_hours_switch_off_for_notifications_at_any_time(client):  # noqa: F811
+    c, db, _ = client
+    r = c.post("/settings/quiet/on", data={"tok": TOK, "on": "off"}, follow_redirects=False)
+    assert (r.status_code, r.headers["location"]) == (303, "/settings")
+    hours = prefs.quiet_hours(db, site_id=1)
+    assert not hours.on and not hours.holds(time(2, 0)) and str(hours) == "23:30-07:00"
+    page = flat(c.get("/settings").text)
+    assert "Off: notifications at any time." in page and 'name="start"' not in page
+    assert c.post("/settings/quiet/on", data={"tok": "bad", "on": "on"}).status_code == 403
+    assert c.post("/settings/quiet/on", data={"tok": TOK, "on": "maybe"}).status_code == 422
+    c.post("/settings/quiet/on", data={"tok": TOK, "on": "on"})
+    assert prefs.quiet_hours(db, site_id=1).holds(time(2, 0))  # the times were kept
+
+
 # which kinds reach the phone
 
 
-def test_each_push_kind_is_a_switch(client):  # noqa: F811
+def test_each_push_kind_is_a_switch_named_by_its_agent(client):  # noqa: F811
     c, db, _ = client
-    pushes = section(flat(c.get("/settings").text), "Phone pushes")
-    for label in ("Needs you", "Outages and plan", "Notes"):
-        assert f'aria-label="Push {label}"' in pushes
-    assert pushes.count('aria-checked="true"') == 3
-    r = c.post("/settings/push", data={"tok": TOK, "kind": "note", "on": "off"},
+    pushes = section(flat(c.get("/settings").text), "Notifications")
+    rows = pushes.split('<div class="row set">')
+    for label, who in (
+        ("Housemate needs you", "Housemate"),
+        ("Hub outages", "Hub"),
+        ("Planner weekly plan", "Planner"),
+        ("Housemate daily notes", "Housemate"),
+    ):
+        (row,) = [r for r in rows if f'aria-label="Push {label}"' in r]
+        assert f'aria-label="{who}"' in row, label
+    assert pushes.count('aria-checked="true"') == 4  # ntfy and 3 kinds: notes start off (S5)
+    r = c.post("/settings/push", data={"tok": TOK, "kind": "note", "on": "on"},
                follow_redirects=False)  # fmt: skip
-    assert r.status_code == 303 and not prefs.pushes(db, site_id=1)["note"]
-    pushes = section(flat(c.get("/settings").text), "Phone pushes")
-    assert pushes.count('aria-checked="true"') == 2
+    assert r.status_code == 303 and prefs.pushes(db, site_id=1)["note"]
+    pushes = section(flat(c.get("/settings").text), "Notifications")
+    assert pushes.count('aria-checked="true"') == 5
+
+
+def test_ntfy_off_keeps_notices_in_the_app_and_hides_the_kinds(client):  # noqa: F811
+    c, db, _ = client
+    r = c.post("/settings/ntfy", data={"tok": TOK, "on": "off"}, follow_redirects=False)
+    assert (r.status_code, r.headers["location"]) == (303, "/settings")
+    assert not prefs.ntfy(db, site_id=1) and not prefs.push_on(db, site_id=1, kind="ask")
+    pushes = section(flat(c.get("/settings").text), "Notifications")
+    assert "Off: notifications stay in the app only." in pushes
+    assert "Push Hub outages" not in pushes and 'action="/settings/test"' not in pushes
+    assert c.post("/settings/ntfy", data={"tok": "bad", "on": "on"}).status_code == 403
+    assert c.post("/settings/ntfy", data={"tok": TOK, "on": "maybe"}).status_code == 422
+    c.post("/settings/ntfy", data={"tok": TOK, "on": "on"})
+    assert prefs.push_on(db, site_id=1, kind="ask")
+
+
+def test_ntfy_off_also_stops_the_done_after_a_tap(client):  # noqa: F811
+    c, _, _ = client
+    cfg = replace(web.app.dependency_overrides[web.settings](), owner=Owner("http://h"))
+    assert web.publisher(cfg, KEY) is not None
+    c.post("/settings/ntfy", data={"tok": TOK, "on": "off"})
+    assert web.publisher(cfg, KEY) is None  # what a tap's "Done" would be sent with
+
+
+def test_the_phone_line_says_where_the_animal_shows(client):  # noqa: F811
+    c, db, _ = client
+    assert "Animal emoji in the title: iPhone allows no custom icon." in c.get("/settings").text
+    prefs.set_phone(db, site_id=1, kind="android")
+    assert "Each agent's animal is the icon." in c.get("/settings").text
 
 
 @pytest.mark.parametrize(("tok", "kind", "on", "code"), [("bad", "note", "off", 403),
-                                                         (TOK, "plan", "off", 422),
+                                                         (TOK, "all", "off", 422),
                                                          (TOK, "note", "maybe", 422)])  # fmt: skip
 def test_a_push_switch_needs_the_token_a_kind_and_on_or_off(client, tok, kind, on, code):  # noqa: F811
     c, _, _ = client
@@ -189,7 +250,7 @@ def test_with_a_login_the_end_date_shows_on_settings_and_home(signed_in):  # noq
     r = c.post("/shadow/until", data=data, follow_redirects=False)
     assert (r.status_code, r.headers["location"]) == (303, "/settings")
     assert prefs.shadow_until(db, site_id=1) == date(2026, 11, 7)
-    assert "Ask, never switch. Ends 7 Nov." in flat(c.get("/settings").text)
+    assert 'name="until" value="2026-11-07"' in flat(c.get("/settings").text)
     assert "Wattsitter asks but never switches. Ends 7 Nov." in flat(c.get("/").text)
     c.post("/shadow/until", data={**data, "until": ""})  # cleared
     assert prefs.shadow_until(db, site_id=1) is None
@@ -273,7 +334,7 @@ def test_the_settings_page_is_the_gear_with_a_way_back(client):  # noqa: F811
 def test_the_phone_type_is_chosen_on_settings_and_read_when_a_push_goes(client):  # noqa: F811
     """iPhone: the animal goes in the title as an emoji. Android: as the push's picture."""
     c, db, _ = client
-    pushes = section(flat(c.get("/settings").text), "Phone pushes")
+    pushes = section(flat(c.get("/settings").text), "Notifications")
     assert 'aria-label="Your phone"' in pushes and ">iPhone<" in pushes and ">Android<" in pushes
     assert 'value="iphone" aria-pressed="true"' in pushes
     r = c.post("/settings/phone", data={"tok": TOK, "kind": "android"}, follow_redirects=False)
