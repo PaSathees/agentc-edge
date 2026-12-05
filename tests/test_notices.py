@@ -10,7 +10,7 @@ import pytest
 from wattsitter import notify, owner, prefs, store
 from wattsitter.config import Owner
 from wattsitter.owner import Choice, Decision, Quiet
-from wattsitter.watcher import Event
+from wattsitter.signals import Event
 
 NOW = datetime(2026, 11, 2, 4, 30, tzinfo=UTC)  # 10:00 in Colombo
 ASK = Decision("ask", "Desk 2 is still on. Switch it off?",
@@ -265,21 +265,21 @@ def test_settings_have_defaults_that_change_nothing(db):
         "plan": True,
         "note": False,
     }  # notes stay in the app until on
-    assert prefs.shadow_until(db, site_id=1) is None
+    assert prefs.watch_only_until(db, site_id=1) is None
     assert prefs.goal_kg(db, site_id=1) is None
 
 
 def test_settings_are_saved_and_read_back(db):
     prefs.set_quiet(db, site_id=1, hours=Quiet(time(22, 0), time(6, 0)))
     prefs.set_push(db, site_id=1, kind="note", on=True)
-    prefs.set_shadow_until(db, site_id=1, day=date(2026, 12, 7))
+    prefs.set_watch_only_until(db, site_id=1, day=date(2026, 12, 7))
     prefs.set_goal_kg(db, site_id=1, kg=58.0)
     assert prefs.quiet_hours(db, site_id=1) == Quiet(time(22, 0), time(6, 0))
     assert prefs.pushes(db, site_id=1)["note"] is True
-    assert prefs.shadow_until(db, site_id=1) == date(2026, 12, 7)
+    assert prefs.watch_only_until(db, site_id=1) == date(2026, 12, 7)
     assert prefs.goal_kg(db, site_id=1) == 58.0
-    prefs.set_shadow_until(db, site_id=1, day=None)
-    assert prefs.shadow_until(db, site_id=1) is None
+    prefs.set_watch_only_until(db, site_id=1, day=None)
+    assert prefs.watch_only_until(db, site_id=1) is None
 
 
 def test_a_plan_has_its_own_switch_and_a_bad_kind_is_refused(db):
@@ -291,10 +291,10 @@ def test_a_plan_has_its_own_switch_and_a_bad_kind_is_refused(db):
 
 
 def test_a_broken_stored_value_falls_back_to_the_default(db):
-    for key in ("quiet", "shadow_until", "goal_kg"):
+    for key in ("quiet", "watch_only_until", "goal_kg"):
         store.set_setting(db, site_id=1, key=key, value="junk")
     assert prefs.quiet_hours(db, site_id=1) == owner.NIGHT
-    assert prefs.shadow_until(db, site_id=1) is None and prefs.goal_kg(db, site_id=1) is None
+    assert prefs.watch_only_until(db, site_id=1) is None and prefs.goal_kg(db, site_id=1) is None
 
 
 # the push: its animal and a read link
@@ -356,7 +356,7 @@ def test_ntfy_sends_the_icon_and_the_click_and_goes_without_a_missing_icon(monke
         def read(self):
             return b"{}"
 
-    def urlopen(req, timeout):  # noqa: ARG001
+    def urlopen(req, timeout):
         sent.append(json.loads(req.data))
         return Done()
 
@@ -385,7 +385,7 @@ def test_on_an_iphone_the_animal_is_an_emoji_and_on_android_the_picture(monkeypa
         def read(self):
             return b"{}"
 
-    def urlopen(req, timeout):  # noqa: ARG001
+    def urlopen(req, timeout):
         sent.append(json.loads(req.data))
         return Done()
 

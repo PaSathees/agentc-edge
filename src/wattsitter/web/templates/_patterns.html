@@ -36,8 +36,8 @@
   <div class="pt-group-head"><h2 id="pt-day-h">{{ day_title }}</h2>
     <form class="pt-dates" action="/patterns" method="get" hx-get="/patterns" hx-trigger="change">
       {% for k, v in q.items() if k != "day" and v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
-      <label><span class="sr-only">Day</span><input class="pt-date" type="date" name="day" value="{{ day }}" max="{{ today }}" required></label>
-      <button class="sr-only">Show</button>
+      <label><span class="sr">Day</span><input class="pt-date" type="date" name="day" value="{{ day }}" max="{{ today }}" required></label>
+      <button class="sr">Show</button>
     </form>
   </div>
   <div class="pt-cards">
@@ -82,10 +82,10 @@
       <form class="pt-dates" action="/patterns" method="get" hx-get="/patterns" hx-trigger="change">
         {% for k in ("day", "u") if q[k] %}<input type="hidden" name="{{ k }}" value="{{ q[k] }}">{% endfor %}
         <input type="hidden" name="r" value="custom">
-        <label><span class="sr-only">From</span><input class="pt-date" type="date" name="start" value="{{ span.first }}" max="{{ today }}" required></label>
+        <label><span class="sr">From</span><input class="pt-date" type="date" name="start" value="{{ span.first }}" max="{{ today }}" required></label>
         <span class="caption">to</span>
-        <label><span class="sr-only">To</span><input class="pt-date" type="date" name="end" value="{{ span.last }}" max="{{ today }}" required></label>
-        <button class="sr-only">Show</button>
+        <label><span class="sr">To</span><input class="pt-date" type="date" name="end" value="{{ span.last }}" max="{{ today }}" required></label>
+        <button class="sr">Show</button>
       </form>
       {%- endif %}
     </div>

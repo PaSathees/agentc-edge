@@ -18,8 +18,7 @@ from sqlite3 import Connection
 from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
-from wattsitter import learn, readings
-from wattsitter.agent_tools import worth
+from wattsitter import config, learn, readings
 from wattsitter.checks import breaks
 from wattsitter.config import Config, Device
 from wattsitter.devices.base import DAY_SETS, Timer, day_bits, days_words, describe
@@ -138,9 +137,21 @@ def relay(timers: Sequence[Timer], day: date) -> list[bool | None]:
     return out
 
 
-def what_if(energy: Connection, cfg: Config, device: Device, plug: str,
-            timers: Sequence[Timer], change: Change, *, end: datetime) -> WhatIf:  # fmt: skip
-    """Replay the DAYS local days before `end` with and without the change."""
+@dataclass(frozen=True)
+class History:
+    """One plug's DAYS local days of readings before `end`: read once, then shared by every
+    change the Planner weighs on that plug."""
+
+    zone: ZoneInfo
+    first: date  # the first day replayed
+    last: date  # the day of `end`, not replayed
+    watts: dict[date, dict[int, float]]  # day, then minute of the day: watts
+    standby: float  # 0.0 when the readings show no levels
+    in_use: float  # at or above this, someone was using it
+
+
+def history(energy: Connection, cfg: Config, device: Device, plug: str, *,
+            end: datetime) -> History:  # fmt: skip
     zone = ZoneInfo(cfg.tz)
     last = end.astimezone(zone).date()
     first = last - timedelta(days=DAYS)
@@ -153,6 +164,14 @@ def what_if(energy: Connection, cfg: Config, device: Device, plug: str,
     lv = learn.levels([w for _, w in rows])
     standby = lv.standby if lv else 0.0
     in_use = (standby if lv else device.policy.on_w) + device.policy.use_w
+    return History(zone, first, last, dict(watts), standby, in_use)
+
+
+def what_if(h: History, cfg: Config, timers: Sequence[Timer], change: Change) -> WhatIf:
+    """Replay the history's days with and without the change."""
+    zone, first, last, watts = h.zone, h.first, h.last, h.watts
+    start = datetime.combine(first, datetime.min.time(), zone)
+    standby, in_use = h.standby, h.in_use
     after = change.apply(timers)
     saved = added = off_w = 0.0
     off_n = 0  # minutes in the new off time with a reading
@@ -181,7 +200,7 @@ def what_if(energy: Connection, cfg: Config, device: Device, plug: str,
     month = 30 / seen / 1000 if seen else 0.0
     net = (saved - added) * month
     return WhatIf(saved * month, added * month, len(used), seen,
-                  worth(cfg, abs(net), first_off or start, digits=2),
+                  config.worth(cfg, abs(net), first_off or start, digits=2),
                   off_w / off_n if off_n else 0.0, _span(change, timers))  # fmt: skip
 
 
@@ -207,7 +226,7 @@ def check_item(change: Change, *, device: Device, card: Card, timers: Sequence[T
     if device.access != "write":
         return (f"access: {name} is set to {device.access}. A plan item needs write, set by"
                 " the owner in config.toml")  # fmt: skip
-    if runs_always(card):
+    if runs_always(card, device.must_run):
         return f"must run: {name} must always run, so its timers are left alone"
     if change.kind not in KINDS:
         return f"format: a change is one of {', '.join(KINDS)}"
@@ -232,15 +251,6 @@ def ready(result: WhatIf) -> bool:
     """Can the owner just say Do it? Only if it would never have cut real use. Else it is an
     option to talk over in the chat, with no Do it."""
     return result.used_days == 0
-
-
-def check_plan(changes: Sequence[Change]) -> str | None:
-    """Rules for the plan as a whole."""
-    if len(changes) > ITEMS:
-        return f"format: at most {ITEMS} items a week"
-    if len({c.to_json() for c in changes}) < len(changes):
-        return "format: the same change twice"
-    return None
 
 
 def _shape(change: Change, timers: Sequence[Timer], device: Device) -> str | None:

@@ -8,10 +8,10 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from tests.test_app import NOW, client  # noqa: F401 (a fixture)
+from tests.test_app import NOW
 from wattsitter import app as web
 from wattsitter import store
-from wattsitter.watcher import Event
+from wattsitter.signals import Event
 from wattsitter.web import activity
 
 ZONE = ZoneInfo("Asia/Colombo")  # NOW is 07:00 on Mon 2 Nov there; midnight = 18:30 UTC
@@ -48,7 +48,7 @@ def test_each_period_starts_at_local_midnight(period, start):
     assert activity.start_of(period, NOW, ZONE) == start
 
 
-def test_today_crosses_midnight_in_local_time_not_utc(client):  # noqa: F811
+def test_today_crosses_midnight_in_local_time_not_utc(client):
     c, db, _ = client
     call(db, datetime(2026, 11, 1, 18, 20, tzinfo=UTC), "late")  # 23:50 Sunday, local
     call(db, datetime(2026, 11, 1, 18, 40, tzinfo=UTC), "early")  # 00:10 Monday; UTC is Sunday
@@ -63,7 +63,7 @@ def test_today_crosses_midnight_in_local_time_not_utc(client):  # noqa: F811
 # Runs: every call with the same run_id is one run
 
 
-def test_a_run_with_several_calls_is_one_row_with_the_sums(client):  # noqa: F811
+def test_a_run_with_several_calls_is_one_row_with_the_sums(client):
     _, db, _ = client
     for i, ms in enumerate((1100, 1300, 1800)):
         call(db, NOW - timedelta(minutes=10 - i), "event:1", tin=2000, tout=100 * (i + 1),
@@ -74,7 +74,7 @@ def test_a_run_with_several_calls_is_one_row_with_the_sums(client):  # noqa: F81
     assert run.start == NOW - timedelta(minutes=10) and not run.failed
 
 
-def test_null_tokens_and_usd_count_as_zero(client):  # noqa: F811
+def test_null_tokens_and_usd_count_as_zero(client):
     c, db, _ = client
     call(db, NOW - timedelta(minutes=5), "event:1", tin=None, tout=None, usd=None)
     (run,) = activity.load(db, 1, NOW - timedelta(hours=1), NOW).runs
@@ -83,7 +83,7 @@ def test_null_tokens_and_usd_count_as_zero(client):  # noqa: F811
     assert "Haiku · no tokens · 1.2 s · $0" in page
 
 
-def test_no_calls_yet_shows_an_empty_state(client):  # noqa: F811
+def test_no_calls_yet_shows_an_empty_state(client):
     c, _, _ = client
     page = flat(c.get("/activity").text)
     assert "<h1>Logs</h1>" in page and "No runs yet." in page  # L1: no subtitle, no hint
@@ -146,7 +146,7 @@ def test_model_names_read_short(model, label):
     assert activity.short_model(model) == label
 
 
-def test_the_summary_card(client):  # noqa: F811
+def test_the_summary_card(client):
     c, db, _ = client
     call(db, NOW - timedelta(minutes=50), "event:1", tin=1850, tout=120, usd=0.0004, ms=1000)
     call(db, NOW - timedelta(minutes=49), "event:1", tin=2000, tout=200, usd=0.0006, ms=3000)
@@ -174,7 +174,7 @@ def test_the_summary_card(client):  # noqa: F811
     assert page.count('class="cbar"') == 24  # Today: one bar an hour
 
 
-def test_the_cost_bars_are_one_a_day_for_week_and_month(client):  # noqa: F811
+def test_the_cost_bars_are_one_a_day_for_week_and_month(client):
     c, db, _ = client
     call(db, NOW - timedelta(days=1), "y", usd=0.01)
     assert flat(c.get("/activity?period=week").text).count('class="cbar"') == 1  # Monday
@@ -184,7 +184,7 @@ def test_the_cost_bars_are_one_a_day_for_week_and_month(client):  # noqa: F811
     assert "1 Nov</span>" in page and "2 Nov</span>" in page
 
 
-def test_cost_by_model_and_by_agent_with_its_animal(client):  # noqa: F811
+def test_cost_by_model_and_by_agent_with_its_animal(client):
     c, db, _ = client
     call(db, NOW - timedelta(minutes=50), "event:1", usd=0.002)
     call(db, NOW - timedelta(minutes=40), "plan:2026-W45", agent="planner", model=SONNET,
@@ -206,7 +206,7 @@ def test_cost_by_model_and_by_agent_with_its_animal(client):  # noqa: F811
 # The run list
 
 
-def test_each_row_has_its_animal_title_line_and_chip(client):  # noqa: F811
+def test_each_row_has_its_animal_title_line_and_chip(client):
     c, db, _ = client
     call(db, NOW - timedelta(minutes=50), "event:1", tin=5000, tout=900, ms=4200)  # Desk 2
     call(db, NOW - timedelta(minutes=40), "plan:2026-W45", agent="planner", model=SONNET,
@@ -230,7 +230,7 @@ def test_each_row_has_its_animal_title_line_and_chip(client):  # noqa: F811
         assert rows.count(f'aria-label="{animal}"') == n
 
 
-def test_the_housemate_chip_says_what_came_of_it(client):  # noqa: F811
+def test_the_housemate_chip_says_what_came_of_it(client):
     c, db, _ = client
     for i, action in enumerate(("ask", "dropped", "weird")):
         e = Event("left_on", "AA", NOW - timedelta(hours=1), {"minutes": 40, "peak_w": 5.0})
@@ -246,7 +246,7 @@ def test_the_housemate_chip_says_what_came_of_it(client):  # noqa: F811
         assert f"</svg>{chip}</span>" in page
 
 
-def test_a_long_question_is_cut(client):  # noqa: F811
+def test_a_long_question_is_cut(client):
     c, db, _ = client
     blocks = [{"type": "text", "text": "x" * 90}]
     call(db, NOW, "ask:1:0", agent="assistant", prompt={"system": "s", "messages": [
@@ -264,7 +264,7 @@ def test_a_long_question_is_cut(client):  # noqa: F811
     ("sonnet", {"Weekly plan"}),
     ("gpt", set()),
 ])  # fmt: skip
-def test_filters_keep_only_their_runs(client, show, titles):  # noqa: F811
+def test_filters_keep_only_their_runs(client, show, titles):
     c, db, _ = client
     call(db, NOW - timedelta(minutes=50), "event:1")
     store.add_audit(db, site_id=1, at=NOW, actor="agent", action="ask", ref="event:1", detail={})
@@ -281,7 +281,7 @@ def test_filters_keep_only_their_runs(client, show, titles):  # noqa: F811
         assert "No runs match." in page
 
 
-def test_the_list_shows_the_newest_100_runs(client):  # noqa: F811
+def test_the_list_shows_the_newest_100_runs(client):
     c, db, _ = client
     for i in range(102):
         call(db, NOW - timedelta(seconds=i), f"r{i}")
@@ -289,7 +289,7 @@ def test_the_list_shows_the_newest_100_runs(client):  # noqa: F811
     assert page.count('class="row run"') == 100 and "The newest 100 of 102 runs." in page
 
 
-def test_period_links_keep_the_filter_and_mark_the_current_one(client):  # noqa: F811
+def test_period_links_keep_the_filter_and_mark_the_current_one(client):
     c, _, _ = client
     page = flat(c.get("/activity?period=month&show=errors").text)
     assert 'href="/activity?period=month&amp;show=errors" aria-current="true">This month' in page
@@ -300,7 +300,7 @@ def test_period_links_keep_the_filter_and_mark_the_current_one(client):  # noqa:
 # Outages: the hub could not do its work
 
 
-def test_two_failed_calls_in_a_row_are_an_ai_outage(client):  # noqa: F811
+def test_two_failed_calls_in_a_row_are_an_ai_outage(client):
     c, db, _ = client
     t0 = NOW - timedelta(hours=5)
     failed(db, t0 - timedelta(hours=1), "a")  # one alone: a blip, not an outage
@@ -318,7 +318,7 @@ def test_two_failed_calls_in_a_row_are_an_ai_outage(client):  # noqa: F811
     assert 'data-stat="offline"><span class="caption">offline</span><b class="num">4 h 28' in page
 
 
-def test_an_ai_outage_still_going_runs_to_now(client):  # noqa: F811
+def test_an_ai_outage_still_going_runs_to_now(client):
     c, db, _ = client
     failed(db, NOW - timedelta(minutes=20), "a")
     failed(db, NOW - timedelta(minutes=10), "b")
@@ -337,7 +337,7 @@ def energy_path(c):
     return web.app.dependency_overrides[web.settings]().energy_db
 
 
-def test_lost_contact_and_logger_stopped_last_until_readings_come_back(client):  # noqa: F811
+def test_lost_contact_and_logger_stopped_last_until_readings_come_back(client):
     c, db, _ = client
     lost, stop = NOW - timedelta(hours=4), NOW - timedelta(hours=2)
     store.add_event(db, site_id=1, event=Event("no_contact", None, lost, {"plugs": 4}), dedupe="n")
@@ -373,7 +373,7 @@ def test_offline_time_joins_overlaps_and_clips_to_the_period():
     assert activity.offline(still, NOW - 6 * h, NOW) == h
 
 
-def test_without_energy_db_hub_outages_run_to_now(client, tmp_path):  # noqa: F811
+def test_without_energy_db_hub_outages_run_to_now(client, tmp_path):
     _, db, _ = client
     store.add_event(db, site_id=1, event=Event("no_contact", None, NOW, {"plugs": 4}), dedupe="n")
     (out,) = activity.load(db, 1, NOW - timedelta(hours=1), NOW, energy=tmp_path / "no.db").outages
@@ -383,7 +383,7 @@ def test_without_energy_db_hub_outages_run_to_now(client, tmp_path):  # noqa: F8
 # The run page
 
 
-def test_the_run_page_shows_each_call(client):  # noqa: F811
+def test_the_run_page_shows_each_call(client):
     c, db, _ = client
     out = [{"type": "text", "text": "Look at <the> week."},
            {"type": "tool_use", "name": "usual_week", "input": {"plug": "Plug-1"}}]  # fmt: skip
@@ -416,7 +416,7 @@ def test_the_run_page_shows_each_call(client):  # noqa: F811
     assert "Failed after 30 s. No output." in page
 
 
-def test_the_run_page_of_a_question_and_its_old_style_prompt(client):  # noqa: F811
+def test_the_run_page_of_a_question_and_its_old_style_prompt(client):
     c, db, _ = client
     call(db, NOW, "ask:1:0", agent="assistant", prompt={"system": "s", "messages": []},
          output='[{"type": "thinking", "thinking": "hidden"}]')  # fmt: skip
@@ -425,7 +425,7 @@ def test_the_run_page_of_a_question_and_its_old_style_prompt(client):  # noqa: F
     assert "(nothing new)" in page and "(no text)" in page
 
 
-def test_an_unknown_run_or_outage_is_not_found(client):  # noqa: F811
+def test_an_unknown_run_or_outage_is_not_found(client):
     c, _, _ = client
     assert c.get("/activity/runs/nope").status_code == 404
     assert c.get("/activity/outages/ai-1").status_code == 404
@@ -437,7 +437,7 @@ def test_an_unknown_run_or_outage_is_not_found(client):  # noqa: F811
 # The outage page
 
 
-def test_the_ai_outage_page(client):  # noqa: F811
+def test_the_ai_outage_page(client):
     c, db, _ = client
     t0 = NOW - timedelta(hours=5)
     for m in (0, 15):
@@ -453,7 +453,7 @@ def test_the_ai_outage_page(client):  # noqa: F811
     assert '<a href="/activity/runs/event%3A1">' in page and "AI back" in page
 
 
-def test_the_hub_outage_page(client):  # noqa: F811
+def test_the_hub_outage_page(client):
     c, db, _ = client
     store.add_event(db, site_id=1, event=Event("no_contact", None, NOW - timedelta(hours=1),
                                                {"plugs": 4}), dedupe="n")  # fmt: skip
@@ -470,7 +470,7 @@ def test_the_hub_outage_page(client):  # noqa: F811
 # From the code review: odd but possible stored data
 
 
-def test_the_outage_page_lists_only_its_own_failed_calls_within_one_second(client):  # noqa: F811
+def test_the_outage_page_lists_only_its_own_failed_calls_within_one_second(client):
     c, db, _ = client
     t = NOW - timedelta(hours=1)
     call(db, t + timedelta(milliseconds=200), "setup:1:0", agent="setup")  # worked
@@ -487,7 +487,7 @@ def test_the_outage_page_lists_only_its_own_failed_calls_within_one_second(clien
     assert c.get("/activity/outages/ai-99999").status_code == 404
 
 
-def test_a_call_with_no_time_counts_as_0_ms(client):  # noqa: F811
+def test_a_call_with_no_time_counts_as_0_ms(client):
     c, db, _ = client
     cid = call(db, NOW - timedelta(minutes=5), "event:1")
     db.execute("UPDATE llm_calls SET latency_ms = NULL WHERE id = ?", (cid,))
@@ -495,7 +495,7 @@ def test_a_call_with_no_time_counts_as_0_ms(client):  # noqa: F811
     assert "Haiku · 1.1 k tok · 0 ms · $0.001" in flat(c.get("/activity").text)
 
 
-def test_odd_prompts_and_outputs_still_show(client):  # noqa: F811
+def test_odd_prompts_and_outputs_still_show(client):
     c, db, _ = client
     cid = call(db, NOW - timedelta(minutes=5), "ask:9:0", agent="assistant",
                output='{"not": "a list"}')  # fmt: skip
@@ -514,7 +514,7 @@ def test_odd_prompts_and_outputs_still_show(client):  # noqa: F811
     assert '<span class="k">&#34;src&#34;</span>: <span class="s">&#34;x&#34;</span>' in page
 
 
-def test_a_hub_outage_from_long_ago_still_counts_while_it_goes_on(client):  # noqa: F811
+def test_a_hub_outage_from_long_ago_still_counts_while_it_goes_on(client):
     c, db, _ = client
     old = Event("logger_stopped", None, NOW - timedelta(days=10), {"minutes": 20})
     store.add_event(db, site_id=1, event=old, dedupe="s")
@@ -523,7 +523,7 @@ def test_a_hub_outage_from_long_ago_still_counts_while_it_goes_on(client):  # no
     assert 'data-stat="offline"><span class="caption">offline</span><b class="num">7 h' in page
 
 
-def test_by_agent_counts_a_run_that_began_before_the_period(client):  # noqa: F811
+def test_by_agent_counts_a_run_that_began_before_the_period(client):
     c, db, _ = client
     call(db, datetime(2026, 11, 1, 18, 29, tzinfo=UTC), "ask:1:0", agent="assistant")  # 23:59
     call(db, datetime(2026, 11, 1, 18, 31, tzinfo=UTC), "ask:1:0", agent="assistant", usd=0.002)
@@ -534,7 +534,7 @@ def test_by_agent_counts_a_run_that_began_before_the_period(client):  # noqa: F8
     assert "No runs yet." in page
 
 
-def test_a_run_that_failed_then_worked_says_so_and_a_slash_in_its_id_links(client):  # noqa: F811
+def test_a_run_that_failed_then_worked_says_so_and_a_slash_in_its_id_links(client):
     c, db, _ = client
     failed(db, NOW - timedelta(minutes=3), "eval/x:1", agent="setup")
     call(db, NOW - timedelta(minutes=2), "eval/x:1", agent="setup")
@@ -551,7 +551,7 @@ def test_a_week_starts_on_monday_and_says_its_dates_in_words():
     assert activity.span_words(start, thu, ZONE) == "Mon 2 Nov to Thu 5 Nov"
 
 
-def test_ignore_reads_ignored(client):  # noqa: F811
+def test_ignore_reads_ignored(client):
     c, db, _ = client
     call(db, NOW - timedelta(minutes=10), "event:5")
     store.add_audit(db, site_id=1, at=NOW, actor="agent", action="ignore", ref="event:5",

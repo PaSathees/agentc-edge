@@ -1,6 +1,7 @@
 # Wattsitter, the whole system: `docker compose up -d`. Setup: docs/setup.md.
-# Host network, so the app reaches the plugs and the phone reaches the app on the home
-# network as it is. Data in ./data (or WATTSITTER_DATA_DIR in .env); settings in .env.
+# The app is on the host network, so it reaches the plugs and the phone reaches it on the
+# home network as it is. ntfy is not: see its note. Data in ./data (or WATTSITTER_DATA_DIR in
+# .env); settings in .env.
 
 x-wattsitter: &wattsitter
   build: .
@@ -10,6 +11,10 @@ x-wattsitter: &wattsitter
   user: "${WATTSITTER_UID:-1000}:${WATTSITTER_GID:-1000}"  # the files in ./data stay yours
   cap_drop: [ALL]  # no extra Linux powers: the app needs none (SECURITY.md)
   security_opt: [no-new-privileges:true]
+  read_only: true  # the image cannot change; the app writes only to /data
+  tmpfs: [/tmp]
+  mem_limit: 1g  # the hub has little memory: one runaway service cannot take it all
+  pids_limit: 128
   env_file: [{path: .env, required: false}]
   volumes:
     - type: bind  # config.toml must exist first: else Docker would make an empty folder
@@ -31,17 +36,25 @@ services:
   web:  # the inbox and the phone's taps, on port 8765
     <<: *wattsitter
     # --no-proxy-headers: the app sees who really connected, so a Tailscale login header
-    # counts only when it comes from Tailscale Serve on the hub itself (web/login.py)
+    # counts only when it comes from Tailscale Serve on the hub itself (web/login.py).
+    # --no-access-log: the phone's button links hold tokens, kept out of `docker logs`.
     entrypoint: ["uvicorn", "wattsitter.app:app", "--host", "0.0.0.0", "--port", "8765",
-                 "--no-proxy-headers"]
+                 "--no-proxy-headers", "--no-access-log"]
 
   ntfy:  # push messages to the phone, on port 8090; iOS gets only a message id via ntfy.sh
-    image: binwiederhier/ntfy:v2.38.1  # 2.22.0 fixed a critical hole (SECURITY.md)
-    network_mode: host
+    # 2.22.0 fixed a critical hole (SECURITY.md); pinned by digest, Dependabot updates it
+    image: binwiederhier/ntfy:v2.38.1@sha256:038da2be5e668fee6d36a62884eea48975e1b71c29a56964e5298c1b9165a573
+    # Its own network, not the host's: the web app trusts a Tailscale login header from the
+    # hub's own 127.0.0.1, and a hole in ntfy must not reach it there (SECURITY.md S17).
+    ports: ["8090:8090"]
     restart: unless-stopped
     user: "${WATTSITTER_UID:-1000}:${WATTSITTER_GID:-1000}"
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 256m
+    pids_limit: 64
     environment:  # only what ntfy needs: never the whole .env, which holds the API key
       WATTSITTER_HUB: "${WATTSITTER_HUB:-}"
       NTFY_LISTEN_HTTP: ":8090"

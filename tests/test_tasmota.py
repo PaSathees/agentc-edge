@@ -2,8 +2,24 @@ from datetime import UTC, datetime
 
 import pytest
 
+from tests.fake_tasmota import FakePlug
+from wattsitter import logger
 from wattsitter.devices.base import PlugError, PlugRule, Timer
 from wattsitter.devices.tasmota import TasmotaPlug
+
+
+def test_a_plug_that_redirects_is_not_followed(plug):
+    """S21: a device posing as a plug cannot send the hub to another address."""
+    other = FakePlug()
+    other.start()
+    try:
+        plug.redirect = f"http://{other.ip}/cm?cmnd=Status%200"
+        with pytest.raises(PlugError, match="302"):
+            TasmotaPlug(plug.ip).info()
+        assert other.commands == []
+        assert logger.read_relay(plug.ip) is None and other.commands == []
+    finally:
+        other.stop()
 
 
 def test_reads_mac(plug):

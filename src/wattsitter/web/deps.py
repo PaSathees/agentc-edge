@@ -3,11 +3,12 @@ request, the clock and the model. Tests swap them with `app.dependency_overrides
 
 import hashlib
 import os
+import threading
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from sqlite3 import Connection
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import quote, urlparse
 
 import anthropic
@@ -21,6 +22,10 @@ from wattsitter.devices.tasmota import TasmotaPlug
 from wattsitter.llm import StepSend
 from wattsitter.notify import Publish
 from wattsitter.web import icons
+
+# One tap's read-and-act at a time across the app (Do it, the chats' drafts): a double tap
+# must not send a change twice
+ONE_TAP = threading.Lock()
 
 WEB = Path(__file__).parent
 STARTED = datetime.now(UTC)  # when this web app started: Settings shows how long it is up
@@ -110,6 +115,26 @@ def database(cfg: Annotated[Config, Depends(settings)]) -> Iterator[tuple[Connec
         db.close()
 
 
+def mac_of(cfg: Config, db: Connection, site: int, plug: str) -> str:
+    """The MAC of a plug in config.toml that the app has reached; else 404."""
+    if plug not in cfg.plugs or (mac := store.plug_macs(db, site_id=site).get(plug)) is None:
+        raise HTTPException(404, f"No plug {plug} seen yet")
+    return mac
+
+
+def require(key: str, tok: str, *parts: object) -> None:
+    """A form's token must be this hub's, for this purpose: else 403 and nothing changes."""
+    if not notify.valid(key, tok, *parts):
+        raise HTTPException(403, "Not a form from this hub")
+
+
+def from_here(request: Request) -> bool:
+    """Did this GET come from the hub's own pages, or a typed address? The browser says so in
+    Sec-Fetch-Site. A link on another site says "cross-site": a GET that writes then changes
+    nothing (S22). An old browser sends no header, so it counts as here."""
+    return request.headers.get("sec-fetch-site", "none") in ("same-origin", "none")
+
+
 def clock() -> datetime:
     return datetime.now(UTC)
 
@@ -143,6 +168,9 @@ Say = Annotated[Publish | None, Depends(publisher)]
 Db = Annotated[tuple[Connection, int], Depends(database)]
 Model = Annotated[StepSend | None, Depends(stepper)]
 Tok = Annotated[str, Form()]
+Field = Annotated[str, Form()]  # any other form field
+OnOff = Annotated[Literal["on", "off"], Form()]  # a switch: anything else is a 422
+NEEDS_LOGIN = "Set a login in .env first: WATTSITTER_PASSWORD or WATTSITTER_TAILSCALE_USER."
 Connect = Annotated[Callable[[str], Plug], Depends(connect)]
 
 

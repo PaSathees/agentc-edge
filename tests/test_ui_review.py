@@ -5,10 +5,8 @@ from datetime import timedelta
 import pytest
 
 from tests import test_plan_web as plan_t
-from tests.test_actions_web import live  # noqa: F401 (the fixture)
 from tests.test_activity import flat
-from tests.test_app import KEY, NOW, client  # noqa: F401 (the fixture)
-from tests.test_plan_web import home  # noqa: F401 (the fixture)
+from tests.test_app import KEY, NOW
 from wattsitter import notify, store
 from wattsitter.web import deps, story
 
@@ -26,7 +24,7 @@ def bars(page):
     return tabs, side
 
 
-def test_five_places_in_order_each_with_its_agents_badge(client):  # noqa: F811
+def test_five_places_in_order_each_with_its_agents_badge(client):
     c, _, _ = client
     tabs, side = bars(flat(c.get("/").text))
     for nav, cls in ((tabs, "tab"), (side, "nav")):
@@ -39,21 +37,21 @@ def test_five_places_in_order_each_with_its_agents_badge(client):  # noqa: F811
                 assert f'aria-hidden="true" data-who="{agent}"' in link
 
 
-def test_logs_sit_in_the_top_bar_and_at_the_sidebars_foot(client):  # noqa: F811
+def test_logs_sit_in_the_top_bar_and_at_the_sidebars_foot(client):
     c, _, _ = client
     page = flat(c.get("/").text)
-    assert '<a class="logs" href="/activity" aria-label="Logs">' in page
+    assert '<a class="top-ic logs" href="/activity" aria-label="Logs">' in page
     _, side = bars(page)
     assert side.split('class="nav nav-end"')[1].count("</a>") == 2  # Logs, then Settings
     assert 'href="/activity">' in side.split('class="nav nav-end"')[1] and "Logs</a>" in side
     logs = flat(c.get("/activity").text)
-    assert '<a class="logs" href="/activity" aria-label="Logs" aria-current="page">' in logs
+    assert '<a class="top-ic logs" href="/activity" aria-label="Logs" aria-current="page">' in logs
     tabs, _ = bars(logs)
     assert "aria-current" not in tabs  # Logs is no tab
 
 
 @pytest.mark.parametrize(("path", "here"), [("/patterns", "/patterns"), ("/settings", None)])
-def test_the_current_place_is_marked_once(client, path, here):  # noqa: F811
+def test_the_current_place_is_marked_once(client, path, here):
     c, _, _ = client
     tabs, _ = bars(flat(c.get(path).text))
     if here:
@@ -62,7 +60,7 @@ def test_the_current_place_is_marked_once(client, path, here):  # noqa: F811
         assert "aria-current" not in tabs  # Settings is the gear, not a tab
 
 
-def test_patterns_is_a_place_not_a_card_on_home(client):  # noqa: F811
+def test_patterns_is_a_place_not_a_card_on_home(client):
     c, _, _ = client
     page = flat(c.get("/").text)
     assert page.split("<main>")[1].split("</main>")[0].count('href="/patterns"') == 0
@@ -76,7 +74,7 @@ def section(page, label):
     return page.split(f'aria-label="{label}"')[1].split("</section>")[0]
 
 
-def test_the_goal_bar_carries_the_numbers_and_marks_the_part_over(home):  # noqa: F811
+def test_the_goal_bar_carries_the_numbers_and_marks_the_part_over(home):
     c, db, _, _ = home
     plan_t.heading(db)  # 29.7 kg used of 60, heading to 63.6
     card = flat(c.get("/").text).split('class="card summary pane"')[1].split("</a>")[0]
@@ -89,14 +87,14 @@ def test_the_goal_bar_carries_the_numbers_and_marks_the_part_over(home):  # noqa
     assert '<b class="num over-at">63.6</b>' in card  # where it heads, at the end
 
 
-def test_no_over_part_under_the_goal(home):  # noqa: F811
+def test_no_over_part_under_the_goal(home):
     c, db, _, _ = home
     plan_t.heading(db, goal=70.0)
     card = flat(c.get("/").text).split('class="card summary pane"')[1].split("</a>")[0]
     assert 'class="over"' not in card and "over-at" not in card
 
 
-def test_actions_list_only_an_agents_switch_off_with_who_when_and_an_undo_icon(client):  # noqa: F811
+def test_actions_list_only_an_agents_switch_off_with_who_when_and_an_undo_icon(client):
     c, db, _ = client
     db.execute("UPDATE questions SET status = 'answered'")
     for m, why in ((50, "devices"), (40, "question:1"), (30, "ask:3")):
@@ -113,13 +111,13 @@ def test_actions_list_only_an_agents_switch_off_with_who_when_and_an_undo_icon(c
     assert page.index('aria-label="Housemate"') < page.index('aria-label="Actions"')
 
 
-def test_no_actions_section_when_nothing_can_be_put_back(client):  # noqa: F811
+def test_no_actions_section_when_nothing_can_be_put_back(client):
     c, _, _ = client
     assert 'aria-label="Actions"' not in c.get("/").text
 
 
-def test_an_agents_switch_off_saves_its_watts_while_off_at_most_eight_hours(client):  # noqa: F811
-    from tests.test_home import add_readings, cfg_of  # noqa: PLC0415
+def test_an_agents_switch_off_saves_its_watts_while_off_at_most_eight_hours(client):
+    from tests.test_home import add_readings, cfg_of
 
     c, db, _ = client
     offs = (("question:1", 20, None), ("ask:2", 6, 5.5), ("devices", 4, None))  # h ago, back
@@ -141,8 +139,8 @@ def test_an_agents_switch_off_saves_its_watts_while_off_at_most_eight_hours(clie
     assert off == [("question:1", 800.0), ("ask:2", 50.0), ("devices", 400.0)]
 
 
-def test_a_switch_off_with_no_readings_saves_nothing(client):  # noqa: F811
-    from tests.test_home import cfg_of  # noqa: PLC0415
+def test_a_switch_off_with_no_readings_saves_nothing(client):
+    from tests.test_home import cfg_of
 
     c, db, _ = client
     store.add_audit(
@@ -162,7 +160,7 @@ def test_a_switch_off_with_no_readings_saves_nothing(client):  # noqa: F811
 # A tap shows a toast in place (UI review): the page redraws itself, nothing moves
 
 
-def test_an_answer_on_home_comes_back_to_home_with_a_signed_toast(client):  # noqa: F811
+def test_an_answer_on_home_comes_back_to_home_with_a_signed_toast(client):
     c, _, _ = client
     r = c.post(f"/answer/1/2/{notify.token(KEY, 1, 2)}", follow_redirects=False,
                headers={"HX-Request": "true", "HX-Current-URL": "http://hub/"})  # fmt: skip
@@ -173,7 +171,7 @@ def test_an_answer_on_home_comes_back_to_home_with_a_signed_toast(client):  # no
     assert 'class="toast' not in forged  # a link cannot put words on the page
 
 
-def test_a_tap_from_the_phone_still_opens_the_done_page(client):  # noqa: F811
+def test_a_tap_from_the_phone_still_opens_the_done_page(client):
     c, _, _ = client
     r = c.post(f"/answer/1/2/{notify.token(KEY, 1, 2)}", follow_redirects=False)
     assert r.status_code == 200 and "Back to the inbox" in r.text
@@ -183,7 +181,7 @@ CAME = [("http://hub/", "/?said="), ("http://hub/plan", "/plan?said="), (None, "
 
 
 @pytest.mark.parametrize(("came", "back"), CAME)
-def test_a_plan_tap_goes_back_where_it_came_from(home, came, back):  # noqa: F811
+def test_a_plan_tap_goes_back_where_it_came_from(home, came, back):
     c, *_ = home
     headers = {"HX-Request": "true", "HX-Current-URL": came} if came else {}
     r = c.post("/plan/3/not_now", data={"tok": notify.token(KEY, "plan", 3, "not_now")},
@@ -191,7 +189,7 @@ def test_a_plan_tap_goes_back_where_it_came_from(home, came, back):  # noqa: F81
     assert r.status_code == 303 and r.headers["location"].startswith(back)
 
 
-def test_home_and_plan_buttons_post_in_the_background_and_redraw_main(client):  # noqa: F811
+def test_home_and_plan_buttons_post_in_the_background_and_redraw_main(client):
     for page in ("inbox.html", "plan.html"):
         text = (WEB / "templates" / page).read_text()
         assert 'hx-target="main" hx-select="main" hx-swap="outerHTML show:none"' in text
@@ -200,7 +198,7 @@ def test_home_and_plan_buttons_post_in_the_background_and_redraw_main(client):  
     assert 'action="{{ q.why }}" hx-boost' not in inbox  # Why? opens a chat: a real page
 
 
-def test_all_quiet_says_what_the_housemate_does(client):  # noqa: F811
+def test_all_quiet_says_what_the_housemate_does(client):
     c, db, _ = client
     db.execute("UPDATE questions SET status = 'answered'")
     db.commit()
@@ -209,7 +207,7 @@ def test_all_quiet_says_what_the_housemate_does(client):  # noqa: F811
             "comes up.") in quiet  # fmt: skip
 
 
-def test_notes_are_one_line_with_a_chip_and_see_in_logs(client):  # noqa: F811
+def test_notes_are_one_line_with_a_chip_and_see_in_logs(client):
     c, db, _ = client
     store.add_audit(
         db,

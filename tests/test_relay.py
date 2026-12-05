@@ -11,8 +11,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from tests.fake_tasmota import FakePlug
-from tests.test_agent_tools import tools  # noqa: F401 (the fixture)
-from tests.test_app import NOW, client  # noqa: F401 (the fixture)
+from tests.test_app import NOW
 from wattsitter import app as web
 from wattsitter import logger, readings, store
 from wattsitter.web import devices
@@ -103,7 +102,9 @@ def test_relays_come_from_the_newest_round(tmp_path):
 def test_an_energy_db_from_before_the_column_has_no_relays(tmp_path):
     path = tmp_path / "energy.db"
     with sqlite3.connect(path) as db:
-        db.execute("CREATE TABLE readings (ts_utc, plug, power_w, error)")
+        db.execute(
+            "CREATE TABLE readings (ts_utc, plug, power_w, error, PRIMARY KEY (ts_utc, plug))"
+        )
     assert readings.relays(readings.connect(path), since=NOW) == {}
 
 
@@ -134,7 +135,7 @@ def flat(text: str) -> str:
     return " ".join(text.split())
 
 
-def test_a_device_on_at_0_w_shows_standby_not_off(client):  # noqa: F811
+def test_a_device_on_at_0_w_shows_standby_not_off(client):
     c, _, _ = client
     relay_reading(0.0, 1)
     rows = flat(c.get("/setup").text)
@@ -142,19 +143,19 @@ def test_a_device_on_at_0_w_shows_standby_not_off(client):  # noqa: F811
     assert 'aria-label="standby"' in flat(c.get("/devices/Plug-1").text)
 
 
-def test_a_relay_off_shows_off(client):  # noqa: F811
+def test_a_relay_off_shows_off(client):
     c, _, _ = client
     relay_reading(0.0, 0)
     assert 'aria-label="off"' in flat(c.get("/setup").text)
 
 
-def test_each_row_shows_the_plugs_own_name(client):  # noqa: F811
+def test_each_row_shows_the_plugs_own_name(client):
     c, _, _ = client
     rows = flat(c.get("/setup").text)
     assert '<span class="plug-id">Plug-1</span>' in rows
 
 
-def test_home_lists_a_device_on_at_0_w_as_on_now_in_standby(client):  # noqa: F811
+def test_home_lists_a_device_on_at_0_w_as_on_now_in_standby(client):
     c, db, _ = client
     store.plug_seen(db, site_id=1, mac="BB", name="Plug-2", ip="192.0.2.12", timers_on=True,
                     now=NOW)  # fmt: skip
@@ -168,7 +169,7 @@ def test_home_lists_a_device_on_at_0_w_as_on_now_in_standby(client):  # noqa: F8
 # --- the Assistant's and the housemate's view
 
 
-def test_house_now_says_on_off_and_standby_from_the_relay(tools):  # noqa: F811
+def test_house_now_says_on_off_and_standby_from_the_relay(tools):
     db = sqlite3.connect(tools.energy.execute("PRAGMA database_list").fetchone()[2])
     db.execute("ALTER TABLE readings ADD COLUMN relay INTEGER")
     db.execute("UPDATE readings SET relay = 1 WHERE plug = 'Plug-1'")

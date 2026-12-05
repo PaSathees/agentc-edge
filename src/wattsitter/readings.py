@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 QUARTER = timedelta(minutes=15)
+MAX_GAP = timedelta(minutes=5)  # a longer gap in readings restarts the count
 STANDBY_W = 1.0  # a relay on under this is standby; with no relay known, this or more is on
 
 
@@ -150,3 +151,17 @@ def house_power(
              GROUP BY b ORDER BY b"""
     rows = db.execute(sql, (secs, *utc_bounds(start, end)))
     return [(datetime.fromtimestamp(b * secs, UTC), w) for b, w in rows]
+
+
+def used_kwh(energy: sqlite3.Connection, plug: str, start: datetime, end: datetime) -> float:
+    """kWh a plug drew from start to end, from its minute readings (gaps over 5 min skipped)."""
+    rows = power(energy, plug=plug, start=start, end=end)
+    return sum(w * min(_next(rows, i, end) - at, MAX_GAP).total_seconds()
+               for i, (at, w) in enumerate(rows)) / 3600 / 1000  # fmt: skip
+
+
+def _next(rows: list[tuple[datetime, float]], i: int, end: datetime) -> datetime:
+    """When reading i stops counting: the next reading, else a minute later (but not past end)."""
+    if i + 1 < len(rows):
+        return rows[i + 1][0]
+    return min(rows[i][0] + timedelta(minutes=1), end.astimezone(UTC))

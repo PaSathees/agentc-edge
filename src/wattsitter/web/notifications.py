@@ -16,8 +16,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from wattsitter import jobs, notify, prefs, store
 from wattsitter.store import Notice
-from wattsitter.web import home, login
-from wattsitter.web.deps import Cfg, Db, Now, Secret, Shell, Tok, pages
+from wattsitter.web import fmt, home, login
+from wattsitter.web.deps import Cfg, Db, Now, Secret, Shell, Tok, pages, require
 
 router = APIRouter()
 SHOW = {"all": "All", "ask": "Needs you", "alert": "Alerts", "plan": "Plan"}  # the filters
@@ -29,7 +29,7 @@ def notifications(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db,
                   show: str = "all") -> HTMLResponse:  # fmt: skip
     db, site = data
     show = show if show in SHOW else "all"
-    zone, devices = ZoneInfo(cfg.tz), home.looks(cfg, db, site)
+    zone, devices = ZoneInfo(cfg.tz), fmt.looks(cfg, db, site)
     notes_push = bool(cfg.owner) and prefs.push_on(db, site_id=site, kind="note")
     found = store.notices(db, site_id=site, now=now, kind=None if show == "all" else show)
     today = now.astimezone(zone).date()
@@ -51,7 +51,7 @@ def row(db: Connection, n: Notice, devices: dict[str, dict[str, str]], key: str,
     device = devices.get(n.mac or "", {})
     item = {**device, "id": n.id, "kind": n.kind, "agent": n.agent, "unread": n.read is None,
             "title": n.title or device.get("name", "Home"), "text": n.text,
-            "at": home.since(n.at, now, zone), "via": via(n, notes_push),
+            "at": fmt.since(n.at, now, zone), "via": via(n, notes_push),
             "href": notify.read_url("", key, [n.id]), "choices": [], "picked": ""}  # fmt: skip
     if n.kind == "ask":
         q = store.get_question(db, question_id=int(n.ref.partition(":")[2]))
@@ -87,8 +87,7 @@ def closed(db: Connection, n: Notice) -> str:
 @router.post("/notifications/read", dependencies=[login.Owner])
 def read_all(tok: Tok, key: Secret, now: Now, data: Db) -> RedirectResponse:
     """Mark all read."""
-    if not notify.valid(key, tok, "notices"):
-        raise HTTPException(403, "Not a form from this hub")
+    require(key, tok, "notices")
     db, site = data
     store.read_notices(db, site_id=site, now=now)
     return RedirectResponse("/notifications", status_code=303)

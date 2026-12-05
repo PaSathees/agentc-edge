@@ -92,11 +92,11 @@ Then `docker compose up -d`. Once a day the inbox shows the month against the go
 
 ## 9. Let it switch a device (optional)
 
-At first Wattsitter only asks and records your answers (shadow mode). To let a tap on "Switch off" or on a timer really change a device:
+At first Wattsitter only asks and records your answers (watch-only mode). To let a tap on "Switch off" or on a timer really change a device:
 
 1. In `config.toml`, set that device's `access = "write"`. Start with one that is safe to switch off, like a TV box.
 2. Set a login in `.env` (`WATTSITTER_PASSWORD`, or `WATTSITTER_TAILSCALE_USER`), then `docker compose up -d`.
-3. On the Devices page, tap **Turn shadow mode off**.
+3. On the Devices page, tap **Turn watch-only mode off**.
 
 The Devices page then shows each such device's state with a **Switch off** or **Switch on** button, and every plug's power and timers. Each switch off is read back from the plug and kept in the history. For a day, the inbox and the phone's "Done" message have a **Switch back on** button. A timer goes in two free slots of 9 to 16 (slots 1 to 8 stay yours; a disabled timer in 9 to 16 may be reused), the "on" timer first, each read back; if any step fails, the old timers are put back. A plug is changed at most 4 times a day, and a device that must always run (a fridge, a router) is never switched off.
 
@@ -144,7 +144,7 @@ Run `docker compose up -d`, then `wattsitter ping` again. In the ntfy app, subsc
 - On iPhone, ntfy.sh only relays a message id to wake the app; the text comes from the hub.
 - The housemate's prompts never contain IP or MAC addresses. ntfy never sees your API key, the secret or your readings: it has its own folder.
 - The full threat model and the findings are in [SECURITY.md](../SECURITY.md).
-- A plug changes only after your tap, only for a device set to `write`, with shadow mode off and a login set (step 9).
+- A plug changes only after your tap, only for a device set to `write`, with watch-only mode off and a login set (step 9).
 - Tailscale Serve tells the app who you are, and the app trusts that only from the hub itself. Never put another proxy in front of the app on the hub: it would be trusted too.
 
 ## If something is wrong

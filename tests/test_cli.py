@@ -9,11 +9,11 @@ import pytest
 
 from tests.desk import START, desk, night
 from tests.fake_tasmota import FakePlug
-from wattsitter import cli, config, jobs, notify, owner, store, watcher, words
+from wattsitter import cli, config, jobs, notify, owner, signals, store, words
 from wattsitter.devices import tasmota
 from wattsitter.owner import Decision
 from wattsitter.policy import Policy
-from wattsitter.watcher import Event
+from wattsitter.signals import Event
 
 COLOMBO = ZoneInfo("Asia/Colombo")
 AT = datetime(2026, 11, 3, 1, 0, tzinfo=COLOMBO)  # Tuesday 01:00 local
@@ -92,7 +92,10 @@ def write_energy_db(path, plug, days, watts=None, end=None):
         rows.append((ts.isoformat(), plug, w, n * 0.001, None))
     db = sqlite3.connect(path)
     with db:
-        db.execute("CREATE TABLE readings (ts_utc, plug, power_w, total_kwh, error)")
+        db.execute(
+            "CREATE TABLE readings (ts_utc, plug, power_w, total_kwh, error,"
+            " PRIMARY KEY (ts_utc, plug))"
+        )
         db.executemany("INSERT INTO readings VALUES (?, ?, ?, ?, ?)", rows)
     db.close()
 
@@ -241,7 +244,10 @@ def desk_till_yesterday(tmp_path):
     rows = [((at + shift).isoformat(), "Plug-1", w, 0.0, None) for at, w in desk(waste=(13,))]
     db = sqlite3.connect(tmp_path / "energy.db")
     with db:
-        db.execute("CREATE TABLE readings (ts_utc, plug, power_w, total_kwh, error)")
+        db.execute(
+            "CREATE TABLE readings (ts_utc, plug, power_w, total_kwh, error,"
+            " PRIMARY KEY (ts_utc, plug))"
+        )
         db.executemany("INSERT INTO readings VALUES (?, ?, ?, ?, ?)", rows)
     db.close()
     return night(13).start + shift
@@ -254,7 +260,7 @@ def asked(cfg, capsys, tmp_path):
     app = store.connect(tmp_path / "app.db")
     left_on = Event("left_on", "AA:00:00:00:00:01", start, {"minutes": 40, "peak_w": 30.0})
     store.add_event(
-        app, site_id=1, event=left_on, dedupe=watcher.dedupe_key(left_on, tz="Asia/Colombo")
+        app, site_id=1, event=left_on, dedupe=signals.dedupe_key(left_on, tz="Asia/Colombo")
     )
     return run(cfg, capsys, "watch", step=decides("ask"))
 
@@ -312,7 +318,7 @@ def test_a_that_is_normal_answer_saves_a_habit(cfg, capsys, tmp_path):
     assert run(cfg, capsys, "questions")[1] == "No open questions.\n"
 
 
-def test_a_switch_off_answer_is_only_recorded_in_shadow_mode(cfg, capsys, tmp_path):
+def test_a_switch_off_answer_is_only_recorded_in_watch_only_mode(cfg, capsys, tmp_path):
     asked(cfg, capsys, tmp_path)
     assert run(cfg, capsys, "answer", "1", "1") == (
         0, "Recorded: switch Desk 2 off. Desk 2 is set to advice, so nothing was sent. To let me"

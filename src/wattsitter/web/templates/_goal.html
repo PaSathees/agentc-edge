@@ -1,5 +1,5 @@
 {#- The month against the goal (H1), on Home and the Plan: the head names the state; used,
-    the goal and where it heads sit on the bar. Takes home.goal_view(). -#}
+    the goal and where it heads sit on the bar. Takes fmt.goal_view(). -#}
 {% macro goal_bar(month) %}
   {#- H1: the numbers sit on the bar; the head only names the month's state -#}
   <span class="goal-head"><span class="caption of">This month, kg CO2e</span><span class="risk {{ month.state | replace(' ', '-') }}">{{ month.state | capitalize }}</span></span>

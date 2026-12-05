@@ -4,8 +4,9 @@ from datetime import timedelta
 
 import pytest
 
-from tests.test_agent_tools import CFG, NOW, tools  # noqa: F401 (tools is a fixture)
-from wattsitter import setup, store
+from tests.test_agent_tools import CFG, NOW
+from wattsitter import store
+from wattsitter.agents import setup
 from wattsitter.config import Budget
 from wattsitter.house import Card, Habit
 from wattsitter.llm import Llm
@@ -27,7 +28,7 @@ class Script:
     def __init__(self, *turns):
         self.turns, self.seen = list(turns), []
 
-    def __call__(self, *, tier, system, messages, tools, on_text=None):  # noqa: F811
+    def __call__(self, *, tier, system, messages, tools, on_text=None):
         self.seen.append({"messages": list(messages), "tools": [t["name"] for t in tools]})
         blocks = self.turns.pop(0)
         for b in blocks:
@@ -36,14 +37,14 @@ class Script:
         return blocks, "end_turn", 1000, 100
 
 
-def chat(tools, script, talk=None, events=None):  # noqa: F811
+def chat(tools, script, talk=None, events=None):
     m = Llm(tools.app, 1, CFG.tz, CFG.tiers, Budget(3.0, 0.05), script, clock=lambda: NOW)
     talk = talk or [GREETING, ("owner", "my work desk: monitor and speakers")]
     on = (lambda kind, text: events.append((kind, text))) if events is not None else None
     return setup.reply(talk, "Plug-1", tools=tools, llm=m, run_id="setup:1", on_event=on)
 
 
-def test_it_looks_at_the_power_then_drafts_a_card(tools):  # noqa: F811
+def test_it_looks_at_the_power_then_drafts_a_card(tools):
     events = []
     r = chat(tools, Script([use("power", {"device": "Desk 2", "hours": 24})],
                            [use("propose_card", CARD, 2)]), events=events)  # fmt: skip
@@ -55,7 +56,7 @@ def test_it_looks_at_the_power_then_drafts_a_card(tools):  # noqa: F811
     assert events == [("step", "looking at its power")]
 
 
-def test_reading_the_same_thing_twice_costs_no_new_read(tools):  # noqa: F811
+def test_reading_the_same_thing_twice_costs_no_new_read(tools):
     look = {"device": "Desk 2", "hours": 24}
     script = Script([use("power", look)], [use("power", look, 2), use("usual", {
         "device": "Desk 2", "day": "Monday", "start": "00:00", "end": "06:00"}, 3)],
@@ -69,7 +70,7 @@ def test_reading_the_same_thing_twice_costs_no_new_read(tools):  # noqa: F811
     ]
 
 
-def test_what_it_read_before_is_in_the_brief_and_not_read_again(tools):  # noqa: F811
+def test_what_it_read_before_is_in_the_brief_and_not_read_again(tools):
     asked = 'power {"device": "Desk 2", "hours": 24}'
     script = Script([use("power", {"device": "Desk 2", "hours": 24})],
                     [use("propose_card", CARD, 2)])  # fmt: skip
@@ -82,14 +83,14 @@ def test_what_it_read_before_is_in_the_brief_and_not_read_again(tools):  # noqa:
     assert (r.tools, r.reads) == ((), ())  # nothing new was read
 
 
-def test_a_question_is_plain_text_and_streams(tools):  # noqa: F811
+def test_a_question_is_plain_text_and_streams(tools):
     events = []
     r = chat(tools, Script([{"type": "text", "text": "Which room is it in?"}]), events=events)
     assert (r.text, r.draft) == ("Which room is it in?", None)
     assert events == [("text", "Which room is it in?")]
 
 
-def test_the_brief_holds_the_card_the_greeting_and_the_owners_words(tools):  # noqa: F811
+def test_the_brief_holds_the_card_the_greeting_and_the_owners_words(tools):
     script = Script([{"type": "text", "text": "Which room?"}])
     chat(tools, script, talk=[GREETING, ("owner", "my desk"), ("agent", "Which room?"),
                               ("owner", "the study")])  # fmt: skip
@@ -101,7 +102,7 @@ def test_the_brief_holds_the_card_the_greeting_and_the_owners_words(tools):  # n
     assert (second["role"], third["content"]) == ("assistant", "the study")
 
 
-def test_a_bad_draft_goes_back_with_the_reason(tools):  # noqa: F811
+def test_a_bad_draft_goes_back_with_the_reason(tools):
     bad = {**CARD, "habits": [{**CARD["habits"][0], "start": "9am"}]}
     script = Script([use("propose_card", bad)], [use("propose_card", CARD, 2)])
     r = chat(tools, script)
@@ -110,7 +111,7 @@ def test_a_bad_draft_goes_back_with_the_reason(tools):  # noqa: F811
     assert result["is_error"] and "times as HH:MM" in result["content"]
 
 
-def test_the_last_step_may_only_draft(tools):  # noqa: F811
+def test_the_last_step_may_only_draft(tools):
     turns = [[use("usual", {"device": "Desk 2", "day": "Monday", "start": "00:00",
                             "end": "06:00"}, n)] for n in range(setup.MAX_STEPS)]  # fmt: skip
     script = Script(*turns)
@@ -152,14 +153,14 @@ def test_the_greeting_is_made_by_code():
 # only the owner's Save writes
 
 
-def opened(tools, draft=True):  # noqa: F811
+def opened(tools, draft=True):
     chat_id = store.open_chat(tools.app, site_id=1, mac="AA", kind="setup", now=NOW)
     if draft:
         store.set_draft(tools.app, chat_id=chat_id, draft=setup.parse(CARD, base=Card()).to_json())
     return chat_id
 
 
-def test_save_writes_the_card_and_habits_and_closes_the_chat(tools):  # noqa: F811
+def test_save_writes_the_card_and_habits_and_closes_the_chat(tools):
     chat_id = opened(tools)
     said = setup.save(tools.app, CFG, site_id=1, chat_id=chat_id, now=NOW)
     assert said == "Saved the card for Desk 2 and 1 habit."
@@ -170,7 +171,7 @@ def test_save_writes_the_card_and_habits_and_closes_the_chat(tools):  # noqa: F8
         setup.save(tools.app, CFG, site_id=1, chat_id=chat_id, now=NOW)
 
 
-def test_nothing_is_saved_without_a_draft(tools):  # noqa: F811 (FR-30: owner confirms first)
+def test_nothing_is_saved_without_a_draft(tools):
     chat_id = opened(tools, draft=False)
     before = store.load_card(tools.app, mac="AA")
     with pytest.raises(LookupError):
@@ -178,7 +179,7 @@ def test_nothing_is_saved_without_a_draft(tools):  # noqa: F811 (FR-30: owner co
     assert store.load_card(tools.app, mac="AA") == before
 
 
-def test_a_chat_is_kept_and_reopened(tools):  # noqa: F811
+def test_a_chat_is_kept_and_reopened(tools):
     first = store.open_chat(tools.app, site_id=1, mac="AA", kind="setup", now=NOW)
     store.add_turn(tools.app, chat_id=first, site_id=1, role="owner", text="hi", now=NOW)
     assert store.open_chat(tools.app, site_id=1, mac="AA", kind="setup", now=NOW) == first
@@ -189,16 +190,16 @@ def test_a_chat_is_kept_and_reopened(tools):  # noqa: F811
     assert store.chat(tools.app, chat_id=999) is None
 
 
-def test_an_empty_or_refused_reply_gets_a_fixed_sentence(tools):  # noqa: F811
+def test_an_empty_or_refused_reply_gets_a_fixed_sentence(tools):
     assert chat(tools, Script([{"type": "text", "text": "  "}])).text == setup.LOST
 
-    def refuses(*, tier, system, messages, tools, on_text=None):  # noqa: F811
+    def refuses(*, tier, system, messages, tools, on_text=None):
         return [{"type": "text", "text": "No."}], "refusal", 1000, 100
 
     assert chat(tools, refuses).text == setup.LOST
 
 
-def test_the_last_draft_is_in_the_brief_so_a_change_can_be_made(tools):  # noqa: F811
+def test_the_last_draft_is_in_the_brief_so_a_change_can_be_made(tools):
     script = Script([{"type": "text", "text": "Which room then?"}])
     m = Llm(tools.app, 1, CFG.tz, CFG.tiers, Budget(3.0, 0.05), script, clock=lambda: NOW)
     d = setup.parse(CARD, base=Card())
@@ -212,7 +213,7 @@ def test_a_long_field_is_refused():
         setup.parse({**CARD, "notes": "x" * 201}, base=Card())
 
 
-def test_saving_again_replaces_the_habits_setup_gave_before(tools):  # noqa: F811
+def test_saving_again_replaces_the_habits_setup_gave_before(tools):
     setup.save(tools.app, CFG, site_id=1, chat_id=opened(tools), now=NOW)
     later = NOW + timedelta(minutes=5)
     second = store.open_chat(tools.app, site_id=1, mac="AA", kind="setup", now=later)

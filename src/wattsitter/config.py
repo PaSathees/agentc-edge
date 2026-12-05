@@ -6,9 +6,11 @@ Only [site] (name, time zone) and [plugs] are needed to start; the rest is optio
 import math
 import os
 import secrets
+import tempfile
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal, get_args
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -20,8 +22,11 @@ from wattsitter.calc import (
     Schedule,
     TimeOfUse,
     block_rate,
+    kgco2e,
     month_lkr,
+    saving_lkr,
     tou_mean_rate,
+    tou_rate,
 )
 from wattsitter.policy import DEFAULT, Policy, override
 
@@ -125,6 +130,7 @@ class Device:
     policy: Policy = DEFAULT  # the defaults, then learned, then the site's, then its own
     own: frozenset[str] = frozenset()  # policy names set in this device's own section
     learned: dict[str, str] = field(default_factory=dict)  # names learned, with why
+    must_run: bool = False  # never switched off, whatever the app says (S20)
 
 
 @dataclass(frozen=True)
@@ -141,7 +147,7 @@ class Config:
     tz: str  # IANA name, e.g. "Asia/Colombo"
     plugs: dict[str, str]  # name -> IP
     tariff: Tariff | None  # None: costs in kWh only
-    tariff_source: str  # where the rates came from, shown beside every LKR figure
+    tariff_source: str  # where the rates came from, for the owner reading config.toml
     levy: float  # tax on the whole bill, e.g. 0.025 for 2.5%; 0 if none
     month_kwh: float  # the whole house's units in a 30-day month, from the bill
     factor: Factor | None  # the grid's kgCO2e per kWh, with its source; None: no carbon
@@ -236,13 +242,22 @@ def secret(cfg: Config) -> str:
     if s := os.environ.get("WATTSITTER_SECRET", ""):
         return s
     path = cfg.app_db.parent / "secret"
-    try:  # made in one step, readable by the owner only; a second process just reads it
-        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    except FileExistsError:
+    if path.exists():
         return path.read_text().strip()
+    # written in full under a temporary name, then put in place in one step: another service
+    # never reads it empty (S18). If one got there first, its key is the key. The name is
+    # random: in Compose every service is process 1, so a process id is not unique.
+    fd, name = tempfile.mkstemp(prefix=".secret-", dir=path.parent)  # the owner reads it only
+    tmp = Path(name)
     with os.fdopen(fd, "w") as f:
-        f.write(key := secrets.token_hex(32))
-    return key
+        f.write(secrets.token_hex(32))
+    try:
+        os.link(tmp, path)
+    except FileExistsError:
+        pass
+    finally:
+        tmp.unlink()
+    return path.read_text().strip()
 
 
 def _device(plug: str, d: dict[str, Any], site: Policy) -> Device:
@@ -252,9 +267,11 @@ def _device(plug: str, d: dict[str, Any], site: Policy) -> Device:
     if len(set(slots)) != len(slots) or not all(isinstance(s, int) and 1 <= s <= 16 for s in slots):
         raise ValueError(f'[devices."{plug}"] slots must be different numbers from 1 to 16')
     rules = tuple(Rule(**r) for r in d.get("rules", []))
+    if not isinstance(must := d.get("must_run", False), bool):
+        raise ValueError(f'[devices."{plug}"] must_run is true or false')
     own = d.get("policy", {})
     policy = override(site, own, where=f'[devices."{plug}".policy]')
-    return Device(d["name"], access, slots, rules, policy, frozenset(own))
+    return Device(d["name"], access, slots, rules, policy, frozenset(own), must_run=must)
 
 
 def device(
@@ -306,3 +323,17 @@ def _tariff(t: dict[str, Any]) -> Tariff:
     )  # fmt: skip
     month_lkr(1e9, schedules)  # a table that can't price a huge month raises now
     return schedules
+
+
+def worth(cfg: Config, kwh: float, at: datetime, *, digits: int = 1) -> str:
+    """kWh as the owner reads it, with LKR (the tariff at `at`) and kgCO2e when they are set:
+    "0.900 kWh, LKR 40.1, 0.382 kgCO2e". One place, so every tool prices the same way."""
+    parts = [f"{kwh:.{digits}f} kWh"]
+    if isinstance(cfg.tariff, TimeOfUse):
+        parts.append(f"LKR {kwh * tou_rate(cfg.tariff, at, tz=cfg.tz) / (1 - cfg.levy):.1f}")
+    elif cfg.tariff:
+        parts.append(f"LKR {saving_lkr(cfg.month_kwh, kwh, cfg.tariff, levy=cfg.levy):.1f}")
+    if cfg.factor:
+        parts.append(f"{kgco2e(kwh, cfg.factor):.{digits}f} kgCO2e")
+    missing = [x for x, set_ in (("tariff", cfg.tariff), ("carbon factor", cfg.factor)) if not set_]
+    return ", ".join(parts) + (f" (no {' or '.join(missing)} set)" if missing else "")

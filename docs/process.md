@@ -24,7 +24,7 @@ Five stages, in order: specify, design, build, evaluate, operate. Soft gates: a 
 | 2 Design | `design.md`, `adr/` | Every FR is covered by the design; every step says who does it (code, AI or the owner); each AI step has a model, budget, guardrails and eval plan; one ADR per big call; EV cases v0 written |
 | 3 Build | code, tests, `evals/` | Every AC of an `[M]` FR has a test; evals run in CI; vertical slice demo |
 | 4 Evaluate | `evaluation.md` | Every LLM FR scored against its threshold; one error analysis round; old vs new cost measured |
-| 5 Operate | `operations.md` | Shadow mode run; traces reviewed weekly; drift checked; retrospective written |
+| 5 Operate | `operations.md` | Watch-only mode run; traces reviewed weekly; drift checked; retrospective written |
 
 ## Build in phases
 - Version 1 was built in slices B0 to B3b (skeleton, read, watch, propose). After a review it was redesigned (design version 2), and the build continues in phases: 1 design v2, 2 foundation fixes, 3 housemate v1, 4 actions, 5 chat and Planner, 6 review of the whole system, then the full demo. See the README roadmap.

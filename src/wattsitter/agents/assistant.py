@@ -18,18 +18,18 @@ from datetime import timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from wattsitter import config, goal, house, planner, review, store
-from wattsitter import talk as loop
-from wattsitter.agent import TOOLS as LOOK_TOOLS
-from wattsitter.agent import system_word, tool
+from wattsitter import checks, config, goal, house, planner, store
+from wattsitter.agents import base as loop
+from wattsitter.agents import review
+from wattsitter.agents.base import system_word, tool
+from wattsitter.agents.housemate import TOOLS as LOOK_TOOLS
+from wattsitter.agents.planner import PlanTools
 from wattsitter.devices.base import day_bits, days_words, describe
 from wattsitter.llm import Llm
-from wattsitter.planner_agent import PlanTools
 
 VERSION = "assistant-v2"  # change it with any change to SYSTEM or the tools
 TIER = "small"
 TEXT_MAX = 200  # characters in a habit's words: they go into later prompts
-HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 ACTIONS = ("habit", "change", "anyway", "switch_off")
 NOT_THEIRS = re.compile(r"[\r\n]|\bPlug-\d+|\bAccess:|\bMust run:|\bTimer \d+", re.IGNORECASE)
 GREETING = ("Ask me about your home's electricity: what is on, what it used, or what is"
@@ -137,7 +137,11 @@ def brief(t: PlanTools, device: str = "") -> str:
             continue
         dev = config.device(b.cfg, plug, store.learned(b.app, mac=mac))
         can = "you can let me change it" if dev.access == "write" else "advice only"
-        must = "; must always run" if house.runs_always(store.load_card(b.app, mac=mac)) else ""
+        must = (
+            "; must always run"
+            if house.runs_always(store.load_card(b.app, mac=mac), dev.must_run)
+            else ""
+        )
         timers = [f"timer {x.slot}: {describe(x)}" for x in store.load_timers(b.app, mac=mac)
                   if x.enable] or ["no timers"]  # fmt: skip
         lines.append(f"- {dev.name} ({can}{must}): {'; '.join(timers)}")
@@ -187,7 +191,7 @@ def parse(raw: dict[str, Any], t: PlanTools) -> Draft:
     if dev.access != "write":
         raise ValueError(f"{name} is advice only: the owner can allow changes in the settings")
     if action == "switch_off":
-        if house.runs_always(store.load_card(t.base.app, mac=mac)):
+        if house.runs_always(store.load_card(t.base.app, mac=mac), dev.must_run):
             raise ValueError(f"{name} must always run, so it is never switched off")
         return Draft("switch_off", plug, name, f"Switch {name} off now")
     _, _, change = review.build_change(raw, t)
@@ -213,7 +217,7 @@ def _habit(raw: dict[str, Any], plug: str, name: str) -> Draft:
         raise ValueError(f"{term!r} is a system word; use the owner's words")
     if NOT_THEIRS.search(text):
         raise ValueError("a habit is one line in the owner's words: no plug names or settings")
-    if not (HHMM.match(start) and HHMM.match(end)) or start == end or bits is None:
+    if not (checks.HHMM.match(start) and checks.HHMM.match(end)) or start == end or bits is None:
         raise ValueError("a habit needs days, and start and end as different HH:MM")
     habit = house.Habit(text, bits, start, end, "chat")
     return Draft("habit", plug, name, f"{text}: {days_words(bits)}, {start} to {end}",

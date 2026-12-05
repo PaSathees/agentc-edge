@@ -4,7 +4,9 @@ from typing import Any
 
 import pytest
 
-from wattsitter import evals, planner, planner_agent, review, store
+from wattsitter import evals, planner, store
+from wattsitter.agents import planner as planner_agent
+from wattsitter.agents import review
 from wattsitter.devices.base import WEEK
 from wattsitter.llm import Llm
 

@@ -3,7 +3,6 @@ count, the four agents as animals, and the simple Notifications list."""
 
 import pytest
 
-from tests.test_app import NOW, client  # noqa: F401 (a fixture)
 from wattsitter.web.deps import pages
 
 TABS = [
@@ -20,7 +19,7 @@ TABS = [
     [("/", "/"), ("/setup", "/setup"), ("/devices/Plug-1", "/setup"), ("/patterns", "/patterns"),
      ("/plan", "/plan"), ("/ask", "/ask/new")],
 )  # fmt: skip
-def test_five_tabs_on_every_page_with_the_current_one_marked(client, path, here):  # noqa: F811
+def test_five_tabs_on_every_page_with_the_current_one_marked(client, path, here):
     c, _, _ = client
     page = " ".join(c.get(path).text.split())
     bar = page[page.index('<nav class="tabbar"') :]
@@ -35,17 +34,19 @@ def test_five_tabs_on_every_page_with_the_current_one_marked(client, path, here)
     assert page.count(f'href="{here}" aria-current="page"') == 2
 
 
-def test_the_bell_counts_the_unread_notices(client):  # noqa: F811
+def test_the_bell_counts_the_unread_notices(client):
     c, _, _ = client
     page = " ".join(c.get("/plan").text.split())  # on every page, not only Home
-    bell = 'class="bell" id="bell" href="/notifications" aria-label="Notifications, 2 unread"'
+    bell = (
+        'class="top-ic bell" id="bell" href="/notifications" aria-label="Notifications, 2 unread"'
+    )
     assert bell in page
     assert '<span class="count num">2</span>' in page  # 1 question + 1 note
     c.get("/notifications")  # opening the list reads nothing (S6b)
     assert 'aria-label="Notifications, 2 unread"' in c.get("/").text
 
 
-def test_with_nothing_unread_the_bell_has_no_count(client):  # noqa: F811
+def test_with_nothing_unread_the_bell_has_no_count(client):
     c, db, _ = client
     db.execute("UPDATE notices SET read = at")
     db.commit()
@@ -53,12 +54,12 @@ def test_with_nothing_unread_the_bell_has_no_count(client):  # noqa: F811
     assert 'aria-label="Notifications"' in page and 'class="count' not in page
 
 
-def test_the_notifications_page_lists_what_waits_and_the_notes(client):  # noqa: F811
+def test_the_notifications_page_lists_what_waits_and_the_notes(client):
     c, _, _ = client
     page = " ".join(c.get("/notifications").text.split())
     assert "<title>Notifications · Wattsitter</title>" in page
     assert "Desk 2 is still on. Switch it off?" in page and "Desk 1 ran &lt;late&gt;." in page
-    assert 'class="bell" id="bell" href="/notifications" aria-current="page"' in page
+    assert 'class="top-ic bell" id="bell" href="/notifications" aria-current="page"' in page
     assert 'aria-label="Notifications, 2 unread"' in page  # nothing is read by opening it
     assert 'class="tab" href="/" aria-current' not in page  # no tab is current here
 

@@ -11,9 +11,9 @@ from wattsitter.calc import ProfileHour
 from wattsitter.devices.base import Timer
 from wattsitter.learn import levels
 from wattsitter.policy import DEFAULT, Policy
+from wattsitter.readings import MAX_GAP
 
 MIN_DAYS = 3  # an hour with fewer days than this uses the same hour across the week
-MAX_GAP = timedelta(minutes=5)  # a longer gap in readings restarts the count
 OFFLINE_ROUNDS = 3  # failed logger rounds in a row before a plug counts as offline
 BLACKOUT_ROUNDS = 2  # every plug silent this many rounds in a row = lost contact; 1 is a Wi-Fi blip
 HEARTBEAT = timedelta(minutes=5)  # no logger round at all for this long = the logger stopped

@@ -19,9 +19,10 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
-from wattsitter import jobs, readings, store, talk, trace, words
+from wattsitter import jobs, readings, store, trace, words
+from wattsitter.agents import base as loop
 from wattsitter.config import Config
-from wattsitter.web import home, login, promptview
+from wattsitter.web import fmt, login, promptview
 from wattsitter.web.chat import CHIPS
 from wattsitter.web.deps import Cfg, Db, Now, Secret, Shell, pages
 
@@ -346,7 +347,7 @@ def run_page(request: Request, run_id: str, cfg: Cfg, now: Now, data: Db, key: S
     last = traces[-1] if traces else None
     view: dict[str, Any] = {
         "title": title, "page": "activity", "run": run, "animal": run.animal,
-        "who": NAME[run.animal], "at": home.since(run.start, now, zone), "chip": chip,
+        "who": NAME[run.animal], "at": fmt.since(run.start, now, zone), "chip": chip,
         "models": list(dict.fromkeys(c.model for c in run.calls)), "steps": list(calls.values()),
         "grid": [("time", took(run.ms)), ("AI calls", str(len(run.calls))),
                  ("tokens", short(run.tokens_in + run.tokens_out)), ("cost", money(run.usd))],
@@ -386,7 +387,7 @@ def outage_page(request: Request, key: str, cfg: Cfg, now: Now, data: Db) -> HTM
                          + [Run(tr.run_id, traces=[tr]) for tr in waited], names, zone)  # fmt: skip
         steps += [
             {
-                "at": home.since(c.at, now, zone),
+                "at": fmt.since(c.at, now, zone),
                 "text": "AI call failed",
                 "run": titles[c.run_id],
                 "href": c.run_id,
@@ -394,7 +395,7 @@ def outage_page(request: Request, key: str, cfg: Cfg, now: Now, data: Db) -> HTM
             }
             for c in failed
         ]
-        steps += [{"at": home.since(tr.at, now, zone), "text": "Alert waited",
+        steps += [{"at": fmt.since(tr.at, now, zone), "text": "Alert waited",
                    "run": titles[tr.run_id], "href": tr.run_id, "when": tr.at}
                   for tr in waited]  # fmt: skip
         steps.sort(key=lambda s: s["when"])
@@ -405,11 +406,11 @@ def outage_page(request: Request, key: str, cfg: Cfg, now: Now, data: Db) -> HTM
         if e is None or e.kind not in HUB_OUTAGES:
             raise HTTPException(404, "No such outage.")
         out = Outage(e.kind, key, e.start, _back(cfg.energy_db, e.start))
-        steps.append({"at": home.since(e.start, now, zone),
+        steps.append({"at": fmt.since(e.start, now, zone),
                       "text": words.event_words(e, names, tz=cfg.tz)})  # fmt: skip
         back = "Readings back"
     if out.end is not None:
-        steps.append({"at": home.since(out.end, now, zone), "text": back})
+        steps.append({"at": fmt.since(out.end, now, zone), "text": back})
     return pages.TemplateResponse(request, "activity_outage.html", {
         "title": OUTAGE[out.kind], "page": "activity", "when": _when(out, now, zone),
         "steps": steps, "going": out.end is None})  # fmt: skip
@@ -420,7 +421,7 @@ def outage_page(request: Request, key: str, cfg: Cfg, now: Now, data: Db) -> HTM
 
 def _names(cfg: Config, db: Connection, site: int) -> dict[str, str]:
     """Each plug's device name by its mac."""
-    return {mac: look["name"] for mac, look in home.looks(cfg, db, site).items()}
+    return {mac: look["name"] for mac, look in fmt.looks(cfg, db, site).items()}
 
 
 def _keep(run: Run, show: str, actions: dict[str, str]) -> bool:
@@ -461,7 +462,7 @@ def _titles(db: Connection, site: int, runs: list[Run], names: dict[str, str], z
         e = events.get(ids.get(r.run_id, -1))
         if kind == "event" and e is not None:
             words_ = TITLE.get(e.kind, e.kind.replace("_", " ").capitalize())
-            at = home.hm(e.start, zone)
+            at = fmt.hm(e.start, zone)
             titles[r.run_id] = words_.format(name=names.get(e.plug_mac or "", "Home"), at=at)
         elif kind == "ask":
             titles[r.run_id] = _question(prompts.get(r.calls[0].id, "") if r.calls else "")
@@ -472,12 +473,12 @@ def _titles(db: Connection, site: int, runs: list[Run], names: dict[str, str], z
 
 def _question(prompt: str) -> str:
     """The owner's question in an Ask run: the last thing they typed, in quotes. The first
-    question comes after the brief (talk.SAYS), so only the part after it counts."""
+    question comes after the brief (loop.SAYS), so only the part after it counts."""
     for m in reversed(promptview.messages(prompt)):
         if isinstance(m, dict) and m.get("role") == "user":
             content = m.get("content", "")
             said = content if isinstance(content, str) else trace.text_of(content, only_text=True)
-            said = said.rpartition(talk.SAYS)[2].strip()
+            said = said.rpartition(loop.SAYS)[2].strip()
             if said:
                 return f"“{said[:ASK_MAX]}…”" if len(said) > ASK_MAX else f"“{said}”"
     return "Question"
@@ -552,8 +553,8 @@ def _run_row(run: Run, title: str, actions: dict[str, str]) -> dict[str, Any]:
 def _outage_row(o: Outage, now: datetime, zone: ZoneInfo) -> dict[str, Any]:
     span = length((o.end or now) - o.start) + ("" if o.end else " so far")
     line = f"{o.failed} failed calls · {span}" if o.kind == "ai" else span
-    when = (f"{home.since(o.start, now, zone)} to {home.since(o.end, now, zone)}" if o.end
-            else f"since {home.since(o.start, now, zone)}")  # fmt: skip
+    when = (f"{fmt.since(o.start, now, zone)} to {fmt.since(o.end, now, zone)}" if o.end
+            else f"since {fmt.since(o.start, now, zone)}")  # fmt: skip
     return {
         "at": o.start,
         "kind": "outage",
@@ -568,8 +569,8 @@ def _outage_row(o: Outage, now: datetime, zone: ZoneInfo) -> dict[str, Any]:
 
 def _when(o: Outage, now: datetime, zone: ZoneInfo) -> str:
     if o.end is None:
-        return f"since {home.since(o.start, now, zone)} · {length(now - o.start)} so far"
-    return (f"{home.since(o.start, now, zone)} to {home.since(o.end, now, zone)}"
+        return f"since {fmt.since(o.start, now, zone)} · {length(now - o.start)} so far"
+    return (f"{fmt.since(o.start, now, zone)} to {fmt.since(o.end, now, zone)}"
             f" · {length(o.end - o.start)}")  # fmt: skip
 
 

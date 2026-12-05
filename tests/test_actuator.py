@@ -17,7 +17,7 @@ NOW = datetime(2026, 11, 2, 1, 30, tzinfo=UTC)  # 07:00 in Colombo
 
 @pytest.fixture
 def home(tmp_path, plug, monkeypatch):
-    """app.db with Plug-6 seen, its device set to write, shadow mode off, a login set; the
+    """app.db with Plug-6 seen, its device set to write, watch-only mode off, a login set; the
     fake plug on."""
     monkeypatch.setenv("WATTSITTER_PASSWORD", "pw")
     base = config.load(EXAMPLE)
@@ -26,7 +26,7 @@ def home(tmp_path, plug, monkeypatch):
     app = store.connect(tmp_path / "app.db")
     store.add_site(app, name=cfg.site, tz=cfg.tz)
     store.plug_seen(app, site_id=1, mac="AA", name="Plug-6", ip=plug.ip, timers_on=True, now=NOW)
-    store.set_shadow(app, site_id=1, on=False, now=NOW)
+    store.set_watch_only(app, site_id=1, on=False, now=NOW)
     plug.relay_on = True
     return app, cfg, plug
 
@@ -55,26 +55,27 @@ def test_switch_on_works_the_same_way(home):
     assert (r, plug.relay_on) == ("Done: Desk 2 is on.", True)
 
 
-def test_shadow_mode_records_and_sends_nothing(home):
+def test_watch_only_mode_records_and_sends_nothing(home):
     app, cfg, plug = home
-    store.set_shadow(app, site_id=1, on=True, now=NOW)
+    store.set_watch_only(app, site_id=1, on=True, now=NOW)
     assert (
-        off(app, cfg) == "Recorded: switch Desk 2 off. Shadow mode: nothing was sent to the plug."
+        off(app, cfg)
+        == "Recorded: switch Desk 2 off. Watch-only mode: nothing was sent to the plug."
     )
     assert plug.commands == [] and plug.relay_on
-    assert rows(app, "shadow_action") == [
+    assert rows(app, "watch_only_action") == [
         ("question:1", {"does": "switch_off", "why": "question:1", "plug": "Plug-6"})
     ]
 
 
-def test_shadow_mode_is_on_until_the_owner_turns_it_off(tmp_path):
+def test_watch_only_mode_is_on_until_the_owner_turns_it_off(tmp_path):
     app = store.connect(tmp_path / "app.db")
     store.add_site(app, name="home", tz="Asia/Colombo")
-    assert store.shadow(app, site_id=1)
-    store.set_shadow(app, site_id=1, on=False, now=NOW)
-    store.set_shadow(app, site_id=1, on=False, now=NOW)  # twice: still one setting
-    assert not store.shadow(app, site_id=1)
-    assert [d for _, d in rows(app, "shadow")] == [{"shadow": "off"}] * 2
+    assert store.watch_only(app, site_id=1)
+    store.set_watch_only(app, site_id=1, on=False, now=NOW)
+    store.set_watch_only(app, site_id=1, on=False, now=NOW)  # twice: still one setting
+    assert not store.watch_only(app, site_id=1)
+    assert [d for _, d in rows(app, "watch_only")] == [{"watch_only": "off"}] * 2
 
 
 def test_a_device_at_advice_is_recorded_with_how_to_allow_it(home):
@@ -98,6 +99,16 @@ def test_never_sent_to_access_none_or_a_must_run_device(home, device, card, why)
     store.save_card(app, site_id=1, mac="AA", card=card, now=NOW)
     assert off(app, replace(cfg, devices={"Plug-6": device})) == why
     assert plug.commands == [] and rows(app, "write_refused")[0][1]["reason"] == why
+
+
+def test_config_toml_must_run_holds_whatever_the_card_says(home):
+    """S20: a stolen login can set the card to "no", but config.toml's must_run stays."""
+    app, cfg, plug = home
+    store.save_card(app, site_id=1, mac="AA", card=Card("fridge", must_run=False), now=NOW)
+    must = Device("Fridge", access="write", must_run=True)
+    assert off(app, replace(cfg, devices={"Plug-6": must})) == (
+        "Not sent: Fridge must always run, so it is never switched off.")  # fmt: skip
+    assert plug.commands == []
 
 
 def test_a_must_run_device_can_still_be_switched_on(home):
@@ -272,12 +283,12 @@ def test_no_timer_ever_switches_off_a_must_run_device(home):
     assert timer(app, cfg).startswith("Not sent: Desk 2 must always run")
 
 
-def test_a_timer_in_shadow_mode_is_recorded(home):
+def test_a_timer_in_watch_only_mode_is_recorded(home):
     app, cfg, plug = home
-    store.set_shadow(app, site_id=1, on=True, now=NOW)
+    store.set_watch_only(app, site_id=1, on=True, now=NOW)
     said = timer(app, cfg)
     assert said == ("Recorded: set Desk 2's timer (off at 01:30, on at 07:00, Monday to"
-                    " Friday). Shadow mode: nothing was sent to the plug.")  # fmt: skip
+                    " Friday). Watch-only mode: nothing was sent to the plug.")  # fmt: skip
 
 
 def test_a_plug_that_does_not_answer_gets_no_timer(home):
@@ -296,7 +307,7 @@ def test_days_read_back_as_letters_still_match():
 # from the review before merge
 
 
-def test_with_no_login_set_nothing_is_written_even_with_shadow_mode_off(home, monkeypatch):
+def test_with_no_login_set_nothing_is_written_even_with_watch_only_mode_off(home, monkeypatch):
     app, cfg, plug = home
     monkeypatch.delenv("WATTSITTER_PASSWORD")
     assert off(app, cfg) == ("Recorded: switch Desk 2 off. No login is set in .env, so nothing"
@@ -304,15 +315,15 @@ def test_with_no_login_set_nothing_is_written_even_with_shadow_mode_off(home, mo
     assert plug.commands == []
 
 
-def test_undo_works_in_shadow_mode_and_without_a_login(home, monkeypatch):
+def test_undo_works_in_watch_only_mode_and_without_a_login(home, monkeypatch):
     app, cfg, plug = home
     off(app, cfg)
-    store.set_shadow(app, site_id=1, on=True, now=NOW)  # the owner stops everything
+    store.set_watch_only(app, site_id=1, on=True, now=NOW)  # the owner stops everything
     monkeypatch.delenv("WATTSITTER_PASSWORD")
     r = actuator.switch(app, cfg, site_id=1, plug="Plug-6", on=True, why="undo:2", now=NOW)
     assert (r, plug.relay_on) == ("Done: Desk 2 is on.", True)
     on = actuator.switch(app, cfg, site_id=1, plug="Plug-6", on=True, why="question:3", now=NOW)
-    assert on.startswith("Recorded")  # only an undo skips shadow mode
+    assert on.startswith("Recorded")  # only an undo skips watch-only mode
 
 
 def test_a_failed_undo_keeps_its_button(home):
@@ -372,7 +383,7 @@ def test_the_owners_own_timer_is_moved_read_back_and_put_back(home):
                                                      " (was 06:00)")  # fmt: skip
     ((wid, p, d, _),) = store.timer_undoable(app, site_id=1, since=NOW - timedelta(hours=1))
     assert (p, d["does"], d["slot"]) == ("Plug-6", "move_timer", "2")
-    store.set_shadow(app, site_id=1, on=True, now=NOW)  # an undo still goes through
+    store.set_watch_only(app, site_id=1, on=True, now=NOW)  # an undo still goes through
     r = actuator.put_back(app, cfg, site_id=1, plug=p, write_id=wid, old=d["old"], now=NOW)
     assert r == "Done: Desk 2's timers are back as they were."
     assert plug.timers[2]["Time"] == "06:00" and 2 not in store.load_card(app, mac="AA").why
@@ -418,10 +429,10 @@ def test_an_off_timer_moved_against_a_hard_rule_is_refused(home):
     assert move(app, cfg, slot=4, time="01:30").startswith("Done")
 
 
-def test_shadow_mode_records_a_move(home):
+def test_watch_only_mode_records_a_move(home):
     app, cfg, plug = home
     owners(app, plug)
-    store.set_shadow(app, site_id=1, on=True, now=NOW)
+    store.set_watch_only(app, site_id=1, on=True, now=NOW)
     assert move(app, cfg).startswith("Recorded: move Desk 2's timer 2 to 07:30.")
     assert plug.timers[2]["Time"] == "06:00"
 

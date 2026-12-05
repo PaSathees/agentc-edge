@@ -1,4 +1,4 @@
-"""F10: a Home note opens in full with How it decided; a run's prompt, input and output read
+"""A Home note opens in full with How it decided; a run's prompt, input and output read
 as labelled blocks; the goal is named on its line; Not now lasts 14 days and can be taken
 back from Paused on the Plan page."""
 
@@ -6,10 +6,9 @@ import json
 from datetime import timedelta
 from pathlib import Path
 
-from tests.test_actions_web import live  # noqa: F401 (the fixture)
 from tests.test_activity import call, flat
-from tests.test_app import KEY, NOW, client  # noqa: F401 (the fixtures)
-from tests.test_plan_web import heading, home, page, tap  # noqa: F401 (the fixtures)
+from tests.test_app import KEY, NOW
+from tests.test_plan_web import heading, page, tap
 from wattsitter import app as web
 from wattsitter import notify, planner, store
 from wattsitter.web import promptview
@@ -17,7 +16,7 @@ from wattsitter.web import promptview
 CSS = (Path(web.__file__).parent / "web" / "static" / "app.css").read_text()
 
 
-def test_a_note_opens_in_full_with_how_it_decided(client):  # noqa: F811
+def test_a_note_opens_in_full_with_how_it_decided(client):
     c, db, _ = client
     at = NOW - timedelta(hours=1)
     store.add_audit(db, site_id=1, at=at, actor="agent", action="note", ref="event:7",
@@ -33,7 +32,7 @@ def test_a_note_opens_in_full_with_how_it_decided(client):  # noqa: F811
     assert ".note[open] .clamp1 { display: block; -webkit-line-clamp: unset;" in CSS
 
 
-def test_a_runs_prompt_reads_as_labelled_blocks(client):  # noqa: F811
+def test_a_runs_prompt_reads_as_labelled_blocks(client):
     c, db, _ = client
     prompt = {"model": "m", "system": "Line one.\n\nLine two.", "tools": [{"name": "decide"}, 3],
               "messages": [{"role": "user", "content": "Signal: on at 19:00."},
@@ -78,7 +77,7 @@ def test_blocks_for_odd_values():
         ' <span class="k">&#34;n&#34;</span>: <span class="n">-1.5e3</span>}')  # fmt: skip
 
 
-def test_the_goal_is_named_on_its_line(home):  # noqa: F811
+def test_the_goal_is_named_on_its_line(home):
     c, db, _, _ = home
     heading(db)
     p = page(c)
@@ -86,7 +85,7 @@ def test_the_goal_is_named_on_its_line(home):  # noqa: F811
     assert "goal-key" not in p and ".bars .goal-at {" in CSS
 
 
-def test_not_now_lasts_14_days_and_can_be_allowed_again(home):  # noqa: F811
+def test_not_now_lasts_14_days_and_can_be_allowed_again(home):
     c, db, _, _ = home
     assert planner.NOT_NOW == timedelta(days=14)
     tap(c, 3, "not_now")
@@ -109,7 +108,7 @@ def test_not_now_lasts_14_days_and_can_be_allowed_again(home):  # noqa: F811
     assert c.post("/plan/99/allow", data={"tok": tok9}).status_code == 404
 
 
-def test_an_old_not_now_is_not_paused_any_more(home):  # noqa: F811
+def test_an_old_not_now_is_not_paused_any_more(home):
     c, db, _, _ = home
     store.decide_item(db, item_id=3, status="not_now", now=NOW - timedelta(days=15))
     assert '<p class="grp">Paused</p>' not in page(c)

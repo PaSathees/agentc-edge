@@ -15,9 +15,9 @@ from datetime import datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from wattsitter import config, goal, planner, store, trace
-from wattsitter.agent import system_word, tool
-from wattsitter.agent_tools import Tools, used_kwh, worth
+from wattsitter import config, goal, planner, readings, store, trace
+from wattsitter.agents.base import system_word, tool
+from wattsitter.agents.tools import Tools
 from wattsitter.checks import made_up
 from wattsitter.config import Config
 from wattsitter.devices.base import describe
@@ -125,6 +125,7 @@ class PlanTools:
     base: Tools
     week: datetime  # the week's first moment (local Monday 00:00)
     facts: list[str] = field(default_factory=list)  # every tool result, for the checks
+    seen: dict[str, planner.History] = field(default_factory=dict)  # by plug, read once
 
     def run(self, name: str, args: dict[str, Any]) -> str:
         own = {"week_notes": self.week_notes}
@@ -148,11 +149,11 @@ class PlanTools:
             if (mac := store.plug_mac(b.app, name=plug)) is None:
                 continue
             device = config.device(b.cfg, plug)
-            used = used_kwh(b.energy, plug, start, b.now)
+            used = readings.used_kwh(b.energy, plug, start, b.now)
             timers = [f"timer {t.slot}: {describe(t)}" for t in store.load_timers(b.app, mac=mac)
                       if t.enable] or ["no timers"]  # fmt: skip
             off = "" if store.timers_on(b.app, mac=mac) else " (Timers switch off)"
-            spent = worth(b.cfg, used, start, digits=2)
+            spent = config.worth(b.cfg, used, start, digits=2)
             lines.append(f"{device.name}: access {device.access}; used {spent};"
                          f" {'; '.join(timers)}{off}")  # fmt: skip
         return "\n".join(lines)
@@ -185,7 +186,7 @@ class PlanTools:
             if (mac := store.plug_mac(b.app, name=plug)) is None:
                 continue
             dev = config.device(b.cfg, plug, store.learned(b.app, mac=mac))
-            if runs_always(store.load_card(b.app, mac=mac)):
+            if runs_always(store.load_card(b.app, mac=mac), dev.must_run):
                 continue
             changes = (
                 self._moves(plug, mac) + self._pair(plug, mac) if dev.access == "write" else []
@@ -237,8 +238,8 @@ class PlanTools:
         refused = store.refused(b.app, mac=mac, since=b.now - planner.NOT_NOW)
         if wh < ACTION_MIN_WH or days < ACTION_MIN_DAYS or action_json(ACTION) in refused:
             return None
-        saving = (f"Saves about {worth(b.cfg, wh / 1000, b.now, digits=2)} a month, the power "
-                  f"it drew while idle over {days} days.")  # fmt: skip
+        worth = config.worth(b.cfg, wh / 1000, b.now, digits=2)
+        saving = f"Saves about {worth} a month, the power it drew while idle over {days} days."
         return planner.Candidate("", plug, mac, dev.name, None, ACTION, wh, 2, f"{mac}|action",
                                  True, saving, draws)  # fmt: skip
 
@@ -268,8 +269,9 @@ class PlanTools:
     def result(self, plug: str, mac: str, c: planner.Change) -> planner.WhatIf:
         b = self.base
         device = config.device(b.cfg, plug, store.learned(b.app, mac=mac))
-        timers = store.load_timers(b.app, mac=mac)
-        return planner.what_if(b.energy, b.cfg, device, plug, timers, c, end=b.now)
+        if plug not in self.seen:
+            self.seen[plug] = planner.history(b.energy, b.cfg, device, plug, end=b.now)
+        return planner.what_if(self.seen[plug], b.cfg, store.load_timers(b.app, mac=mac), c)
 
 
 def _shift(hhmm: str, minutes: int) -> str:
@@ -317,7 +319,7 @@ def shortfall_text(cfg: Config, now: datetime, chosen: Sequence[planner.Candidat
     if kg < 0.005:  # noqa: PLR2004 (half the last digit shown)
         return ""
     lead = "These changes leave" if chosen else "Nothing here closes the gap:"
-    return f"{lead} about {worth(cfg, wh / 1000, now, digits=2)} over the goal by {last}."
+    return f"{lead} about {config.worth(cfg, wh / 1000, now, digits=2)} over the goal by {last}."
 
 
 def decide(t: PlanTools) -> Choice:

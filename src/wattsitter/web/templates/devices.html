@@ -3,12 +3,13 @@
 {#- Devices (Minimal, S3b-2): compact rows in the owner's groups; colour only on the icons.
     Second line: the first that applies of a warning, a countdown, the next timer, the card. -#}
 {% from "_toast.html" import toast %}
+{% from "_controls.html" import plug_switch %}
 {% block main %}
 <div class="devices" hx-target="main" hx-select="main" hx-swap="outerHTML show:none" hx-select-oob="#bell" hx-push-url="false">
 <div class="title-row"><h1>Devices</h1></div>
 {{ toast(said) }}
 
-{% if shadow %}<div class="setrows">
+{% if watch_only %}<div class="setrows">
   <a class="setrow" href="/settings">{{ icon("eye") }}<span>Watch-only mode</span><span class="caption">on <span aria-hidden="true">›</span></span></a>
 </div>{% endif %}
 <a class="edit-groups" href="/groups">{{ icon("pencil", "i i-sm") }}Edit groups</a>
@@ -31,11 +32,7 @@
     {% if t.setup %}<a class="btn btn-quiet setup-btn" href="/setup/{{ t.plug }}">{{ icon("settings") }}Set up</a>
     {% else %}<span class="num w{% if not t.watts %} idle{% endif %}">{% if t.watts is none %}–{% else %}{{ "%.0f" | format(t.watts) }} W{% endif %}</span>{% endif %}
     {% if t.write and t.on is not none %}
-    <form method="post" action="/switch/{{ t.plug }}" hx-boost="true">
-      <input type="hidden" name="tok" value="{{ t.tok }}">
-      <input type="hidden" name="on" value="{{ 'off' if t.on else 'on' }}">
-      <button class="switch{% if shadow %} shadow{% endif %}" role="switch" aria-checked="{{ 'true' if t.on else 'false' }}" aria-label="{{ t.name }} power{% if shadow %}, watch-only mode: nothing is sent{% endif %}"><span class="track"><span class="knob"></span></span></button>
-    </form>
+    {{ plug_switch(t.plug, t, watch_only) }}
     {% elif t.state %}{{ icon("power-off" if t.state == "off" else "power", "i st " ~ t.state, t.state) }}
     {% else %}<span class="st" aria-hidden="true"></span>{% endif %}
   </div>

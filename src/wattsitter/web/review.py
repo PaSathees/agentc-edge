@@ -9,17 +9,31 @@ import threading
 from datetime import datetime
 from html import escape
 from sqlite3 import Connection
-from typing import Annotated, Any
+from typing import Any
 
-from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 
-from wattsitter import config, notify, readings, review, store
-from wattsitter.agent_tools import Tools
+from wattsitter import actuator, config, notify, readings, store
+from wattsitter.agents import review
+from wattsitter.agents.tools import Tools
 from wattsitter.config import Config
 from wattsitter.llm import StepSend
-from wattsitter.web import chat, plan
-from wattsitter.web.deps import Cfg, Connect, Db, Model, Now, Secret, Shell, Tok, pages
+from wattsitter.web import chat, fmt
+from wattsitter.web.deps import (
+    ONE_TAP,
+    Cfg,
+    Connect,
+    Db,
+    Field,
+    Model,
+    Now,
+    Secret,
+    Shell,
+    Tok,
+    pages,
+    require,
+)
 from wattsitter.web.login import Owner
 
 router = APIRouter(dependencies=[Owner])
@@ -41,27 +55,21 @@ def talk_page(request: Request, scope: str, cfg: Cfg, key: Secret, now: Now,
 
 
 @router.post("/plan/talk/{scope}/say", response_class=HTMLResponse)
-def say(request: Request, scope: str, text: Annotated[str, Form()], tok: Tok, cfg: Cfg,
-        key: Secret, now: Now, data: Db) -> HTMLResponse:  # fmt: skip
-    """The owner's message: saved, then shown with a reply that streams in."""
-    _check(key, tok, scope)
-    if not (text := text.strip()) or len(text) > chat.TEXT_MAX:
-        raise HTTPException(422, f"Say something, in under {chat.TEXT_MAX} characters.")
+def say(request: Request, scope: str, text: Field, tok: Tok, cfg: Cfg, key: Secret, now: Now,
+        data: Db) -> HTMLResponse:  # fmt: skip
+    require(key, tok, "review", scope)
+    text = chat.said(text)
     db, site = data
-    chat_id, talk = _open(cfg, db, site, _scope(db, site, scope), now)
-    if talk[-1][0] == "owner":
-        raise HTTPException(409, "Wait for the reply to your last message first.")
-    store.add_turn(db, chat_id=chat_id, site_id=site, role="owner", text=text, now=now)
-    return pages.TemplateResponse(request, "_said.html", {
-        "t": chat.Turn("owner", text), "tok": tok, "base": f"/plan/talk/{scope}",
-        "turn_animal": "planner"})  # fmt: skip
+    chat_id, _ = _open(cfg, db, site, _scope(db, site, scope), now)
+    return chat.take(request, data, chat_id, text, tok=tok, base=f"/plan/talk/{scope}",
+                     animal="planner", now=now)  # fmt: skip
 
 
 @router.get("/plan/talk/{scope}/reply")
 def reply(scope: str, tok: str, cfg: Cfg, key: Secret, now: Now, model: Model,
           data: Db) -> StreamingResponse:  # fmt: skip
     """The agent's answer to the owner's last message, streamed; one run per chat."""
-    _check(key, tok, scope)
+    require(key, tok, "review", scope)
     db, site = data
     s = _scope(db, site, scope)
     chat_id, talk = _open(cfg, db, site, s, now)
@@ -76,9 +84,9 @@ def reply(scope: str, tok: str, cfg: Cfg, key: Secret, now: Now, model: Model,
 def act(scope: str, tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db,
         connect: Connect) -> HTMLResponse:  # fmt: skip
     """The owner's tap on the draft: do the change, do it anyway, or keep it as it is."""
-    _check(key, tok, scope)
+    require(key, tok, "review", scope)
     db, site = data
-    with plan.SENDING:  # one tap at a time, as on the Plan tab
+    with ONE_TAP:
         chat_id, talk = _open(cfg, db, site, _scope(db, site, scope), now)
         with chat.RUNS_LOCK:
             if chat_id in chat.RUNS or talk[-1][0] == "owner":  # a reply is due: its draft
@@ -97,7 +105,8 @@ def act(scope: str, tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db,
             text = "Not sent: that plug is not in config.toml any more."
         else:
             why = f"plan:{d.item} review:{chat_id}"  # plan: so an undo reopens the item
-            text = plan.send(db, cfg, site, d.plug, d.change, why, now, connect)
+            text = actuator.apply(db, cfg, site_id=site, plug=d.plug, change=d.change, why=why,
+                                  now=now, connect=connect)  # fmt: skip
             if text.startswith("Done"):
                 store.decide_item(db, item_id=d.item, status="done", now=now)
                 store.set_item_result(
@@ -118,9 +127,9 @@ def act(scope: str, tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db,
 @router.post("/plan/talk/{scope}/drop", response_class=HTMLResponse)
 def drop(scope: str, tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db) -> HTMLResponse:
     """Keep the old one: the card goes, nothing changes, and the fix stays on the plan."""
-    _check(key, tok, scope)
+    require(key, tok, "review", scope)
     db, site = data
-    with plan.SENDING:
+    with ONE_TAP:
         chat_id, talk = _open(cfg, db, site, _scope(db, site, scope), now)
         found = store.chat(db, chat_id=chat_id)
         with chat.RUNS_LOCK:
@@ -142,16 +151,11 @@ def drop(scope: str, tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db) -> HTM
 def restart(scope: str, tok: Tok, cfg: Cfg, key: Secret, now: Now,
             data: Db) -> RedirectResponse:  # fmt: skip
     """Start the chat again: this one is closed."""
-    _check(key, tok, scope)
+    require(key, tok, "review", scope)
     db, site = data
     chat_id, _ = _open(cfg, db, site, _scope(db, site, scope), now)
     store.close_chat(db, chat_id=chat_id, status="closed")
     return RedirectResponse(f"/plan/talk/{scope}", status_code=303)
-
-
-def _check(key: str, tok: str, scope: str) -> None:
-    if not notify.valid(key, tok, "review", scope):
-        raise HTTPException(403, "Not a form from this hub")
 
 
 def _scope(db: Connection, site: int, scope: str) -> review.Scope:
@@ -202,15 +206,14 @@ def _view(cfg: Config, db: Connection, site: int, scope: str, s: review.Scope, c
         name, count = "Talk about the plan", f"{n} fix{'es' if n != 1 else ''} · save"
     else:
         fixes = [next(i for i in items if i.id == s.item_id)]
-        plug = next((p for p, m in store.plug_macs(db, site_id=site).items()
-                     if m == fixes[0].plug_mac), "")  # fmt: skip
+        plug = store.plug_of(db, site_id=site, mac=fixes[0].plug_mac) or ""
         name, count = (config.device(cfg, plug).name if plug in cfg.plugs else "?",
                        "One fix · saves")  # fmt: skip
     known = [i.wh for i in fixes if i.wh is not None]
-    total = f" {plan.saving_words(sum(known) / 1000, r)} a month" if known else ""
+    total = f" {fmt.saving_words(sum(known) / 1000, r)} a month" if known else ""
     if not known:  # no number known: none said
         count = count.removesuffix(" · save").removesuffix(" · saves")
-    big, small = plan.saving_parts(draft.wh / 1000 if draft and draft.wh else None, r)
+    big, small = fmt.saving_parts(draft.wh / 1000 if draft and draft.wh else None, r)
     return {"name": name, "subtitle": f"{count}{total}",
             "draft": draft, "draft_tpl": "_plan_draft.html", "draft_big": big,
             "draft_small": small, "turn_animal": "planner",

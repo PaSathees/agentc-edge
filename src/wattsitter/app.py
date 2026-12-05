@@ -10,7 +10,7 @@ from datetime import date, datetime
 from sqlite3 import Connection
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from wattsitter import __version__, actuator, config, jobs, notify, store
@@ -68,6 +68,11 @@ app.include_router(chat.router)
 app.include_router(assistant.router)
 app.include_router(review.router)  # before plan: /plan/talk/... must not match /plan/{id}/...
 app.include_router(plan.router)
+
+
+@app.exception_handler(actuator.CannotSend)
+def cannot_send(_: Request, err: actuator.CannotSend) -> JSONResponse:
+    return JSONResponse({"detail": str(err)}, status_code=409)
 
 
 Tapped = Response  # the done page, or back to Home with a toast (FastAPI takes no union)

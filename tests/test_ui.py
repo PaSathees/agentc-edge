@@ -1,9 +1,14 @@
 """UI v2 foundation (Phase 7 S1): design tokens become CSS, and every page shares one shell."""
 
 import json
+import re
+from pathlib import Path
 
-from tests.test_app import client  # noqa: F401 (a fixture)
 from wattsitter.web import tokens
+
+WEB = Path(tokens.__file__).parent
+# Classes made in templates from data: kind-{look}, st-{status}, the month's state
+MADE = re.compile(r"kind-\w+|st-\w+|at-risk|off-track")
 
 SMALL = {
     "color": {
@@ -47,7 +52,7 @@ def test_main_writes_the_file(tmp_path):
     assert out.read_text() == tokens.css(SMALL)
 
 
-def test_every_page_loads_the_tokens_the_components_and_the_icon(client):  # noqa: F811
+def test_every_page_loads_the_tokens_the_components_and_the_icon(client):
     c, _, _ = client
     page = c.get("/").text
     for f in ("tokens.css", "components.css", "app.css", "favicon.svg", "logo.svg"):
@@ -56,15 +61,15 @@ def test_every_page_loads_the_tokens_the_components_and_the_icon(client):  # noq
     assert "<title>Home · Wattsitter</title>" in page
 
 
-def test_the_sign_in_page_has_no_tabs(client):  # noqa: F811
+def test_the_sign_in_page_has_no_tabs(client):
     c, _, _ = client
     page = c.get("/login").text
     assert 'class="tabbar"' not in page and 'class="side"' not in page
     assert "Wattsitter" in page
 
 
-def test_css_links_carry_a_stamp_that_changes_with_the_files(client, tmp_path):  # noqa: F811
-    from wattsitter.web import deps  # noqa: PLC0415
+def test_css_links_carry_a_stamp_that_changes_with_the_files(client, tmp_path):
+    from wattsitter.web import deps
 
     c, _, _ = client
     assert f"/static/app.css?v={deps.asset_stamp(deps.WEB / 'static')}" in c.get("/").text
@@ -74,8 +79,8 @@ def test_css_links_carry_a_stamp_that_changes_with_the_files(client, tmp_path): 
     assert deps.asset_stamp(tmp_path) != before and len(before) == 10
 
 
-def test_the_chat_script_carries_the_stamp_and_scripts_change_it(client, tmp_path):  # noqa: F811
-    from wattsitter.web import deps  # noqa: PLC0415
+def test_the_chat_script_carries_the_stamp_and_scripts_change_it(client, tmp_path):
+    from wattsitter.web import deps
 
     c, _, _ = client
     stamp = deps.asset_stamp(deps.WEB / "static")
@@ -84,3 +89,17 @@ def test_the_chat_script_carries_the_stamp_and_scripts_change_it(client, tmp_pat
     before = deps.asset_stamp(tmp_path)
     (tmp_path / "a.js").write_text("b()")
     assert deps.asset_stamp(tmp_path) != before
+
+
+def test_every_css_class_is_used():
+    """A rule for a class no page uses is dead weight: delete the rule with the markup."""
+    used = "".join(
+        f.read_text() for f in WEB.parent.rglob("*") if f.suffix in {".html", ".js", ".py"}
+    )
+    for sheet in ("app.css", "components.css"):
+        rules = re.sub(
+            r"/\*.*?\*/|\{[^{}]*\}", "", (WEB / "static" / sheet).read_text(), flags=re.S
+        )
+        for name in set(re.findall(r"\.([a-zA-Z][\w-]*)", rules)):
+            word = re.compile(rf"(?<![\w-]){re.escape(name)}(?![\w-])")
+            assert MADE.fullmatch(name) or word.search(used), f"{sheet}: .{name} is not used"

@@ -15,7 +15,7 @@ Guardrails are code that stops a bad change from reaching a plug, whatever an ag
 | 2. Model run | Agent graph | Runaway loops and cost: tool-call limit, token limit per run, time limit |
 | 3. Proposal checks | `checks` | Wrong format, made-up numbers, broken rules, wrong device or slot, repeats |
 | 4. Owner | Inbox | Anything the checks cannot judge: is this change sensible for my home? |
-| 5. Write | Actuator | Stale approvals, rules changed since approval, shadow mode, write storms, silent failures |
+| 5. Write | Actuator | Stale approvals, rules changed since approval, watch-only mode, write storms, silent failures |
 | 6. System | API, network, budget | Outside access, spend over the cap |
 
 ## Who sets what
@@ -54,7 +54,7 @@ The Actuator runs these just before writing, because time has passed since the p
 
 - The approval exists, is for this exact version of the proposal, and has not expired.
 - Checks 3 to 5 run again against today's rules and access.
-- Shadow mode off; device access *write after approval*.
+- Watch-only mode off; device access *write after approval*.
 - At most 4 writes per plug per day, so a bad loop cannot keep switching a device.
 - Writes touch only the allowed slots; the owner's own timers are never changed or cleared.
 - Read back within 30 s (NFR-06). A mismatch marks the write failed and raises an event; no automatic retry.
@@ -74,4 +74,4 @@ The Actuator runs these just before writing, because time has passed since the p
 - **API:** a token on every request. Phone buttons carry a single-use token for that one proposal and action, valid until the proposal expires.
 - **Notifications:** ntfy runs on the hub. Proposal text never leaves the hub; for iOS push, the public ntfy server relays only a message id and the phone fetches the content over Tailscale (to verify, A-06).
 - **Budget:** per-run token limit; monthly USD cap in `llm()`. At 80% the owner is told; at 100% events are held (FR-28 budget).
-- **Stop button:** one switch turns on shadow mode and pauses all agents. Logging and the Watcher keep running.
+- **Stop button:** one switch turns on watch-only mode and pauses all agents. Logging and signals keep running.

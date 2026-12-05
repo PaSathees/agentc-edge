@@ -19,21 +19,10 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from wattsitter import (
-    agent,
-    assistant,
-    calc,
-    config,
-    house,
-    planner,
-    planner_agent,
-    review,
-    setup,
-    store,
-    watcher,
-    words,
-)
-from wattsitter.agent_tools import Tools, card
+from wattsitter import calc, config, house, planner, signals, store, words
+from wattsitter.agents import assistant, housemate, review, setup
+from wattsitter.agents import planner as planner_agent
+from wattsitter.agents.tools import Tools, card
 from wattsitter.config import Config, Device, Goal, Tier
 from wattsitter.devices.base import Timer
 from wattsitter.house import Card
@@ -127,36 +116,50 @@ class Score:
 
 
 def run(send: StepSend | None, *, samples: int = 5, path: Path | None = None,
-        cases: Sequence[str] = ()) -> list[Score]:  # fmt: skip
+        cases: Sequence[str] = (), only: Sequence[str] = ()) -> list[Score]:  # fmt: skip
     """Live with `send`, saving the replies to `path`; with None, replay what `path` holds.
     cases: with `send`, ask the model only for these and replay the rest (the Planner's
-    cases cost more, so they are recorded on their own)."""
+    cases cost more, so they are recorded on their own). only: score just these cases and
+    skip the rest (the tests run the slow ones apart)."""
     path = path or RECORDED
     cfg = settings()
     saved = json.loads(path.read_text()) if path.exists() else {}
+
+    def wanted(eid: str) -> bool:
+        return not only or eid in only
 
     def live(eid: str) -> StepSend | None:
         return send if send and (not cases or eid in cases) else None
 
     scores = []
     try:
-        for ev in LIVE:
+        for ev in filter(lambda e: wanted(e.id), LIVE):
             signal, tools = case(ev, cfg)
             look = lambda s, ev=ev, signal=signal: _sample(ev, signal, s, cfg)  # noqa: E731
             scores.append(_score(ev.id, key(signal, ev, tools), saved, live(ev.id), samples, cfg,
                                  look))  # fmt: skip
-        scores.append(_score(SETUP_ID, setup_key(setup_case(cfg), cfg), saved, live(SETUP_ID),
-                             samples, cfg, lambda s: _setup_sample(s, cfg)))  # fmt: skip
-        for pe in PLANS:
+        if wanted(SETUP_ID):
+            scores.append(
+                _score(
+                    SETUP_ID,
+                    setup_key(setup_case(cfg), cfg),
+                    saved,
+                    live(SETUP_ID),
+                    samples,
+                    cfg,
+                    lambda s: _setup_sample(s, cfg),
+                )
+            )
+        for pe in filter(lambda e: wanted(e.id), PLANS):
             pcfg, tools = plan_case(pe, cfg)
             plan = lambda s, pe=pe: _plan_sample(pe, s, cfg)  # noqa: E731
             scores.append(_score(pe.id, plan_key(tools), saved, live(pe.id), samples, pcfg, plan,
                                  tier="mid"))  # fmt: skip
-        for ae in ASKS:
+        for ae in filter(lambda e: wanted(e.id), ASKS):
             _, t = review_case(cfg)
             ask = lambda s, ae=ae: _ask_sample(ae, s, cfg)  # noqa: E731
             scores.append(_score(ae.id, ask_key(t, ae), saved, live(ae.id), samples, cfg, ask))
-        for re_ in REVIEWS:
+        for re_ in filter(lambda e: wanted(e.id), REVIEWS):
             _, t = review_case(cfg)
             talk = lambda s, re_=re_: _review_sample(re_, s, cfg)  # noqa: E731
             scores.append(_score(re_.id, review_key(t, re_), saved, live(re_.id), samples, cfg,
@@ -270,7 +273,7 @@ def case(ev: Eval, cfg: Config) -> tuple[str, Tools]:
     seen = [(at, w) for at, w in rows[ev.plug[0]] if at < ev.at]
     peak = max(w for at, w in seen if at >= ev.start)
     minutes = round((ev.at - ev.start) / timedelta(minutes=1))
-    e = watcher.Event(ev.kind, ev.plug[1], ev.start, {"peak_w": peak, "minutes": minutes})
+    e = signals.Event(ev.kind, ev.plug[1], ev.start, {"peak_w": peak, "minutes": minutes})
     name = config.device(cfg, ev.plug[0]).name
     signal = words.event_words(e, {ev.plug[1]: name}, tz=cfg.tz)
     return signal, tools
@@ -287,7 +290,10 @@ def house_at(at: datetime, cfg: Config) -> tuple[Tools, dict[str, list[tuple[dat
     app = store.connect(":memory:")
     store.add_site(app, name="eval", tz=cfg.tz)
     energy = sqlite3.connect(":memory:")
-    energy.execute("CREATE TABLE readings (ts_utc TEXT, plug TEXT, power_w REAL, error TEXT)")
+    energy.execute(
+        "CREATE TABLE readings (ts_utc TEXT, plug TEXT, power_w REAL, error TEXT,"
+        " PRIMARY KEY (ts_utc, plug))"
+    )
     for plug, mac in (DESK, PRINTER, TV, BOX):
         store.plug_seen(app, site_id=1, mac=mac, name=plug, ip=cfg.plugs[plug], timers_on=True,
                         now=at)  # fmt: skip
@@ -301,8 +307,8 @@ def house_at(at: datetime, cfg: Config) -> tuple[Tools, dict[str, list[tuple[dat
 
 def key(signal: str, ev: Eval, tools: Tools) -> str:
     """Changes when anything the model reads first changes: the prompt, tools or brief."""
-    text = agent.VERSION + agent.SYSTEM + json.dumps(agent.TOOLS, sort_keys=True)
-    text += agent.brief(signal, ev.plug[0], tools)
+    text = housemate.VERSION + housemate.SYSTEM + json.dumps(housemate.TOOLS, sort_keys=True)
+    text += housemate.brief(signal, ev.plug[0], tools)
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
@@ -318,7 +324,7 @@ def _sample(ev: Eval, signal: str, send: StepSend, cfg: Config) -> Sample:
         return blocks, stop, tokens_in, tokens_out
 
     llm = Llm(tools.app, 1, cfg.tz, cfg.tiers, cfg.budget, listen, clock=lambda: ev.at)
-    look = agent.look(signal, ev.plug[0], tools=tools, llm=llm, run_id=ev.id)
+    look = housemate.look(signal, ev.plug[0], tools=tools, llm=llm, run_id=ev.id)
     d = look.decision
     return Sample(steps, d.action if d else "none", ev.right(d), look.tools,
                   store.llm_usd(tools.app, site_id=1))  # fmt: skip

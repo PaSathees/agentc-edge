@@ -17,7 +17,7 @@ from wattsitter.planner import (
     WhatIf,
     before_after,
     check_item,
-    check_plan,
+    history,
     ready,
     relay,
     what_if,
@@ -65,7 +65,7 @@ def energy(tmp_path):
     idle again to 01:00, off (0 W) 01:00 to 06:00. One reading a minute."""
     path = tmp_path / "energy.db"
     db = sqlite3.connect(path)
-    db.execute("CREATE TABLE readings (ts_utc, plug, power_w, error)")
+    db.execute("CREATE TABLE readings (ts_utc, plug, power_w, error, PRIMARY KEY (ts_utc, plug))")
     rows = []
     for n in range(14):
         day = datetime(2026, 11, 9, tzinfo=ZONE) + timedelta(days=n)
@@ -81,7 +81,7 @@ def energy(tmp_path):
 
 
 def run(energy, change, timers=TIMERS, device=BOX):
-    return what_if(energy, CFG, device, "Plug-9", timers, change, end=END)
+    return what_if(history(energy, CFG, device, "Plug-9", end=END), CFG, timers, change)
 
 
 def test_a_later_start_saves_what_it_idled_and_was_never_used(energy):
@@ -135,7 +135,7 @@ def test_a_change_says_the_watts_it_cuts_and_when(energy):
 
 def test_no_readings_no_saving(tmp_path):
     db = sqlite3.connect(tmp_path / "e.db")
-    db.execute("CREATE TABLE readings (ts_utc, plug, power_w, error)")
+    db.execute("CREATE TABLE readings (ts_utc, plug, power_w, error, PRIMARY KEY (ts_utc, plug))")
     r = run(db, Change("move_timer", slot=1, time="07:00"))
     assert r.seen_days == 0 and r.text() == (
         "No readings in the last 14 days, so no saving can be worked out.")  # fmt: skip
@@ -198,13 +198,6 @@ def test_a_move_of_an_on_timer_is_not_checked_against_latest_off_rules():
 
 def test_only_a_change_that_never_cut_real_use_is_ready():
     assert ready(GOOD) and not ready(WhatIf(0.06, 0.0, 1, 14, "x"))
-
-
-def test_a_plan_has_at_most_3_different_items():
-    other = [Change("move_timer", slot=n, time="07:00") for n in range(1, 5)]
-    assert check_plan(other[:3]) is None
-    assert check_plan(other) == "format: at most 3 items a week"
-    assert check_plan([MOVE, MOVE]) == "format: the same change twice"
 
 
 def test_before_and_after_in_the_owners_words():
@@ -281,7 +274,7 @@ def test_an_older_app_db_gets_wh_from_the_saving_words(tmp_path):
     db.execute("PRAGMA user_version = 16")
     db.close()
     db = store.connect(tmp_path / "app.db")
-    assert db.execute("PRAGMA user_version").fetchone()[0] == store.SCHEMA_VERSION == 21
+    assert db.execute("PRAGMA user_version").fetchone()[0] == store.SCHEMA_VERSION == 22
     db.close()  # the numbers must be saved, not only seen on the connection that made them
     items = store.plan_items(store.open_app(tmp_path / "app.db"), plan_id=1)
     assert [(i.wh, i.draws) for i in items] == [(950, ""), (-60, ""), (None, "")]
@@ -373,7 +366,7 @@ def test_out_of_reach_picks_the_least_shortfall_and_at_most_3():
 
 def test_idle_power_counts_only_on_but_not_in_use(tmp_path):
     db = sqlite3.connect(tmp_path / "e.db")
-    db.execute("CREATE TABLE readings (ts_utc, plug, power_w, error)")
+    db.execute("CREATE TABLE readings (ts_utc, plug, power_w, error, PRIMARY KEY (ts_utc, plug))")
     start = END - timedelta(days=14)
     rows = []
     for n in range(14 * 24 * 60):  # 5 W idle, 30 W for 3 h each evening, 0 W 01:00 to 06:00
@@ -385,10 +378,12 @@ def test_idle_power_counts_only_on_but_not_in_use(tmp_path):
     got = planner.idle(db, BOX, "Plug-9", end=END)
     assert (got.wh, got.days) == (2400, 14)  # 16 h a day at 5 W: 80 Wh a day, so 2400 Wh in 30
     empty = sqlite3.connect(tmp_path / "none.db")
-    empty.execute("CREATE TABLE readings (ts_utc, plug, power_w, error)")
+    empty.execute(
+        "CREATE TABLE readings (ts_utc, plug, power_w, error, PRIMARY KEY (ts_utc, plug))"
+    )
     assert planner.idle(empty, BOX, "Plug-9", end=END) == planner.Idle(0, 0, "")
     off = sqlite3.connect(tmp_path / "off.db")
-    off.execute("CREATE TABLE readings (ts_utc, plug, power_w, error)")
+    off.execute("CREATE TABLE readings (ts_utc, plug, power_w, error, PRIMARY KEY (ts_utc, plug))")
     off.executemany("INSERT INTO readings VALUES (?, ?, ?, ?)", [
         ((start + timedelta(minutes=n)).astimezone(UTC).isoformat(), "Plug-9", 0.0, None)
         for n in range(14 * 24 * 60)])  # fmt: skip
@@ -397,7 +392,7 @@ def test_idle_power_counts_only_on_but_not_in_use(tmp_path):
 
 def test_idle_power_says_its_watts_and_hours_a_day(tmp_path):
     db = sqlite3.connect(tmp_path / "e.db")
-    db.execute("CREATE TABLE readings (ts_utc, plug, power_w, error)")
+    db.execute("CREATE TABLE readings (ts_utc, plug, power_w, error, PRIMARY KEY (ts_utc, plug))")
     start = END - timedelta(days=14)
     rows = [((start + timedelta(minutes=n)).astimezone(UTC).isoformat(), "Plug-9",
              0.0 if 1 <= (start + timedelta(minutes=n)).hour < 6 else 1.4, None)
@@ -406,10 +401,12 @@ def test_idle_power_says_its_watts_and_hours_a_day(tmp_path):
     assert planner.idle(db, BOX, "Plug-9", end=END).draws == (
         "Draws about 1.4 W while idle, about 19 hours a day.")  # fmt: skip
     empty = sqlite3.connect(tmp_path / "none.db")
-    empty.execute("CREATE TABLE readings (ts_utc, plug, power_w, error)")
+    empty.execute(
+        "CREATE TABLE readings (ts_utc, plug, power_w, error, PRIMARY KEY (ts_utc, plug))"
+    )
     assert planner.idle(empty, BOX, "Plug-9", end=END).draws == ""
     few = sqlite3.connect(tmp_path / "few.db")
-    few.execute("CREATE TABLE readings (ts_utc, plug, power_w, error)")
+    few.execute("CREATE TABLE readings (ts_utc, plug, power_w, error, PRIMARY KEY (ts_utc, plug))")
     few.executemany("INSERT INTO readings VALUES (?, ?, ?, ?)", [
         ((start + timedelta(minutes=n)).astimezone(UTC).isoformat(), "Plug-9", w, None)
         for n, w in enumerate([1.4] * 10 + [0.0] * 3000)])  # fmt: skip

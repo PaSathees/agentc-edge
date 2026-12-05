@@ -1,4 +1,4 @@
-"""F9: fixes from the phone check after the F1 to F8 deploy. A gear for Settings, an x for
+"""Fixes from the phone check. A gear for Settings, an x for
 Not now, Continue on a past chat, the question (not the brief) as an Ask run's title, plain
 words for one fix, and the layout rules that keep lines from breaking inside words."""
 
@@ -6,12 +6,12 @@ import json
 from datetime import timedelta
 from pathlib import Path
 
-from tests.test_actions_web import live  # noqa: F401 (the fixture)
-from tests.test_app import KEY, NOW, client  # noqa: F401 (the fixtures)
+from tests.test_app import NOW
 from tests.test_ask_fresh import TOK, asked
-from tests.test_plan_web import heading, home, move, page, plan  # noqa: F401 (the fixtures)
+from tests.test_plan_web import heading, move, page, plan
 from wattsitter import app as web
-from wattsitter import store, talk
+from wattsitter import store
+from wattsitter.agents import base as loop
 from wattsitter.web import activity, chat
 from wattsitter.web import assistant as ask
 
@@ -20,19 +20,19 @@ GEAR = 'd="M12.2 2h-.4'  # the start of the gear's outline
 X = 'd="M6 6l12 12M18 6L6 18"'
 
 
-def test_settings_is_a_gear_in_the_tab_bar_the_top_icons_and_the_devices_row(home):  # noqa: F811
+def test_settings_is_a_gear_in_the_tab_bar_the_top_icons_and_the_devices_row(home):
     c, _, _, _ = home
     assert c.get("/setup").text.count(GEAR) == 3  # side tab bar, top gear, Settings row
 
 
-def test_not_now_is_an_x(home):  # noqa: F811
+def test_not_now_is_an_x(home):
     c, _, _, _ = home
     p = page(c)
     button = p.split("<span>Not now</span>")[0].rsplit("<button", 1)[1]
     assert X in button and "circle" not in button  # not the clock any more
 
 
-def test_one_fix_reads_with_the_fix(live):  # noqa: F811
+def test_one_fix_reads_with_the_fix(live):
     c, db, _, _ = live
     heading(db)
     plan(db, move())
@@ -41,7 +41,7 @@ def test_one_fix_reads_with_the_fix(live):  # noqa: F811
     assert "with the fix, goal 60" in p
 
 
-def test_continue_a_past_chat_makes_it_the_open_one(home):  # noqa: F811
+def test_continue_a_past_chat_makes_it_the_open_one(home):
     c, db, _, _ = home
     old = asked(c, db, "What is on now?")
     c.get("/ask/new")
@@ -58,7 +58,7 @@ def test_continue_a_past_chat_makes_it_the_open_one(home):  # noqa: F811
     assert "What is on now?" in p and 'hx-post="/ask/say"' in p and 'class="starter"' not in p
 
 
-def test_continue_waits_for_a_running_reply_and_checks_its_form(home):  # noqa: F811
+def test_continue_waits_for_a_running_reply_and_checks_its_form(home):
     c, db, _, _ = home
     old = asked(c, db, "One?")
     c.get("/ask/new")
@@ -80,7 +80,7 @@ def test_continue_waits_for_a_running_reply_and_checks_its_form(home):  # noqa: 
 
 
 def test_an_ask_runs_title_is_the_question_not_the_brief():
-    first = f"<private>Now: Thu 03 Dec 2026 08:56\nGoal: ...</private>{talk.SAYS}Hi, what is on?"
+    first = f"<private>Now: Thu 03 Dec 2026 08:56\nGoal: ...</private>{loop.SAYS}Hi, what is on?"
     prompt = json.dumps({"messages": [{"role": "user", "content": first}]})
     assert activity._question(prompt) == "“Hi, what is on?”"  # pyright: ignore[reportPrivateUsage]
     later = {"messages": [{"role": "user", "content": first},

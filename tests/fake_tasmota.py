@@ -2,7 +2,8 @@
 
 Response shapes were copied from a real plug of the reference home (2026-11-12;
 PulseTime and Rule on 2026-11-22).
-State lives in memory; `offline = True` makes it drop every request.
+State lives in memory; `offline = True` makes it drop every request; `redirect` set to a
+URL answers every request with a redirect there.
 """
 
 import json
@@ -31,6 +32,7 @@ class FakePlug:
         self.timezone = "+05:30"
         self.timers = {n: dict(EMPTY_TIMER) for n in range(1, 17)}
         self.offline = False
+        self.redirect = ""
         self.pulse_set = 0  # PulseTime1 "Set": 0 none, 1 to 111 tenths of a second, else s + 100
         self.rules = {n: ("", False) for n in (1, 2, 3)}  # rule text, and whether it is on
         self.commands: list[str] = []  # every command received, in order
@@ -93,6 +95,11 @@ def _handler_for(plug: FakePlug) -> type[BaseHTTPRequestHandler]:
         def do_GET(self) -> None:
             if plug.offline:
                 self.close_connection = True  # drop it: the client sees a dead connection
+                return
+            if plug.redirect:
+                self.send_response(302)
+                self.send_header("Location", plug.redirect)
+                self.end_headers()
                 return
             cmnd = parse_qs(urlparse(self.path).query).get("cmnd", [""])[0]
             body = json.dumps(plug.handle(cmnd)).encode()

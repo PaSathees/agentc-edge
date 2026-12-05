@@ -8,8 +8,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from tests.test_actions_web import live  # noqa: F401 (a fixture)
-from tests.test_app import KEY, NOW, client  # noqa: F401 (a fixture)
+from tests.test_app import KEY, NOW
 from wattsitter import app as web
 from wattsitter import house, notify, store
 from wattsitter.config import Device
@@ -124,7 +123,7 @@ def test_on_and_off_come_from_the_relay_else_from_the_watts():
 # the Devices page (S3b-2): rows by group
 
 
-def test_devices_are_rows_in_the_owners_groups_with_their_kind_colour(client):  # noqa: F811
+def test_devices_are_rows_in_the_owners_groups_with_their_kind_colour(client):
     c, db, _ = client
     store.save_card(db, site_id=1, mac="AA", now=NOW,
                     card=Card("media", room="living room", what="the TV box"))  # fmt: skip
@@ -137,25 +136,25 @@ def test_devices_are_rows_in_the_owners_groups_with_their_kind_colour(client):  
     assert [g.name for g in store.groups(db, site_id=1)] == ["Living room"]  # made on first open
 
 
-def test_the_header_is_the_title_alone_and_one_edit_groups_link_sits_below_it(client):  # noqa: F811
+def test_the_header_is_the_title_alone_and_one_edit_groups_link_sits_below_it(client):
     c, _, _ = client
     page = " ".join(c.get("/setup").text.split())
     assert '<div class="title-row"><h1>Devices</h1></div>' in page  # D1: no watts or count
     assert page.count('href="/settings"') == 3  # watch-only row, sidebar, gear: no Settings row
     assert page.count("Edit groups") == 1 and '<a class="edit-groups" href="/groups">' in page
-    assert 'action="/shadow"' not in page  # the switch itself lives on Settings now
+    assert 'action="/watch-only"' not in page  # the switch itself lives on Settings now
 
 
-def test_the_watch_only_row_shows_only_when_watch_only_is_on(client):  # noqa: F811
+def test_the_watch_only_row_shows_only_when_watch_only_is_on(client):
     c, db, _ = client
-    store.set_shadow(db, site_id=1, on=False, now=NOW)
+    store.set_watch_only(db, site_id=1, on=False, now=NOW)
     assert "Watch-only mode" not in c.get("/setup").text
-    store.set_shadow(db, site_id=1, on=True, now=NOW)
+    store.set_watch_only(db, site_id=1, on=True, now=NOW)
     page = " ".join(c.get("/setup").text.split())
     assert "Watch-only mode" in page and page.count('href="/settings"') == 3
 
 
-def test_with_no_reading_now_a_row_says_so_not_zero(client):  # noqa: F811
+def test_with_no_reading_now_a_row_says_so_not_zero(client):
     c, db, _ = client
     store.save_card(db, site_id=1, mac="AA", now=NOW, card=Card("media"))  # set up: watts show
     page = " ".join(c.get("/setup").text.split())
@@ -164,7 +163,7 @@ def test_with_no_reading_now_a_row_says_so_not_zero(client):  # noqa: F811
     assert 'aria-label="off"' not in page  # no reading: no state either way
 
 
-def test_a_row_shows_its_next_timer_with_days_and_the_count_of_the_rest(client):  # noqa: F811
+def test_a_row_shows_its_next_timer_with_days_and_the_count_of_the_rest(client):
     c, db, _ = client
     store.save_timers(db, site_id=1, mac="AA", now=NOW, timers=[ON730, OFF1])
     reading(0.2)
@@ -177,17 +176,17 @@ def test_a_row_shows_its_next_timer_with_days_and_the_count_of_the_rest(client):
     assert "07:30" not in page and "Not set up yet" in page
 
 
-def test_a_write_device_has_a_real_switch_and_watch_only_dashes_it(live):  # noqa: F811
+def test_a_write_device_has_a_real_switch_and_watch_only_dashes_it(live):
     c, db, _, _ = live
     page = c.get("/setup").text
     tok = notify.token(KEY, "switch", "Plug-1")
     assert 'class="switch"' in page and 'role="switch" aria-checked="true"' in page
     assert f'value="{tok}"' in page and 'action="/switch/Plug-1"' in page
-    store.set_shadow(db, site_id=1, on=True, now=NOW)
-    assert 'class="switch shadow"' in c.get("/setup").text
+    store.set_watch_only(db, site_id=1, on=True, now=NOW)
+    assert 'class="switch watch-only"' in c.get("/setup").text
 
 
-def test_a_switch_on_with_auto_off_shows_the_countdown(live):  # noqa: F811
+def test_a_switch_on_with_auto_off_shows_the_countdown(live):
     c, db, _, _ = live
     store.save_automations(db, site_id=1, mac="AA", now=NOW, automations=Automations(7200, ()))
     store.add_audit(db, site_id=1, at=NOW - timedelta(minutes=48), actor="code", action="write",
@@ -203,7 +202,7 @@ def page_of(c, url="/devices/Plug-1"):
     return " ".join(c.get(url).text.split())  # one space between tags and words
 
 
-def test_the_device_page_reads_first_in_the_agreed_order(live):  # noqa: F811
+def test_the_device_page_reads_first_in_the_agreed_order(live):
     c, db, _, _ = live
     store.save_timers(db, site_id=1, mac="AA", now=NOW, timers=[ON6, OFF1])
     reading(6.0)
@@ -216,7 +215,7 @@ def test_the_device_page_reads_first_in_the_agreed_order(live):  # noqa: F811
     assert "card-form" not in page and 'href="/devices/Plug-1/edit"' in page  # Edit opens it
 
 
-def test_the_power_chart_has_a_usual_line_time_marks_the_top_and_one_stats_line(live):  # noqa: F811
+def test_the_power_chart_has_a_usual_line_time_marks_the_top_and_one_stats_line(live):
     c, _, _, _ = live
     for ago in range(1, 120):  # the last two hours at 60 W; the same hours a day back at 30 W
         reading(60.0, ago)
@@ -229,7 +228,7 @@ def test_the_power_chart_has_a_usual_line_time_marks_the_top_and_one_stats_line(
     assert "100% above usual" in page and '<b class="num">0.05</b> kg CO2e' in page
 
 
-def test_the_chart_leaves_out_what_it_cannot_know(live):  # noqa: F811
+def test_the_chart_leaves_out_what_it_cannot_know(live):
     c, _, _, _ = live
     cfg = web.app.dependency_overrides[web.settings]()
     web.app.dependency_overrides[web.settings] = lambda: replace(cfg, factor=None)
@@ -240,13 +239,13 @@ def test_the_chart_leaves_out_what_it_cannot_know(live):  # noqa: F811
     assert 'class="usual"' not in page and "usual<" not in page  # no day before to compare
 
 
-def test_with_no_readings_the_chart_says_so(live):  # noqa: F811
+def test_with_no_readings_the_chart_says_so(live):
     c, _, _, _ = live
     page = page_of(c)
     assert 'class="chart' in page and "No readings in the last 24 hours." in page
 
 
-def test_every_timer_shows_its_on_or_off_icon_time_and_days(live):  # noqa: F811
+def test_every_timer_shows_its_on_or_off_icon_time_and_days(live):
     c, db, _, _ = live
     store.save_timers(db, site_id=1, mac="AA", now=NOW, timers=[ON6, OFF1])
     store.save_card(db, site_id=1, mac="AA", now=NOW, card=Card("media", why={2: "night off"}))
@@ -258,7 +257,7 @@ def test_every_timer_shows_its_on_or_off_icon_time_and_days(live):  # noqa: F811
     assert 'aria-label="Today: on 00:00 to 01:00, on 06:00 to 24:00"' in page
 
 
-def test_each_habit_shows_its_time_source_count_and_a_forget_button(live):  # noqa: F811
+def test_each_habit_shows_its_time_source_count_and_a_forget_button(live):
     c, db, _, _ = live
     tap = store.add_habit(
         db,
@@ -288,19 +287,19 @@ def test_each_habit_shows_its_time_source_count_and_a_forget_button(live):  # no
     assert 'href="/setup/Plug-1"' in page and "Teach it something new" in page
 
 
-def test_with_no_habits_the_page_says_how_to_add_one(live):  # noqa: F811
+def test_with_no_habits_the_page_says_how_to_add_one(live):
     c, _, _, _ = live
     assert "Nothing learned yet." in page_of(c)
 
 
-def test_the_device_page_says_where_habits_come_from_and_drops_old_hints(live):  # noqa: F811
+def test_the_device_page_says_where_habits_come_from_and_drops_old_hints(live):
     c, _, _, _ = live
     page = page_of(c)
     assert "It learns from the Planner, the Housemate and you." in page
     assert "only lower it" not in page and "It&#39;s OK" not in page and "It's OK" not in page
 
 
-def test_forget_ends_a_habit_of_this_plug_with_the_form_token(live):  # noqa: F811
+def test_forget_ends_a_habit_of_this_plug_with_the_form_token(live):
     c, db, _, _ = live
     hid = store.add_habit(
         db,
@@ -318,7 +317,7 @@ def test_forget_ends_a_habit_of_this_plug_with_the_form_token(live):  # noqa: F8
     assert c.post(url, data={"tok": tok}).status_code == 404  # once only
 
 
-def test_the_access_control_says_its_ceiling_in_plain_words(live):  # noqa: F811
+def test_the_access_control_says_its_ceiling_in_plain_words(live):
     c, _, _, _ = live
     page = page_of(c)
     assert ">Nothing<" in page and ">Suggest<" in page and ">Switch<" in page
@@ -333,7 +332,7 @@ def test_the_access_control_says_its_ceiling_in_plain_words(live):  # noqa: F811
     assert "it asks you first and never switches this plug" in page
 
 
-def test_a_device_that_must_stay_on_says_so_by_its_access(live):  # noqa: F811
+def test_a_device_that_must_stay_on_says_so_by_its_access(live):
     c, db, _, _ = live
     store.save_card(db, site_id=1, mac="AA", now=NOW, card=Card("fridge"))
     page = page_of(c)
@@ -346,6 +345,18 @@ def test_a_device_that_must_stay_on_says_so_by_its_access(live):  # noqa: F811
     assert "Never switched off" not in page and "can turn this plug off when you tap OK" in page
 
 
+def test_must_run_set_in_config_toml_is_locked_on_the_page(live):
+    c, db, _, _ = live
+    cfg = web.app.dependency_overrides[web.settings]()
+    must = Device("Desk 2", access="write", must_run=True)
+    web.app.dependency_overrides[web.settings] = lambda: replace(cfg, devices={"Plug-1": must})
+    store.save_card(db, site_id=1, mac="AA", now=NOW, card=Card("lamp", must_run=False))
+    page = page_of(c)
+    assert "Never switched off: it must stay on (set in config.toml)." in page
+    edit = " ".join(c.get("/devices/Plug-1/edit").text.split())
+    assert 'name="must_run"' not in edit and "Yes, set in config.toml" in edit
+
+
 def test_stays_on_says_who_set_it():
     assert devices.stays_on(Card("router")) == (
         "Never switched off: it must stay on (from its type: router)."
@@ -356,7 +367,7 @@ def test_stays_on_says_who_set_it():
     assert devices.stays_on(Card("light")) is None
 
 
-def test_about_keeps_long_text_whole(live):  # noqa: F811
+def test_about_keeps_long_text_whole(live):
     c, db, _, _ = live
     long = "PeoTV box. A laptop sometimes charges here too, " * 3
     store.save_card(db, site_id=1, mac="AA", now=NOW,
@@ -366,7 +377,7 @@ def test_about_keeps_long_text_whole(live):  # noqa: F811
     assert "no (from its type)" in page
 
 
-def test_edit_shows_the_card_form_and_save_comes_back(live):  # noqa: F811
+def test_edit_shows_the_card_form_and_save_comes_back(live):
     c, db, _, _ = live
     store.save_card(db, site_id=1, mac="AA", now=NOW, card=Card("media", room="living room"))
     page = page_of(c, "/devices/Plug-1/edit")
@@ -379,14 +390,14 @@ def test_edit_shows_the_card_form_and_save_comes_back(live):  # noqa: F811
     assert c.get("/devices/Plug-77/edit").status_code == 404
 
 
-def test_the_setup_chat_is_teach_it_something_new_and_goes_back_to_the_device(live):  # noqa: F811
+def test_the_setup_chat_is_teach_it_something_new_and_goes_back_to_the_device(live):
     c, _, _, _ = live
     page = page_of(c, "/setup/Plug-1")
     assert "Teach it something new" in page and 'href="/devices/Plug-1"' in page
     assert 'aria-label="Assistant"' in page and "About the Desk 2." in page
 
 
-def test_saving_the_card_from_the_page_changes_it(live):  # noqa: F811
+def test_saving_the_card_from_the_page_changes_it(live):
     c, db, _, _ = live
     tok = notify.token(KEY, "card", "Plug-1")
     form = {"tok": tok, "kind": "computer", "room": "study", "what": "monitor", "notes": "",
@@ -406,12 +417,12 @@ def test_saving_the_card_from_the_page_changes_it(live):  # noqa: F811
     assert c.post("/devices/Plug-9/card", data={**form}).status_code == 404
 
 
-def test_an_unknown_device_page_is_not_found(client):  # noqa: F811
+def test_an_unknown_device_page_is_not_found(client):
     c, _, _ = client
     assert c.get("/devices/Plug-77").status_code == 404
 
 
-def test_the_switch_from_a_device_page_comes_back_to_it(live):  # noqa: F811
+def test_the_switch_from_a_device_page_comes_back_to_it(live):
     c, _, _, plug = live
     tok = notify.token(KEY, "switch", "Plug-1")
     r = c.post("/switch/Plug-1", data={"on": "off", "tok": tok, "back": "device"},
@@ -419,7 +430,7 @@ def test_the_switch_from_a_device_page_comes_back_to_it(live):  # noqa: F811
     assert r.headers["location"].startswith("/devices/Plug-1?said=") and not plug.relay_on
 
 
-def test_a_plug_with_no_card_offers_set_up_and_keeps_its_switch(client):  # noqa: F811
+def test_a_plug_with_no_card_offers_set_up_and_keeps_its_switch(client):
     c, db, _ = client
     page = " ".join(c.get("/setup").text.split())
     assert '<a class="btn btn-quiet setup-btn" href="/setup/Plug-1">' in page  # D4

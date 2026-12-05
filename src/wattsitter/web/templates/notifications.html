@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_agent.html" import agent %}
+{% from "_controls.html" import back %}
 {#- Notifications (Min-Notify, S6b): every notice, Today and Earlier, newest first. A dot marks
     unread; the bell counts the same rows. An open question has its choices right here. -#}
 {% macro head(words, first) -%}
@@ -22,7 +23,7 @@
 {%- endmacro %}
 {% block main %}
 <div class="notify">
-<a class="back" href="/" data-back><span aria-hidden="true">‹</span> Back</a>
+{{ back("/") }}
 <div class="title-row"><h1>Notifications</h1><a class="manage" href="/settings">{{ icon("settings", "i i-sm") }}Manage</a></div>
 <nav class="filters" aria-label="Show">
   {% for k, label in filters.items() %}<a class="filter" href="/notifications?show={{ k }}"{% if k == show %} aria-current="true"{% endif %}>{% if k in chip_agent %}{{ agent(chip_agent[k], 16, false) }}{% endif %}{{ label }}</a>{% endfor %}

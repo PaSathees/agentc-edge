@@ -5,11 +5,11 @@ import sqlite3
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
-from tests.test_app import KEY, NOW, client  # noqa: F401 (a fixture)
+from tests.test_app import KEY, NOW
 from wattsitter import app as web
 from wattsitter import goal, readings, store
 from wattsitter.config import Goal
-from wattsitter.web import home
+from wattsitter.web import fmt
 
 STATUS = goal.Status("2026-11", 11.9, 5.0, 14.0, 6.0, 5.5, "off track", NOW.isoformat())
 
@@ -29,19 +29,19 @@ def cfg_of():
 
 
 def test_the_goal_bar_fills_used_and_marks_the_goal_and_where_it_heads():
-    b = home.bar(STATUS)  # used 5.0, goal 5.5, heading to 6.0
+    b = fmt.bar(STATUS)  # used 5.0, goal 5.5, heading to 6.0
     assert (b["used"], b["heading"], b["goal"]) == (83.3, 100.0, 91.7)  # % of the larger
-    under = home.bar(replace(STATUS, projected_kg=5.0, used_kg=1.1))
+    under = fmt.bar(replace(STATUS, projected_kg=5.0, used_kg=1.1))
     assert (under["used"], under["heading"], under["goal"]) == (20.0, 90.9, 100.0)
 
 
 def test_the_change_against_usual_compares_the_same_quarter_hours():
-    assert home.change([10.0, 30.0], [20.0, 20.0, 20.0]) == 0  # only the first two count
-    assert home.change([47.0], [50.0]) == -6
-    assert home.change([10.0], []) is None and home.change([10.0], [0.0]) is None
+    assert fmt.change([10.0, 30.0], [20.0, 20.0, 20.0]) == 0  # only the first two count
+    assert fmt.change([47.0], [50.0]) == -6
+    assert fmt.change([10.0], []) is None and fmt.change([10.0], [0.0]) is None
 
 
-def test_house_power_adds_the_plugs_in_each_quarter_hour(client):  # noqa: F811
+def test_house_power_adds_the_plugs_in_each_quarter_hour(client):
     cfg = cfg_of()
     t0 = datetime(2026, 11, 2, 0, 0, tzinfo=UTC)
     add_readings(cfg, [(t0, "Plug-1", 10.0), (t0 + timedelta(minutes=1), "Plug-1", 20.0),
@@ -52,7 +52,7 @@ def test_house_power_adds_the_plugs_in_each_quarter_hour(client):  # noqa: F811
     assert got == [(t0, 20.0), (t0 + timedelta(minutes=15), 40.0)]  # mean 15 + 5, then 40
 
 
-def test_notes_carry_their_time_and_device(client):  # noqa: F811
+def test_notes_carry_their_time_and_device(client):
     _, db, _ = client
     at = NOW - timedelta(hours=1)
     store.add_audit(db, site_id=1, at=at, actor="agent", action="note", ref="event:1",
@@ -71,14 +71,14 @@ def test_notes_carry_their_time_and_device(client):  # noqa: F811
 # the page
 
 
-def test_home_has_the_logo_and_name_on_top(client):  # noqa: F811
+def test_home_has_the_logo_and_name_on_top(client):
     c, _, _ = client
     page = c.get("/").text
     assert '<h1 class="brandline">' in page and 'src="/static/logo.svg"' in page
     assert "Wattsitter</h1>" in page
 
 
-def test_the_goal_line_has_its_numbers_from_goal_py_and_a_thin_bar(client):  # noqa: F811
+def test_the_goal_line_has_its_numbers_from_goal_py_and_a_thin_bar(client):
     c, db, _ = client
     cfg = replace(cfg_of(), goal=Goal(5.5))
     web.app.dependency_overrides[web.settings] = lambda: cfg
@@ -92,13 +92,13 @@ def test_the_goal_line_has_its_numbers_from_goal_py_and_a_thin_bar(client):  # n
     assert 'href="/plan"' in page
 
 
-def test_without_a_goal_there_is_no_goal_bar(client):  # noqa: F811
+def test_without_a_goal_there_is_no_goal_bar(client):
     c, _, _ = client
     page = c.get("/").text
     assert 'class="goal-bar"' not in page
 
 
-def test_todays_power_has_watts_now_a_usual_line_and_the_change(client):  # noqa: F811
+def test_todays_power_has_watts_now_a_usual_line_and_the_change(client):
     c, _, _ = client
     today = [(NOW - timedelta(minutes=m), "Plug-1", 47.0) for m in range(0, 90)]
     usual = [(t - timedelta(days=d), p, 50.0) for t, p, _ in today for d in (1, 2)]
@@ -109,14 +109,14 @@ def test_todays_power_has_watts_now_a_usual_line_and_the_change(client):  # noqa
     assert 'class="change down">' in page and "6% below usual so far</span>" in page  # H2: said
 
 
-def test_with_no_past_days_there_is_no_usual_line(client):  # noqa: F811
+def test_with_no_past_days_there_is_no_usual_line(client):
     c, _, _ = client
     add_readings(cfg_of(), [(NOW - timedelta(minutes=m), "Plug-1", 40.0 + m) for m in range(90)])
     page = c.get("/").text
     assert 'class="spark"' in page and 'class="usual"' not in page and "usual</span>" not in page
 
 
-def test_a_question_card_names_its_device_agent_and_time_with_icon_buttons(client):  # noqa: F811
+def test_a_question_card_names_its_device_agent_and_time_with_icon_buttons(client):
     c, _, _ = client
     page = " ".join(c.get("/").text.split())
     assert 'aria-label="Needs you"' in page and 'class="card question' in page
@@ -126,7 +126,7 @@ def test_a_question_card_names_its_device_agent_and_time_with_icon_buttons(clien
     assert 'action="/ask/why/1"' in page and ">Why?</span></button>" in page
 
 
-def test_with_nothing_open_home_says_all_quiet_with_the_owl(client):  # noqa: F811
+def test_with_nothing_open_home_says_all_quiet_with_the_owl(client):
     c, db, _ = client
     db.execute("UPDATE questions SET status = 'answered'")
     db.commit()
@@ -137,7 +137,7 @@ def test_with_nothing_open_home_says_all_quiet_with_the_owl(client):  # noqa: F8
     assert 'class="card question' not in page
 
 
-def test_notes_show_the_last_three_with_device_icon_and_agent_badge(client):  # noqa: F811
+def test_notes_show_the_last_three_with_device_icon_and_agent_badge(client):
     c, db, _ = client
     for m, actor in ((40, "agent"), (30, "code"), (20, "agent")):
         store.add_audit(db, site_id=1, at=NOW - timedelta(minutes=m), actor=actor,
@@ -151,22 +151,22 @@ def test_notes_show_the_last_three_with_device_icon_and_agent_badge(client):  # 
     assert "All activity" not in notes  # H7: Logs is in the top bar
 
 
-def test_no_notes_says_so(client):  # noqa: F811
+def test_no_notes_says_so(client):
     c, db, _ = client
     db.execute("DELETE FROM audit WHERE action = 'note'")
     db.commit()
     assert "No notes yet today." in c.get("/").text
 
 
-def test_no_banner_when_nothing_is_wrong(client):  # noqa: F811
+def test_no_banner_when_nothing_is_wrong(client):
     c, db, _ = client
-    store.set_shadow(db, site_id=1, on=False, now=NOW)
+    store.set_watch_only(db, site_id=1, on=False, now=NOW)
     assert 'class="banner' not in c.get("/").text
 
 
-def test_ai_offline_shows_since_the_first_failed_call_until_one_works(client):  # noqa: F811
+def test_ai_offline_shows_since_the_first_failed_call_until_one_works(client):
     c, db, _ = client
-    store.set_shadow(db, site_id=1, on=False, now=NOW)
+    store.set_watch_only(db, site_id=1, on=False, now=NOW)
     for m, out in ((120, "[]"), (40, None), (10, None)):
         add_call(db, NOW - timedelta(minutes=m), out)
     page = " ".join(c.get("/").text.split())
@@ -177,16 +177,16 @@ def test_ai_offline_shows_since_the_first_failed_call_until_one_works(client):  
     assert 'class="banner offline"' not in c.get("/").text
 
 
-def test_watch_only_mode_shows_its_banner(client):  # noqa: F811
+def test_watch_only_mode_shows_its_banner(client):
     c, db, _ = client
-    store.set_shadow(db, site_id=1, on=True, now=NOW)
+    store.set_watch_only(db, site_id=1, on=True, now=NOW)
     page = c.get("/").text
-    assert 'class="banner shadow"' in page and "Watch-only mode is on" in page
-    store.set_shadow(db, site_id=1, on=False, now=NOW)
-    assert 'class="banner shadow"' not in c.get("/").text
+    assert 'class="banner watch-only"' in page and "Watch-only mode is on" in page
+    store.set_watch_only(db, site_id=1, on=False, now=NOW)
+    assert 'class="banner watch-only"' not in c.get("/").text
 
 
-def test_a_plug_with_no_new_reading_has_its_banner(client):  # noqa: F811
+def test_a_plug_with_no_new_reading_has_its_banner(client):
     c, db, _ = client
     store.plug_seen(db, site_id=1, mac="BB", name="Plug-2", ip="192.0.2.12", timers_on=True,
                     now=NOW)  # fmt: skip
@@ -197,7 +197,7 @@ def test_a_plug_with_no_new_reading_has_its_banner(client):  # noqa: F811
     assert 'href="/devices/Plug-1"' in page and "3D printer: no reading" not in page
 
 
-def test_old_readings_everywhere_say_the_logger_stopped(client):  # noqa: F811
+def test_old_readings_everywhere_say_the_logger_stopped(client):
     c, _, _ = client
     add_readings(cfg_of(), [(NOW - timedelta(minutes=40), "Plug-1", 5.0)])
     page = c.get("/").text
@@ -207,17 +207,17 @@ def test_old_readings_everywhere_say_the_logger_stopped(client):  # noqa: F811
     assert 'class="banner stale"' not in c.get("/").text
 
 
-def test_a_tap_answers_with_a_toast(client):  # noqa: F811
-    from wattsitter import notify  # noqa: PLC0415
+def test_a_tap_answers_with_a_toast(client):
+    from wattsitter import notify
 
     c, _, _ = client
     page = c.post(f"/answer/1/2/{notify.token(KEY, 1, 2)}").text
     assert 'class="toast"' in page and 'href="/"' in page
 
 
-def test_before_the_logger_makes_energy_db_home_has_no_power_and_no_banner(client, tmp_path):  # noqa: F811
+def test_before_the_logger_makes_energy_db_home_has_no_power_and_no_banner(client, tmp_path):
     c, db, _ = client
-    store.set_shadow(db, site_id=1, on=False, now=NOW)
+    store.set_watch_only(db, site_id=1, on=False, now=NOW)
     cfg = replace(cfg_of(), energy_db=tmp_path / "none.db")
     web.app.dependency_overrides[web.settings] = lambda: cfg
     page = c.get("/").text
@@ -230,13 +230,13 @@ def add_call(db, at, output):
                        tokens_out=None, usd=None, latency_ms=1)  # fmt: skip
 
 
-def test_one_failed_call_is_not_an_outage(client):  # noqa: F811
+def test_one_failed_call_is_not_an_outage(client):
     c, db, _ = client
     add_call(db, NOW - timedelta(minutes=10), None)
     assert 'class="banner offline"' not in c.get("/").text
 
 
-def test_a_quiet_time_on_an_earlier_day_names_the_day(client):  # noqa: F811
+def test_a_quiet_time_on_an_earlier_day_names_the_day(client):
     c, db, _ = client
     store.plug_seen(db, site_id=1, mac="BB", name="Plug-2", ip="192.0.2.12", timers_on=True,
                     now=NOW)  # fmt: skip
@@ -245,7 +245,7 @@ def test_a_quiet_time_on_an_earlier_day_names_the_day(client):  # noqa: F811
     assert "<b>Desk 2: no reading since Sun 23:00</b>" in " ".join(c.get("/").text.split())
 
 
-def test_a_plug_quiet_for_over_a_day_is_gone_not_stale(client):  # noqa: F811
+def test_a_plug_quiet_for_over_a_day_is_gone_not_stale(client):
     c, db, _ = client
     store.plug_seen(db, site_id=1, mac="BB", name="Plug-2", ip="192.0.2.12", timers_on=True,
                     now=NOW)  # fmt: skip
@@ -254,8 +254,8 @@ def test_a_plug_quiet_for_over_a_day_is_gone_not_stale(client):  # noqa: F811
     assert 'class="banner stale"' not in c.get("/").text
 
 
-def test_the_done_toast_says_undo_and_has_no_countless_bell(client):  # noqa: F811
-    from wattsitter import notify  # noqa: PLC0415
+def test_the_done_toast_says_undo_and_has_no_countless_bell(client):
+    from wattsitter import notify
 
     c, _, _ = client
     page = c.post(f"/answer/1/2/{notify.token(KEY, 1, 2)}").text
@@ -263,5 +263,5 @@ def test_the_done_toast_says_undo_and_has_no_countless_bell(client):  # noqa: F8
 
 
 def test_a_power_line_breaks_where_quarter_hours_are_missing():
-    line = home.path([(0, 10.0), (1, 20.0), (4, 20.0), (5, 0.0)], 5, 20.0, 50, 18)
+    line = fmt.path([(0, 10.0), (1, 20.0), (4, 20.0), (5, 0.0)], 5, 20.0, 50, 18)
     assert line == "M0.0 9.0 L10.0 2.0 M40.0 2.0 L50.0 16.0"  # no line across 2 and 3

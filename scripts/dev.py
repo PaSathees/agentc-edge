@@ -54,7 +54,9 @@ jobs.goal_check(app, readings.connect(cfg.energy_db), cfg, site_id=site, now=dat
 PLAN_ONCE = """
 import os
 from datetime import UTC, datetime
-from wattsitter import agent_tools, config, planner_agent, readings, store
+from wattsitter import config, readings, store
+from wattsitter.agents import tools as agent_tools
+from wattsitter.agents import planner as planner_agent
 cfg = config.load(os.environ["WATTSITTER_CONFIG"])
 app = store.connect(cfg.app_db)
 site = store.add_site(app, name=cfg.site, tz=cfg.tz)

@@ -18,7 +18,7 @@ Want: the same functions, running on a box inside the site, where code watches a
 
 - Site v1: my home, 10 Tasmota plugs, logger running since 2026-11-01
 - User v1: one owner who sets the rules and approves changes
-- Mode: ask and approve; shadow mode first
+- Mode: ask and approve; watch-only mode first
 - v2 finding (audit, 2026-11-17): code-built fixes found 0 proposals in 14 real days and 0 fixes in 3 public homes. Most unusual use is real use at an odd hour. Telling the two apart needs context and judgment, so it moves to the AI
 - Evidence: `audit.md` (old system, keep, replace, drop)
 
@@ -56,12 +56,12 @@ In (v1):
 - House model: device cards from a setup chat, habits from answers, timers with their reason
 - Agents on a shared base (v2, ADR-007): housemate (signals), Planner (weekly, goal drift), chat
 - One inbox for questions and proposals, in the web UI and as phone notifications; answer, approve, edit, reject with reason; expiry
-- Actuator: writes timers after approval, reads them back; shadow mode toggle
+- Actuator: writes timers after approval, reads them back; watch-only mode toggle
 - Monthly kgCO2e goal; kWh, LKR and kgCO2e computed in code (GHG Protocol Scope 2, location-based)
 - Preferences from rejection reasons; memory page to view and edit what was learned
 - Weather (Open-Meteo) as context; hour-of-week profile as the forecast
 - History and trace: every change, reason, LLM call and cost
-- Evals in CI; shadow mode trial
+- Evals in CI; watch-only mode trial
 
 Later:
 - Forecast models with weather features (E2); small local model on the hub (E3); fine-tune (E5)
@@ -105,7 +105,7 @@ Agents and proposals
 - FR-16 [S] (J-05) **v2: Planner, Phase 5.** A separate agent on the shared base (ADR-007), started weekly and on goal drift: reads the week's signals, answers and automations; proposes one plan to the monthly kgCO2e goal for the metered plugs: timer moves, new off times where a device is left on, and actions for the owner; CP-SAT picks the set (ADR-003, revised 2026-11-25), the model explains. AC: on a fixture month over goal, the plan meets the goal or reports the shortfall in kgCO2e; every item is priced by code from readings.
 - FR-17 [S] (J-06) **v2: Chat, Phase 5.** A separate agent on the shared base (ADR-007), started by a message, with read tools plus draft tools (habit, rule, proposal). AC: no write tools; a request touching an access-none device is refused with the reason.
 - FR-18 [M] (J-04) Inbox: questions and proposals, in the local web page and as phone notifications with one button per choice. AC: an expired item can't be answered; the local page works with the internet down.
-- FR-19 [M] (J-08) Shadow mode toggle. AC: with shadow mode on, approved proposals are recorded and the Actuator makes 0 writes.
+- FR-19 [M] (J-08) Watch-only mode toggle. AC: with watch-only mode on, approved proposals are recorded and the Actuator makes 0 writes.
 
 Acting
 - FR-20 [M] (J-04) Actuator: on approval, re-check rules and access; write timers only in allowed slots, the "on" timer first, all or nothing; read back; audit row. AC: a failed or mismatched write keeps the old timers, marks the proposal failed and notifies locally; no write outside allowed slots.
@@ -125,7 +125,7 @@ Learning, history, cost
 New in v2
 - FR-30 [M] (J-02, J-12) **Built: cards and habits (Phase 3a), the setup chat in the browser (Phase 3d3).** House model and setup chat: a device card per plug (what is plugged in, kind from a fixed list, room, must run, notes), placements with dates, and a "why" for each timer. The agent asks about 5 questions per plug and the owner confirms before saving. AC: no card is saved without confirmation; a must-run kind stops left-on and unusual signals.
 - FR-31 [M] (J-04) **Built: questions (3c2), ntfy messages, inbox page and signed taps (3d1); on the phone in 3d2.** Questions: text plus 2 or 3 choices, each mapped to a known action (switch off now, save a habit, remind later, nothing; no timers since 5a, ADR-010). AC: a choice with no known action is blocked by the checks.
-- FR-32 [M] (J-04) Switch off now: one `Power Off` after the owner's tap, with the write-time checks (ADR-008). AC: shadow mode sends 0 commands; never sent to a must-run or access-none device.
+- FR-32 [M] (J-04) Switch off now: one `Power Off` after the owner's tap, with the write-time checks (ADR-008). AC: watch-only mode sends 0 commands; never sent to a must-run or access-none device.
 - FR-33 [M] (J-09) **Taps built (3c2, `wattsitter answer`); free text with chat (Phase 5).** Habits from answers: a tap becomes a habit row built by code from the question, with its scope shown back (device, days, hours); free text becomes a habit drafted by the agent and confirmed by the owner. Habits are re-checked after 30 days or a change point. AC: a habit stops the matching question in a replay.
 - FR-34 [S] (J-13) **Built (Phase 3b); grouped in 3c2: one look per timer a week, once it drifted on 3 of 7 days.** Automation signals: drift (a timer keeps it on, but only standby) and override (a timer turned it off, but it draws power). AC: fixture TV timer on at 06:00 with use from 19:00 raises 1 drift signal.
 - FR-35 [M] (J-07) **Built (Phase 2).** Health: no reading for 5 minutes raises "logger stopped"; health notices need no AI and reach the local inbox with the internet down. AC: a stopped logger fixture raises 1 notice.
@@ -140,10 +140,10 @@ Reference machine: HP ProBook G5, 16 GB, i5, CPU only. Reference site: 10 plugs.
 
 Cost
 - NFR-01 LLM spend ≤ USD 3 a month at the reference site, enforced by the cap (FR-28).
-- NFR-02 A Watcher pass makes 0 LLM calls.
+- NFR-02 A signals pass makes 0 LLM calls.
 
 Performance
-- NFR-03 A Watcher pass takes ≤ 10 s.
+- NFR-03 A signals pass takes ≤ 10 s.
 - NFR-04 (v2) A question reaches the owner ≤ 40 min after its condition starts (outside quiet hours).
 - NFR-05 (v2) Agent ≤ 30 s per signal; chat first reply ≤ 10 s; Planner ≤ 5 min.
 - NFR-06 A timer write is verified by read-back ≤ 30 s after approval.
@@ -153,12 +153,12 @@ Resources
 - NFR-08 Stored data grows ≤ 50 MB a month at the reference site; readings older than 30 days are downsampled to 15 min.
 
 Reliability
-- NFR-09 With the WAN down for 1 h: 100% of logger rounds stored, 0 errors in Watcher, dashboard, inbox and Actuator; agent events queue and all run within 30 min of its return.
+- NFR-09 With the WAN down for 1 h: 100% of logger rounds stored, 0 errors in signals, dashboard, inbox and Actuator; agent events queue and all run within 30 min of its return.
 - NFR-10 A restart loses 0 events and 0 pending approvals (checkpointer, events in SQLite).
 
 Safety
 - NFR-11 100% of numbers in agent text match computed facts.
-- NFR-12 0 writes to a device with access none, outside allowed slots, or without an approval (shadow mode: 0 writes at all).
+- NFR-12 0 writes to a device with access none, outside allowed slots, or without an approval (watch-only mode: 0 writes at all).
 
 Security and privacy
 - NFR-13 Reachable only over Tailscale: 0 ports open to the internet in an outside scan; 100% of API calls without a token rejected.
@@ -169,7 +169,7 @@ Scale
 
 Maintainability
 - NFR-16 Python via uv; 0 ruff findings; type hints on public functions; functions ≤ 40 lines unless an exception is noted.
-- NFR-17 Every AC of an `[M]` FR has an automated test; core modules (maths, Watcher, rules, Actuator) ≥ 80% line coverage; evals gate CI.
+- NFR-17 Every AC of an `[M]` FR has an automated test; core modules (maths, signals, rules, Actuator) ≥ 80% line coverage; evals gate CI.
 - NFR-18 Changing the model provider changes 1 config value and 0 lines of agent code (`llm()`).
 
 Usability
@@ -182,9 +182,9 @@ Goals: a system that runs on my site, a portfolio piece, and practice of the pro
 
 System
 - SM-01 LLM cost a month at least 90% below AgentC on the same inputs (replayed through both).
-- SM-02 (v2) Shadow mode, 2 weeks: 40% or fewer false alarms (questions that were my habits), reported with missed waste (nights I mark "should have asked"), and 5 or fewer questions a week.
+- SM-02 (v2) Watch-only mode, 2 weeks: 40% or fewer false alarms (questions that were my habits), reported with missed waste (nights I mark "should have asked"), and 5 or fewer questions a week.
 - SM-03 Event precision at least 80%: of the events raised, the share I label as real.
-- SM-04 kWh a month saved by approved changes, against the hour-of-week baseline, reported with its EnPI. No target until shadow mode ends; the number is reported either way.
+- SM-04 kWh a month saved by approved changes, against the hour-of-week baseline, reported with its EnPI. No target until watch-only mode ends; the number is reported either way.
 
 Portfolio
 - SM-05 Demo with approval running: a video of 3 min or less and the README results table filled.

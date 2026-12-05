@@ -1,4 +1,4 @@
-"""A tap that switches a plug, its undo, and the shadow mode switch, in the web app (4b)."""
+"""A tap that switches a plug, its undo, and the watch-only mode switch, in the web app (4b)."""
 
 import sqlite3
 from dataclasses import replace
@@ -6,7 +6,7 @@ from datetime import timedelta
 
 import pytest
 
-from tests.test_app import KEY, NOW, client  # noqa: F401 (the fixture)
+from tests.test_app import KEY, NOW
 from wattsitter import app as web
 from wattsitter import config, notify, store
 from wattsitter.config import Device
@@ -19,8 +19,8 @@ TAP = f"/answer/1/1/{notify.token(KEY, 1, 1)}"  # "Switch off" on Desk 2's quest
 
 
 @pytest.fixture
-def live(client, plug, monkeypatch):  # noqa: F811 (the fixture)
-    """Desk 2 (Plug-1) on the fake plug, set to write; shadow mode off; a login set; a phone
+def live(client, plug, monkeypatch):
+    """Desk 2 (Plug-1) on the fake plug, set to write; watch-only mode off; a login set; a phone
     to echo to."""
     monkeypatch.setenv("WATTSITTER_PASSWORD", "pw")
     monkeypatch.setattr(login, "LAST_WRONG", [0.0])
@@ -30,7 +30,7 @@ def live(client, plug, monkeypatch):  # noqa: F811 (the fixture)
     cfg = replace(cfg, plugs={"Plug-1": plug.ip}, owner=hub,
                   devices={"Plug-1": Device("Desk 2", access="write")})  # fmt: skip
     web.app.dependency_overrides[web.settings] = lambda: cfg
-    store.set_shadow(db, site_id=1, on=False, now=NOW)
+    store.set_watch_only(db, site_id=1, on=False, now=NOW)
     plug.relay_on = True
     c.post("/login", data={"password": "pw", "next": "/"})  # a login is set, so pages ask
     return c, db, said, plug
@@ -68,50 +68,50 @@ def test_an_undo_needs_its_own_token(live):
     assert c.post("/undo/1/forged").status_code == 403
 
 
-def test_in_shadow_mode_a_tap_offers_no_undo(client):  # noqa: F811
+def test_in_watch_only_mode_a_tap_offers_no_undo(client):
     c, _, said = client
     r = c.post(TAP)
     assert "Recorded" in r.text and "back on" not in r.text and said[0].buttons == ()
 
 
-# the watch-only (shadow mode) switch, on Settings (S3b-2)
+# the watch-only (watch-only mode) switch, on Settings (S3b-2)
 
 
-def test_settings_says_watch_only_is_on_and_how_to_turn_it_off(client):  # noqa: F811
+def test_settings_says_watch_only_is_on_and_how_to_turn_it_off(client):
     c, _, _ = client
     page = c.get("/settings").text
     assert '<span class="main">Watch-only mode<span class="caption">' in page
-    assert "set a login in .env first" in page and 'action="/shadow"' not in page
+    assert "set a login in .env first" in page and 'action="/watch-only"' not in page
 
 
 def test_with_a_login_the_owner_turns_watch_only_off_and_on(live):
     c, db, _, _ = live
     web.app.dependency_overrides[login.login] = lambda: login.Login("pw")
     c.post("/login", data={"password": "pw", "next": "/settings"})
-    store.set_shadow(db, site_id=1, on=True, now=NOW)
-    tok = notify.token(KEY, "shadow")
+    store.set_watch_only(db, site_id=1, on=True, now=NOW)
+    tok = notify.token(KEY, "watch_only")
     page = c.get("/settings").text
     assert 'role="switch" aria-checked="true"' in page and f'value="{tok}"' in page
-    r = c.post("/shadow", data={"on": "off", "tok": tok}, follow_redirects=False)
+    r = c.post("/watch-only", data={"on": "off", "tok": tok}, follow_redirects=False)
     assert (r.status_code, r.headers["location"]) == (303, "/settings")
-    assert not store.shadow(db, site_id=1)
+    assert not store.watch_only(db, site_id=1)
     page = c.get("/settings").text
     assert 'aria-checked="false" aria-label="Watch-only mode"' in page
-    c.post("/shadow", data={"on": "on", "tok": tok})
-    assert store.shadow(db, site_id=1)
+    c.post("/watch-only", data={"on": "on", "tok": tok})
+    assert store.watch_only(db, site_id=1)
 
 
-def test_shadow_mode_stays_on_without_a_login(client):  # noqa: F811
+def test_watch_only_mode_stays_on_without_a_login(client):
     c, db, _ = client
-    r = c.post("/shadow", data={"on": "off", "tok": notify.token(KEY, "shadow")})
-    assert r.status_code == 409 and store.shadow(db, site_id=1)
+    r = c.post("/watch-only", data={"on": "off", "tok": notify.token(KEY, "watch_only")})
+    assert r.status_code == 409 and store.watch_only(db, site_id=1)
 
 
 @pytest.mark.parametrize(("on", "tok", "code"), [("off", "forged", 403), ("maybe", None, 422)])
-def test_the_shadow_form_needs_its_token_and_on_or_off(client, on, tok, code):  # noqa: F811
+def test_the_watch_only_form_needs_its_token_and_on_or_off(client, on, tok, code):
     c, _, _ = client
-    data = {"on": on, "tok": tok or notify.token(KEY, "shadow")}
-    assert c.post("/shadow", data=data).status_code == code
+    data = {"on": on, "tok": tok or notify.token(KEY, "watch_only")}
+    assert c.post("/watch-only", data=data).status_code == code
 
 
 # the Devices page: power, timers, and the switch (ADR-008, amended 2026-11-25)
@@ -185,7 +185,7 @@ def test_the_saved_card_lists_the_plugs_timers(live):
     assert "Timers on the plug:<br>Timer 2: Off at 01:00, every day (night off)" in page
 
 
-def test_before_the_logger_starts_the_devices_page_shows_no_reading(client, tmp_path):  # noqa: F811
+def test_before_the_logger_starts_the_devices_page_shows_no_reading(client, tmp_path):
     c, _, _ = client
     cfg = web.app.dependency_overrides[web.settings]()
     cfg = replace(cfg, energy_db=tmp_path / "none.db")

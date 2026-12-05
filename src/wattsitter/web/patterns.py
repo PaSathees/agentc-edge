@@ -24,7 +24,7 @@ from fastapi.responses import HTMLResponse
 from wattsitter import config, store
 from wattsitter import patterns as stats
 from wattsitter.config import Config
-from wattsitter.web import home, login
+from wattsitter.web import fmt, login
 from wattsitter.web.deps import Cfg, Db, Now, Shell, pages
 
 router = APIRouter()
@@ -190,7 +190,7 @@ def view(cfg: Config, db: Connection, site: int, now: datetime, day: date, span:
 def names(cfg: Config, db: Connection, site: int) -> dict[str, dict[str, str]]:
     """Each plug's name and kind colour, by plug; a plug the app has not seen gets its
     config name and no colour."""
-    looks = home.looks(cfg, db, site)
+    looks = fmt.looks(cfg, db, site)
     return {plug: looks[mac] for plug, mac in store.plug_macs(db, site_id=site).items()}
 
 

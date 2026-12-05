@@ -15,8 +15,6 @@ from zoneinfo import ZoneInfo
 import anthropic
 
 from wattsitter import (
-    agent,
-    agent_tools,
     calc,
     config,
     evals,
@@ -27,18 +25,20 @@ from wattsitter import (
     llm,
     logger,
     notify,
-    planner_agent,
     prefs,
     readings,
     store,
     timers,
 )
+from wattsitter.agents import housemate
+from wattsitter.agents import planner as planner_agent
+from wattsitter.agents import tools as agent_tools
 from wattsitter.config import Config
 from wattsitter.devices import tasmota
 from wattsitter.devices.base import describe
 from wattsitter.owner import Outcome
 from wattsitter.policy import explain
-from wattsitter.watcher import Event
+from wattsitter.signals import Event
 from wattsitter.words import decision_words, event_words, outcome_words, week_table
 
 REPLAY_EVERY = timedelta(
@@ -270,7 +270,7 @@ def show_look(
     device = config.device(cfg, names[e.plug_mac]).name
     signal = event_words(e, {e.plug_mac: device}, tz=cfg.tz)
     print(f"Signal: {signal}")
-    result = agent.look(signal, names[e.plug_mac], tools=tools, llm=model, run_id=run_id)
+    result = housemate.look(signal, names[e.plug_mac], tools=tools, llm=model, run_id=run_id)
     print(f"Tools used: {', '.join(result.tools) or 'none'}")
     if (d := result.decision) is None:
         print(f"No decision: {result.blocked}")

@@ -16,12 +16,12 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from wattsitter import config, goal, planner, store
-from wattsitter import talk as loop
-from wattsitter.agent import TOOLS as LOOK_TOOLS
-from wattsitter.agent import system_word, tool
+from wattsitter.agents import base as loop
+from wattsitter.agents.base import system_word, tool
+from wattsitter.agents.housemate import TOOLS as LOOK_TOOLS
+from wattsitter.agents.planner import PlanTools, week_start
 from wattsitter.devices.base import DAY_SETS, WEEK, describe
 from wattsitter.llm import Llm
-from wattsitter.planner_agent import PlanTools, week_start
 
 VERSION = "review-v1"  # change it with any change to SYSTEM or the tools
 MAX_STEPS = loop.MAX_STEPS
@@ -327,8 +327,7 @@ def _item(t: PlanTools, scope: Scope, item_id: int) -> store.PlanItem:
 
 
 def _plug(t: PlanTools, mac: str) -> str:
-    return next((p for p, m in store.plug_macs(t.base.app, site_id=t.base.site_id).items()
-                 if m == mac), "")  # fmt: skip
+    return store.plug_of(t.base.app, site_id=t.base.site_id, mac=mac) or ""
 
 
 def name_of(t: PlanTools, mac: str) -> str:

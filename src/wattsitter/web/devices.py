@@ -14,42 +14,35 @@ from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import datetime, timedelta
-from typing import Annotated, Any
+from typing import Any
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from wattsitter import (
-    actuator,
-    agent_tools,
-    calc,
-    config,
-    house,
-    limits,
-    notify,
-    prefs,
-    readings,
-    store,
-)
+from wattsitter import actuator, calc, config, house, limits, notify, readings, store
 from wattsitter.config import Config
 from wattsitter.devices.base import Plug, PlugError, Timer, describe
-from wattsitter.web import home
+from wattsitter.web import fmt
 from wattsitter.web.deps import (
     Cfg,
     Connect,
     Db,
+    Field,
     Now,
+    OnOff,
     Raw,
     Secret,
     Shell,
     Tok,
     known,
+    mac_of,
     pages,
+    require,
     toast,
     toast_url,
 )
-from wattsitter.web.login import Owner, Ways
+from wattsitter.web.login import Owner
 
 router = APIRouter(dependencies=[Owner])
 NOW_FROM = timedelta(minutes=5)  # watts older than this are "no reading now"
@@ -70,7 +63,6 @@ SOURCE = {  # where a habit came from, as its chip: an agent's animal, else an i
 }
 ON_W = readings.STANDBY_W  # a relay on under this is standby; no relay known: this or more is on
 DAY_SHORT = ("Su", "Mo", "Tu", "We", "Th", "Fr", "Sa")  # Tasmota's order: Sunday first
-Field = Annotated[str, Form()]
 
 
 @router.get("/setup", response_class=HTMLResponse, dependencies=[Shell])
@@ -89,7 +81,8 @@ def devices_page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, co
               for g in store.groups(db, site_id=site)]  # fmt: skip
     return pages.TemplateResponse(request, "devices.html", {
         "title": "Devices", "page": "setup", "groups": [g for g in groups if g["rows"]],
-        "said": toast(said, sig, key), "shadow": store.shadow(db, site_id=site)})  # fmt: skip
+        "said": toast(said, sig, key),
+        "watch_only": store.watch_only(db, site_id=site)})  # fmt: skip
 
 
 def placed(cfg: Config, db: Any, site: int) -> dict[str, tuple[str, house.Card]]:
@@ -108,7 +101,7 @@ def device_page(request: Request, plug: str, cfg: Cfg, raw: Raw, key: Secret, no
     """One device, read first, top to bottom: its header and switch, its power against a usual
     day, its automations, the habits learned, what Wattsitter can do, and About."""
     db, site = data
-    mac = _mac(cfg, db, site, plug)
+    mac = mac_of(cfg, db, site, plug)
     device, card = config.device(cfg, plug), store.load_card(db, mac=mac)
     zone = ZoneInfo(cfg.tz)
     weekday = (now.astimezone(zone).weekday() + 1) % 7  # Sunday first, as Tasmota
@@ -120,7 +113,7 @@ def device_page(request: Request, plug: str, cfg: Cfg, raw: Raw, key: Secret, no
     ceiling = config.device(raw, plug).access
     return pages.TemplateResponse(request, "device.html", {
         "title": device.name, "page": "setup", "plug": plug, "said": toast(said, sig, key),
-        "head": {**home.look(cfg, plug, card), "watts": watts, "on": on,
+        "head": {**fmt.look(cfg, plug, card), "watts": watts, "on": on,
                  "write": device.access == "write",
                  "state": state(on if on is not None else relay, watts),
                  "room": card.room, "tok": notify.token(key, "switch", plug)},
@@ -134,24 +127,25 @@ def device_page(request: Request, plug: str, cfg: Cfg, raw: Raw, key: Secret, no
         "habits": [habit_row(hid, h) for hid, h in store.habits(db, mac=mac)],
         "habit_tok": notify.token(key, "habit", plug),
         "access": device.access, "ceiling": ceiling, "words": ACCESS_WORDS,
-        "means": (STAYS_ON if device.access == "write" and house.runs_always(card)
+        "means": (STAYS_ON if device.access == "write" and house.runs_always(card, device.must_run)
                   else ACCESS_MEANS[device.access]).format(slots=slots),
-        "stays_on": stays_on(card),
+        "stays_on": stays_on(card, device.must_run),
         "limited": mac in store.access_limits(db, site_id=site),
         "access_tok": notify.token(key, "access", plug),
-        "about": about(card), "shadow": store.shadow(db, site_id=site)})  # fmt: skip
+        "about": about(card, device.must_run),
+        "watch_only": store.watch_only(db, site_id=site)})  # fmt: skip
 
 
 @router.get("/devices/{plug}/edit", response_class=HTMLResponse, dependencies=[Shell])
 def edit_page(request: Request, plug: str, cfg: Cfg, data: Db, key: Secret) -> HTMLResponse:
     """The card's form, on its own page: Save comes back to the device."""
     db, site = data
-    mac = _mac(cfg, db, site, plug)
+    mac = mac_of(cfg, db, site, plug)
     return pages.TemplateResponse(request, "device_edit.html", {
         "title": f"Edit {config.device(cfg, plug).name}", "page": "setup", "plug": plug,
         "name": config.device(cfg, plug).name, "ip": cfg.plugs[plug],
-        "card": store.load_card(db, mac=mac),
-        "kinds": [(k, home.KIND_ICON.get(k, "plug"), home.LOOK.get(k, "")) for k in house.KINDS],
+        "card": store.load_card(db, mac=mac), "locked": config.device(cfg, plug).must_run,
+        "kinds": [(k, fmt.KIND_ICON.get(k, "plug"), fmt.LOOK.get(k, "")) for k in house.KINDS],
         "card_tok": notify.token(key, "card", plug)})  # fmt: skip
 
 
@@ -160,9 +154,8 @@ def forget(plug: str, habit_id: int, tok: Tok, cfg: Cfg, key: Secret, now: Now, 
            ) -> RedirectResponse:  # fmt: skip
     """The owner says a habit is no longer true for this device. Wattsitter may ask again."""
     db, site = data
-    mac = _mac(cfg, db, site, plug)
-    if not notify.valid(key, tok, "habit", plug):
-        raise HTTPException(403, "Not a form from this hub")
+    mac = mac_of(cfg, db, site, plug)
+    require(key, tok, "habit", plug)
     habit = dict(store.habits(db, mac=mac)).get(habit_id)
     if habit is None:
         raise HTTPException(404, "No such habit on this device")
@@ -178,9 +171,8 @@ def save_card(plug: str, tok: Tok, kind: Field, room: Field = "", what: Field = 
     """The owner edits what the device is. Only these fields; the agent's access stays in
     config.toml."""
     db, site = data
-    mac = _mac(cfg, db, site, plug)
-    if not notify.valid(key, tok, "card", plug):
-        raise HTTPException(403, "Not a form from this hub")
+    mac = mac_of(cfg, db, site, plug)
+    require(key, tok, "card", plug)
     fields = [f"kind={kind}", f"room={room}", f"what={what}", f"notes={notes}"]
     try:
         card = house.updated(store.load_card(db, mac=mac), fields)
@@ -200,9 +192,8 @@ def set_access(plug: str, tok: Tok, level: Field, raw: Raw, key: Secret, now: No
     """The owner lowers what the agent may do with this device, up to config.toml's level.
     Choosing that level itself clears the app's limit."""
     db, site = data
-    mac = _mac(raw, db, site, plug)
-    if not notify.valid(key, tok, "access", plug):
-        raise HTTPException(403, "Not a form from this hub")
+    mac = mac_of(raw, db, site, plug)
+    require(key, tok, "access", plug)
     ceiling = config.device(raw, plug).access
     if level not in ACCESS_WORDS or limits.lower(level, ceiling) != level:
         raise HTTPException(422, f"config.toml allows up to {ACCESS_WORDS[ceiling]} here")
@@ -213,37 +204,19 @@ def set_access(plug: str, tok: Tok, level: Field, raw: Raw, key: Secret, now: No
 
 
 @router.post("/switch/{plug}")
-def switch(plug: str, on: Field, tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db,
+def switch(plug: str, on: OnOff, tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db,
            connect: Connect, back: Field = "") -> RedirectResponse:  # fmt: skip
     """The owner switches a device on or off from Devices or its page (ADR-008, amended): the
     same Actuator and checks as a tap on a question. Answers with a redirect back, so a
     reload cannot send the switch again."""
-    if not notify.valid(key, tok, "switch", plug):
-        raise HTTPException(403, "Not a form from this hub")
-    if on not in ("on", "off") or plug not in cfg.plugs:
-        raise HTTPException(422, "A known plug, and on or off")
+    require(key, tok, "switch", plug)
+    if plug not in cfg.plugs:
+        raise HTTPException(422, "A known plug")
     db, site = data
     done = actuator.switch(db, cfg, site_id=site, plug=plug, on=on == "on", why=actuator.OWNER_TAP,
                            now=now, connect=connect)  # fmt: skip
     page = f"/devices/{plug}" if back == "device" else "/setup"
     return RedirectResponse(toast_url(page, done, key), status_code=303)
-
-
-@router.post("/shadow")
-def shadow(on: Field, tok: Tok, key: Secret, now: Now, ways: Ways, data: Db) -> RedirectResponse:
-    """The owner turns shadow mode on or off. Off needs a login first: else anyone who can
-    open the page could switch plugs."""
-    if not notify.valid(key, tok, "shadow"):
-        raise HTTPException(403, "Not a form from this hub")
-    if on not in ("on", "off"):
-        raise HTTPException(422, "on or off")
-    if on == "off" and not ways.set:
-        raise HTTPException(409, "Set a login in .env first: WATTSITTER_PASSWORD or"
-                            " WATTSITTER_TAILSCALE_USER.")  # fmt: skip
-    db, site = data
-    store.set_shadow(db, site_id=site, on=on == "on", now=now)
-    prefs.set_shadow_until(db, site_id=site, day=None)  # an end date belongs to one stretch
-    return RedirectResponse("/settings", status_code=303)
 
 
 def chart(cfg: Config, plug: str, now: datetime, zone: ZoneInfo) -> dict[str, Any] | None:
@@ -258,12 +231,12 @@ def chart(cfg: Config, plug: str, now: datetime, zone: ZoneInfo) -> dict[str, An
     try:
         steps = _quarters(readings.power(energy, plug=plug, start=start, end=now), start)
         past: dict[int, list[float]] = {}
-        for d in range(1, home.USUAL_DAYS + 1):
+        for d in range(1, fmt.USUAL_DAYS + 1):
             back = timedelta(days=d)
             got = readings.power(energy, plug=plug, start=start - back, end=now - back)
             for q, w in _quarters(got, start - back).items():
                 past.setdefault(q, []).append(w)
-        kwh = agent_tools.used_kwh(energy, plug, start, now)
+        kwh = readings.used_kwh(energy, plug, start, now)
     finally:
         energy.close()
     if not steps:
@@ -272,12 +245,12 @@ def chart(cfg: Config, plug: str, now: datetime, zone: ZoneInfo) -> dict[str, An
     top = max([*steps.values(), *usual.values()])
     shared = [q for q in steps if q in usual]
     return {
-        "line": home.path(sorted(steps.items()), QUARTERS - 1, top, *CHART),
-        "usual": home.path(sorted(usual.items()), QUARTERS - 1, top, *CHART),
+        "line": fmt.path(sorted(steps.items()), QUARTERS - 1, top, *CHART),
+        "usual": fmt.path(sorted(usual.items()), QUARTERS - 1, top, *CHART),
         "top": round(top), "kwh": kwh,
-        "marks": [(home.hm(start + timedelta(hours=h), zone), round(h / 24 * 100, 1))
+        "marks": [(fmt.hm(start + timedelta(hours=h), zone), round(h / 24 * 100, 1))
                   for h in (0, 8, 16)],  # time, % from the left
-        "change": home.change([steps[q] for q in shared], [usual[q] for q in shared]),
+        "change": fmt.change([steps[q] for q in shared], [usual[q] for q in shared]),
         "kg": calc.kgco2e(kwh, cfg.factor) if cfg.factor else None,
     }  # fmt: skip
 
@@ -297,22 +270,25 @@ def habit_row(hid: int, h: house.Habit) -> dict[str, Any]:
             "source": SOURCE[h.source], "matched": h.matched}  # fmt: skip
 
 
-def stays_on(card: house.Card) -> str | None:
+def stays_on(card: house.Card, floor: bool = False) -> str | None:
     """The line under the access control when the device must stay on: Wattsitter never
     switches it off, whatever its access. None when it may be switched off."""
-    if not house.runs_always(card):
+    if not house.runs_always(card, floor):
         return None
-    why = f"from its type: {card.kind}" if card.must_run is None else "you set this"
+    why = ("set in config.toml" if floor else
+           f"from its type: {card.kind}" if card.must_run is None else "you set this")  # fmt: skip
     return f"Never switched off: it must stay on ({why})."
 
 
-def about(card: house.Card) -> list[tuple[str, str]]:
+def about(card: house.Card, floor: bool = False) -> list[tuple[str, str]]:
     """What the device is, as label and words. Must stay on says when it comes from the
-    type, not the owner, and what it does."""
-    run = "yes" if house.runs_always(card) else "no"
-    if card.must_run is None:
+    type or config.toml, not the owner, and what it does."""
+    run = "yes" if house.runs_always(card, floor) else "no"
+    if floor:
+        run += " (set in config.toml)"
+    elif card.must_run is None:
         run += " (from its type)"
-    if house.runs_always(card):
+    if house.runs_always(card, floor):
         run += "\nNever switched off, and no unusual-use alerts."
     return [("Type", card.kind), ("Room", card.room or "Not set"),
             ("Plugged in", card.what or "Not set yet"), ("Notes", card.notes or "None"),
@@ -401,7 +377,7 @@ def warning(*, write: bool, on: bool | None, watts: float | None, last: datetime
     if write and on is None:
         return "Not answering"
     if watts is None:
-        return f"No reading since {home.since(last, now, zone)}" if last else "No reading now"
+        return f"No reading since {fmt.since(last, now, zone)}" if last else "No reading now"
     return None
 
 
@@ -454,7 +430,7 @@ def _row(cfg: Config, db: Any, site: int, plug: str, mac: str, card: house.Card,
     second = line(warning=warning(write=write, on=on, watts=watts, last=last, now=now, zone=zone),
                   countdown=running, timer=next_timer(timers, local=now.astimezone(zone)),
                   what=card.what)  # fmt: skip
-    return {**home.look(cfg, plug, card), "plug": plug, "watts": watts, "write": write,
+    return {**fmt.look(cfg, plug, card), "plug": plug, "watts": watts, "write": write,
             "on": on, "state": state(on if on is not None else relay, watts), "line": second,
             "tok": notify.token(key, "switch", plug), "setup": not known(card)}  # fmt: skip
 
@@ -508,10 +484,3 @@ def _states(cfg: Config, connect: Callable[[str], Plug]) -> dict[str, bool | Non
 
     with ThreadPoolExecutor(max_workers=max(len(plugs), 1)) as pool:
         return dict(zip(plugs, pool.map(ask, plugs), strict=True))
-
-
-def _mac(cfg: Config, db: Any, site: int, plug: str) -> str:
-    mac = store.plug_macs(db, site_id=site).get(plug)
-    if plug not in cfg.plugs or mac is None:
-        raise HTTPException(404, f"No plug {plug} here")
-    return mac

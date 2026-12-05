@@ -5,7 +5,8 @@ import re
 
 import pytest
 
-from wattsitter import agent, cli, evals, review, setup
+from wattsitter import cli, evals
+from wattsitter.agents import housemate, review, setup
 from wattsitter.house import Card
 
 OFF = [{"label": "Switch off", "does": "switch_off_now"},
@@ -103,6 +104,23 @@ def always(blocks):
     return send
 
 
+def ids(*groups):
+    return tuple(e.id for g in groups for e in g)
+
+
+# the slow cases run apart, so each group gets its own worker
+GROUPS = {"housemate": (*ids(evals.LIVE), evals.SETUP_ID), "plans": ids(evals.PLANS),
+          "asks": ids(evals.ASKS), "reviews": ids(evals.REVIEWS)}  # fmt: skip
+
+
+@pytest.fixture
+def light(monkeypatch):
+    """Only the housemate's cases: enough to test recording, replay and the CLI, at a
+    fraction of the cost of all 13."""
+    for g in ("PLANS", "ASKS", "REVIEWS"):
+        monkeypatch.setattr(evals, g, ())
+
+
 # the cases: real readings, as the house was when the agent looks
 
 
@@ -125,13 +143,18 @@ def test_ev22_is_the_tv_on_at_midday():
     assert tools.run("power", {"device": "LG TV", "hours": 1}).endswith("12:29: about 27 W")
 
 
-def test_a_model_that_decides_well_passes(tmp_path):
+@pytest.mark.parametrize("group", GROUPS)
+def test_a_model_that_decides_well_passes(tmp_path, group):
+    scores = evals.run(Wise(), samples=1, path=tmp_path / "r.json", only=GROUPS[group])
+    assert [s.id for s in scores if s.passed] == list(GROUPS[group])
+
+
+def test_each_score_says_how_it_went(tmp_path, light):
     scores = evals.run(Wise(), samples=2, path=tmp_path / "r.json")
-    assert [s.passed for s in scores] == [True] * 13
     assert scores[0].line() == "EV-01: right 2/2, actions ask 2, 1.0 steps each, USD 0.0003: PASS"
 
 
-def test_asking_without_a_switch_off_is_wrong_for_a_device_still_on(tmp_path):
+def test_asking_without_a_switch_off_is_wrong_for_a_device_still_on(tmp_path, light):
     normal = [{**OFF[1]}, {**OFF[1], "label": "Later", "does": "remind_later"}]
     ev01, *_ = evals.run(always(decide("ask", normal)), samples=1, path=tmp_path / "r.json")
     assert not ev01.passed
@@ -144,7 +167,7 @@ def test_no_decision_fails_even_when_most_are_right():
     assert evals.Score("EV-05", [right] * 4 + [evals.Sample([], "ask", False, [], 0.0)]).passed
 
 
-def test_live_steps_are_recorded_and_replayed_at_no_cost(tmp_path):
+def test_live_steps_are_recorded_and_replayed_at_no_cost(tmp_path, light):
     path = tmp_path / "r.json"
     live = evals.run(Wise(), samples=2, path=path)
     saved = json.loads(path.read_text())
@@ -155,10 +178,12 @@ def test_live_steps_are_recorded_and_replayed_at_no_cost(tmp_path):
 
 
 @pytest.mark.parametrize("what", ["SYSTEM", "VERSION"])
-def test_a_change_to_what_the_model_reads_makes_the_recording_stale(tmp_path, monkeypatch, what):
+def test_a_change_to_what_the_model_reads_makes_the_recording_stale(
+    tmp_path, monkeypatch, what, light
+):
     path = tmp_path / "r.json"
     evals.run(Wise(), samples=1, path=path)
-    monkeypatch.setattr(agent, what, getattr(agent, what) + " v")
+    monkeypatch.setattr(housemate, what, getattr(housemate, what) + " v")
     with pytest.raises(evals.Stale, match="EV-01: the prompt changed"):
         evals.run(None, path=path)
 
@@ -167,7 +192,7 @@ def test_a_change_to_what_the_model_reads_makes_the_recording_stale(tmp_path, mo
 
 
 @pytest.fixture
-def recorded(tmp_path, monkeypatch):
+def recorded(tmp_path, monkeypatch, light):
     """The evals record to a temporary file, never to evals/recorded.json."""
     path = tmp_path / "recorded.json"
     monkeypatch.setattr(evals, "RECORDED", path)
@@ -200,15 +225,22 @@ def test_eval_live_needs_a_key(recorded, capsys, monkeypatch):
 
 def test_a_stale_recording_is_reported(recorded, capsys, monkeypatch):
     wattsitter(capsys, "eval", "--live", "--samples", "1", step=Wise())
-    monkeypatch.setattr(agent, "SYSTEM", agent.SYSTEM + " Be brief.")
+    monkeypatch.setattr(housemate, "SYSTEM", housemate.SYSTEM + " Be brief.")
     assert wattsitter(capsys, "eval") == (
         1,
         "EV-01: the prompt changed. Run `wattsitter eval --live` again.\n",
     )
 
 
-def test_the_recorded_live_steps_still_pass():  # free on every commit
-    assert [s.passed for s in evals.run(None)] == [True] * 13
+@pytest.mark.parametrize("group", GROUPS)
+def test_the_recorded_live_steps_still_pass(group):  # free on every commit
+    scores = evals.run(None, only=GROUPS[group])
+    assert [s.id for s in scores if s.passed] == list(GROUPS[group])
+
+
+def test_every_case_is_in_a_group_and_recorded():
+    every = [i for g in GROUPS.values() for i in g]
+    assert len(every) == 13 and sorted(json.loads(evals.RECORDED.read_text())) == sorted(every)
 
 
 def test_ev13_is_a_new_tv_on_real_readings():
@@ -236,9 +268,9 @@ def test_a_case_never_recorded_says_how_to_record_it_and_the_live_ones_are_kept(
 
 
 def test_a_shortfall_check_needs_a_shortfall_and_the_exact_number():
-    from dataclasses import replace  # noqa: PLC0415 (local to this check)
+    from dataclasses import replace
 
-    from wattsitter.planner_agent import Item, Plan  # noqa: PLC0415
+    from wattsitter.agents.planner import Item, Plan
 
     short = "These changes leave about 1.0 kWh, LKR 5, 0.17 kgCO2e over the goal by 30 Nov."
     item = Item("Plug-1", "m", None, "w", "s", "", "")
@@ -261,7 +293,8 @@ def test_the_review_cases_need_the_right_moment_and_words(case, draft, said, rig
 
 
 def test_the_ask_cases_need_the_right_window_and_answer():
-    from wattsitter import assistant, house  # noqa: PLC0415
+    from wattsitter import house
+    from wattsitter.agents import assistant
 
     def habit(days, start, end):
         return assistant.Draft("habit", "Plug-3", "LG TV", "x",

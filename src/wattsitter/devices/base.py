@@ -1,8 +1,24 @@
 """What every plug adapter returns. Tasmota plugs now; MQTT or Modbus later."""
 
+import urllib.request
 from dataclasses import dataclass
 from datetime import datetime
+from http.client import HTTPResponse
 from typing import Protocol
+
+
+class _Refuse(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *_: object) -> None:  # pyright: ignore[reportIncompatibleMethodOverride]
+        return None  # the redirect is then raised as an HTTPError
+
+
+_OPENER = urllib.request.build_opener(_Refuse())
+
+
+def fetch(url: str, *, timeout_s: float) -> HTTPResponse:
+    """GET a plug's URL. A redirect is an error, never followed: a device posing as a plug
+    cannot send the hub to another address (S21)."""
+    return _OPENER.open(url, timeout=timeout_s)
 
 
 class PlugError(Exception):

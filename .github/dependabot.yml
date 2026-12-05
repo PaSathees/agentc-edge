@@ -1,0 +1,18 @@
+# A weekly pull request for each update: the Python libraries (uv.lock), the GitHub
+# Actions (pinned by SHA) and the Docker images (pinned by digest). CI checks each one.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule: {interval: weekly}
+    groups:
+      python: {patterns: ["*"]}  # one PR for all the libraries
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}
+  - package-ecosystem: docker
+    directory: /
+    schedule: {interval: weekly}
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule: {interval: weekly}

@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 from wattsitter.calc import ProfileHour
 from wattsitter.devices.base import days_words
 from wattsitter.owner import Decision, Outcome
-from wattsitter.watcher import Event
+from wattsitter.signals import Event
 
 WHEN = "%a %d %b %H:%M"  # Tue 03 Nov 01:00
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]

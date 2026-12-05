@@ -6,8 +6,10 @@ Two ways in; either one is enough:
   so nobody on the home network can fake it. WATTSITTER_TAILSCALE_USER says who may enter. So
   never put another proxy in front of the app on the hub: it would be trusted too.
 - Password. WATTSITTER_PASSWORD in .env. The login page sets a signed cookie for 30 days.
+  Sign out ends every such cookie, copies too: each Sign out starts a new round of logins,
+  and a cookie is signed for its round (S19).
 
-With neither set (a first start) the pages stay open, and shadow mode cannot be turned off,
+With neither set (a first start) the pages stay open, and watch-only mode cannot be turned off,
 so nothing is ever written to a plug. The phone's buttons need no login: each one carries
 its own signed, single-use token.
 
@@ -24,6 +26,7 @@ import threading
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from sqlite3 import Connection
 from typing import Annotated
 from urllib.parse import quote, urlsplit
 
@@ -32,13 +35,14 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse,
 from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from wattsitter import config, notify
-from wattsitter.web.deps import Now, Secret, pages
+from wattsitter import config, notify, store
+from wattsitter.web.deps import Db, Now, Secret, pages, require
 
 COOKIE = "wattsitter_login"
 DAYS = 30  # a login lasts this long on one browser
 LONG_ENOUGH = 12  # Settings warns below this: one guess a second finds a short password
 TAILSCALE_HEADER = "tailscale-user-login"
+ROUND = "login_round"  # app.db setting: how many times the owner has signed out
 LOCAL = ("127.0.0.1", "::1")  # Tailscale Serve reaches the app from the hub itself
 NAMES = ("localhost", "testserver")  # testserver: the name FastAPI's test client uses
 
@@ -66,10 +70,10 @@ def login() -> Login:
 Ways = Annotated[Login, Depends(login)]
 
 
-def owner_only(request: Request, ways: Ways, key: Secret, now: Now) -> None:
+def owner_only(request: Request, ways: Ways, key: Secret, now: Now, data: Db) -> None:
     """For every page but the phone's buttons. A page asks for a login; a form or a
     stream gets 401, as it cannot show the login page."""
-    if not ways.set or is_owner(request, ways, key, now):
+    if not ways.set or is_owner(request, ways, key, now, _round(data)):
         return
     if request.method == "GET" and "hx-request" not in request.headers:
         back = quote(request.url.path, safe="/")
@@ -77,18 +81,19 @@ def owner_only(request: Request, ways: Ways, key: Secret, now: Now) -> None:
     raise HTTPException(401, "Log in again: open the page and sign in.")
 
 
-def is_owner(request: Request, ways: Ways, key: str, now: datetime) -> bool:
+def is_owner(request: Request, ways: Ways, key: str, now: datetime, round_: str) -> bool:
     user = request.headers.get(TAILSCALE_HEADER, "").lower()
     from_hub = request.client is not None and request.client.host in LOCAL
     if user and from_hub and user in ways.tailscale:
         return True
-    return bool(ways.password) and _valid(request.cookies.get(COOKIE, ""), key, now, ways.password)
+    cookie = request.cookies.get(COOKIE, "")
+    return bool(ways.password) and _valid(cookie, key, now, ways.password, round_)
 
 
 Owner = Depends(owner_only)
 
 
-def signed_in(request: Request, ways: Login, key: str, now: datetime) -> str:
+def signed_in(request: Request, ways: Login, key: str, now: datetime, data: Db) -> str:
     """Who is in, for Settings: "" with no login set; "tailscale:USER"; else the day the
     password cookie ends, "until:2026-12-02"."""
     if not ways.set:
@@ -97,15 +102,17 @@ def signed_in(request: Request, ways: Login, key: str, now: datetime) -> str:
     if user and request.client is not None and request.client.host in LOCAL:
         return f"tailscale:{user}"
     until, _, _ = request.cookies.get(COOKIE, "").partition(".")
-    good = until.isdigit() and _valid(request.cookies[COOKIE], key, now, ways.password)
+    good = until.isdigit() and _valid(request.cookies[COOKIE], key, now, ways.password,
+                                      _round(data))  # fmt: skip
     return f"until:{datetime.fromtimestamp(int(until), UTC):%Y-%m-%d}" if good else ""
 
 
 @router.post("/logout", dependencies=[Depends(owner_only)])
-def sign_out(tok: Annotated[str, Form()], key: Secret) -> RedirectResponse:
-    """Forget this browser's login cookie. (A Tailscale login has none to forget.)"""
-    if not notify.valid(key, tok, "logout"):
-        raise HTTPException(403, "Not a form from this hub")
+def sign_out(tok: Annotated[str, Form()], key: Secret, data: Db) -> RedirectResponse:
+    """End every login cookie, this browser's and any copy. (A Tailscale login has none.)"""
+    require(key, tok, "logout")
+    db, site = data
+    store.set_setting(db, site_id=site, key=ROUND, value=str(int(_round(data)) + 1))
     done = RedirectResponse("/login", status_code=303)
     done.delete_cookie(COOKIE, httponly=True, samesite="lax")
     return done
@@ -117,7 +124,7 @@ def login_page(request: Request, ways: Ways, next: str = "/") -> HTMLResponse:  
 
 
 @router.post("/login", response_class=HTMLResponse)
-def sign_in(request: Request, ways: Ways, key: Secret, now: Now,
+def sign_in(request: Request, ways: Ways, key: Secret, now: Now, data: Db,
             password: Annotated[str, Form()], next: Annotated[str, Form()] = "/"
             ) -> Response:  # fmt: skip  # noqa: A002
     with GUESS:  # one wrong guess a second for the whole hub; no thread waits
@@ -129,14 +136,22 @@ def sign_in(request: Request, ways: Ways, key: Secret, now: Now,
             return _page(request, ways, _safe(next), "That is not the password.", status=401)
     done = RedirectResponse(_safe(next), status_code=303)
     until = int((now + timedelta(days=DAYS)).timestamp())
-    done.set_cookie(COOKIE, f"{until}.{_sign(key, until, ways.password)}", max_age=DAYS * 86400,
-                    httponly=True, samesite="lax", secure=_https(request))  # fmt: skip
+    tok = _sign(key, until, ways.password, _round(data))
+    done.set_cookie(COOKIE, f"{until}.{tok}", max_age=DAYS * 86400, httponly=True,
+                    samesite="lax", secure=_https(request))  # fmt: skip
     return done
 
 
-def _sign(key: str, until: int | str, password: str) -> str:
-    """The cookie's signature, tied to the password: a new password signs everyone out."""
-    return notify.token(key, "login", until, hashlib.sha256(password.encode()).hexdigest()[:16])
+def _sign(key: str, until: int | str, password: str, round_: str) -> str:
+    """The cookie's signature, tied to the password and the round: a new password or a Sign
+    out signs everyone out."""
+    pw = hashlib.sha256(password.encode()).hexdigest()[:16]
+    return notify.token(key, "login", until, pw, *([round_] if round_ != "0" else []))
+
+
+def _round(data: tuple[Connection, int]) -> str:
+    db, site = data
+    return store.setting(db, site_id=site, key=ROUND) or "0"
 
 
 def _page(request: Request, ways: Login, next: str, error: str, status: int = 200  # noqa: A002
@@ -146,12 +161,12 @@ def _page(request: Request, ways: Login, next: str, error: str, status: int = 20
         "password": bool(ways.password)}, status_code=status)  # fmt: skip
 
 
-def _valid(cookie: str, key: str, now: datetime, password: str) -> bool:
+def _valid(cookie: str, key: str, now: datetime, password: str, round_: str) -> bool:
     until, _, tok = cookie.partition(".")
     return (
         until.isdigit()
         and int(until) > now.timestamp()
-        and hmac.compare_digest(_sign(key, until, password), tok)
+        and hmac.compare_digest(_sign(key, until, password, round_), tok)
     )
 
 

@@ -2,23 +2,21 @@
 {% block body_class %}wide-page full-page{% endblock %}
 {% from "_agent.html" import agent %}
 {% from "_toast.html" import toast %}
+{% from "_controls.html" import back, plug_switch %}
 {#- One device (Minimal, S3b-3): reads first, top to bottom: header and switch, power against
     a usual day, automations, habits learned, what Wattsitter can do, About. Edit opens the
     card's form on its own page. -#}
 {% set h = head %}
 {% block main %}
 <div class="device-page" hx-target="main" hx-select="main" hx-swap="outerHTML show:none" hx-select-oob="#bell" hx-push-url="false">
-<a class="back" href="/setup" data-back><span aria-hidden="true">‹</span> Back</a>
+{{ back("/setup") }}
 {{ toast(said) }}
 
 <header class="dev-head{% if h.look %} kind-{{ h.look }}{% endif %}">
   <span class="ic">{{ icon(h.icon, "i i-lg") }}</span>
   <div class="who"><h1>{{ h.name }}</h1><span class="caption">{{ h.room or "No room yet" }} · {{ plug }} · {% if h.watts is none %}no reading{% else %}<b class="num">{{ "%.0f" | format(h.watts) }} W</b> now{% endif %}{% if h.state %} {{ icon("power-off" if h.state == "off" else "power", "i i-sm st " ~ h.state, h.state) }}{% endif %}</span></div>
   {% if h.write and h.on is not none %}
-  <form method="post" action="/switch/{{ plug }}" hx-boost="true">
-    <input type="hidden" name="tok" value="{{ h.tok }}"><input type="hidden" name="on" value="{{ 'off' if h.on else 'on' }}"><input type="hidden" name="back" value="device">
-    <button class="switch{% if shadow %} shadow{% endif %}" role="switch" aria-checked="{{ 'true' if h.on else 'false' }}" aria-label="{{ h.name }} power{% if shadow %}, watch-only mode: nothing is sent{% endif %}"><span class="track"><span class="knob"></span></span></button>
-  </form>
+  {{ plug_switch(plug, h, watch_only, back="device") }}
   {% elif h.state %}{{ icon("power-off" if h.state == "off" else "power", "i st " ~ h.state, h.state) }}{% endif %}
 </header>
 

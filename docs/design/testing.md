@@ -1,23 +1,32 @@
 # Test and eval strategy
 
-> Version 1 detail, still true for the built parts. Updated for [design.md](../design.md) version 2 in Phase 3.
+[Design overview](../design.md) · [Requirements trace](../trace.md)
 
-[Design overview](../design.md)
-
-
-Code is tested like any software, with fixed inputs and exact answers. Agents are tested on fixed cases too, scored by code wherever possible, because their output can vary. Then the whole system is replayed on recorded data, and finally the owner judges it for real in shadow mode. The cases live in [evaluation.md](../evaluation.md); this page says how they run.
+Code is tested like any software, with fixed inputs and exact answers. Agents are tested on fixed cases too, scored by code wherever possible, because their output can vary. Then the whole system is replayed on recorded data, and finally the owner judges it for real in watch-only mode. The cases live in [evaluation.md](../evaluation.md); this page says how they run.
 
 ## Levels
 
 | Level | What | How | When | Pass |
 |---|---|---|---|---|
-| 1. Unit | `calc`, `watcher`, `checks`, `solver`, `store`, `forecast` | pytest on fixtures | Every commit | All green; core modules ≥ 80% lines (NFR-17) |
-| 2. Integration | API, Actuator, jobs | A fake Tasmota plug (small HTTP server in tests) that can go offline or return a different timer | Every commit | Read-back mismatch, offline plug, restart and shadow mode behave as in [design](../design.md) and [guardrails](guardrails.md) |
+| 1. Unit | Maths, `signals`, `checks`, `planner`, `store` | pytest on fixtures | Every commit | All green; 100% of lines (pyproject.toml) |
+| 2. Integration | API, Actuator, jobs | A fake Tasmota plug (small HTTP server in tests) that can go offline or return a different timer | Every commit | Read-back mismatch, offline plug, restart and watch-only mode behave as in [design](../design.md) and [guardrails](guardrails.md) |
 | 3. Agent evals | Housemate, Planner, chat | EV cases: a real night in, scorers on the decision | Recorded: every commit. Live: when a prompt, model or tool changes | Thresholds below |
-| 4. Replay | The whole loop | Recorded weeks of readings played through Watcher and agents on a fast clock | Before shadow mode; after big changes | Events a week, event precision, projected monthly cost |
+| 4. Replay | The whole loop | Recorded weeks of readings played through signals and agents on a fast clock | Before watch-only mode; after big changes | Events a week, event precision, projected monthly cost |
 | 5. Load | Scale | 100 simulated plugs for a simulated month | Once before v1, then on storage changes | NFR-15 scale |
-| 6. Shadow mode | Real use | 2 weeks on the hub, nothing written | Once, then on major versions | SM-02, SM-03 |
+| 6. Watch-only mode | Real use | 2 weeks on the hub, nothing written | Once, then on major versions | SM-02, SM-03 |
 | 7. Old vs new | Cost | The same inputs through AgentC and the rebuild | Once, at Evaluate | SM-01 |
+
+## Standards tests
+
+These tests keep the project's shape, not its features. They fail when a change makes the code harder to keep.
+
+| Test | Keeps |
+|---|---|
+| `test_layers.py` | Four layers, each importing only its own or lower; no import loops; SQL only in `store/` and `readings.py` |
+| `test_trace_table.py` | Every requirement has a row in [trace.md](../trace.md); every test it names exists |
+| `test_ui.py` | Every CSS class is used; `tokens.css` matches `design/tokens.json` |
+| `test_rename.py`, `test_watch_only_rename.py` | Old names stay only in history, and old data files still open |
+| `test_security.py` | Each fixed security finding stays fixed (SECURITY.md) |
 
 ## Agent evals
 
@@ -36,11 +45,11 @@ Code is tested like any software, with fixed inputs and exact answers. Agents ar
 - **An LLM judge only for wording.** A second model scores whether the reason is clear and matches the evidence, on a 1 to 5 rubric. Before its scores count, it is checked against the owner's own scores on 20 cases and must agree on at least 16.
 - **Each case cites its requirement** (`EV-xx` serves `FR-xx`), so a script can show every FR has a test or an eval (SM-07).
 
-## From shadow mode to better agents
+## From watch-only mode to better agents
 
 ```mermaid
 flowchart LR
-  S["Shadow mode<br/>real proposals"] --> L["Owner decisions<br/>approve · edit · reject + reason"]
+  S["Watch-only mode<br/>real proposals"] --> L["Owner decisions<br/>approve · edit · reject + reason"]
   L --> T["Read 20+ traces"]
   T --> F["Name failure modes<br/>FM-xx, counted"]
   F --> X["Fix the most common"]

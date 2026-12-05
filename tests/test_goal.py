@@ -10,7 +10,7 @@ import pytest
 from tests.test_cli import EXAMPLE
 from wattsitter import cli, config, goal, jobs, readings, store, words
 from wattsitter.config import Goal
-from wattsitter.watcher import Event
+from wattsitter.signals import Event
 
 ZONE = ZoneInfo("Asia/Colombo")
 MID = datetime(2026, 11, 15, tzinfo=ZONE)  # half way: 14 days gone, 16 to go
@@ -22,7 +22,7 @@ def energy(tmp_path):
     """Plug-1 at a steady 10 W, every minute from 1 Nov to the 15th; Plug-2 never read."""
     path = tmp_path / "energy.db"
     db = sqlite3.connect(path)
-    db.execute("CREATE TABLE readings (ts_utc, plug, power_w, error)")
+    db.execute("CREATE TABLE readings (ts_utc, plug, power_w, error, PRIMARY KEY (ts_utc, plug))")
     start = datetime(2026, 11, 1, tzinfo=ZONE)
     rows = [((start + timedelta(minutes=n)).astimezone(UTC).isoformat(), "Plug-1", 10.0, None)
             for n in range(14 * 24 * 60)]  # fmt: skip
@@ -58,7 +58,7 @@ def test_no_goal_or_no_carbon_factor_no_status(energy):
 
 def test_an_hour_never_seen_counts_at_the_plugs_own_average(tmp_path):
     db = sqlite3.connect(tmp_path / "one.db")
-    db.execute("CREATE TABLE readings (ts_utc, plug, power_w, error)")
+    db.execute("CREATE TABLE readings (ts_utc, plug, power_w, error, PRIMARY KEY (ts_utc, plug))")
     hour = datetime(2026, 11, 10, 8, tzinfo=ZONE)  # one hour seen in 14 days: Tuesday 08:00
     db.executemany("INSERT INTO readings VALUES (?, ?, ?, ?)", [
         ((hour + timedelta(minutes=n)).astimezone(UTC).isoformat(), "Plug-1", 10.0, None)
@@ -145,7 +145,7 @@ def check(app, energy, now):
     return jobs.goal_check(app, energy, CFG, site_id=1, now=now)
 
 
-def test_drift_comes_once_a_week(app, energy, over):  # noqa: ARG001 (the fixture)
+def test_drift_comes_once_a_week(app, energy, over):
     assert len(check(app, energy, MID)) == 1  # Sunday 15 Nov: the week of Monday 9 Nov
     monday = MID + timedelta(days=1)
     assert len(check(app, energy, monday)) == 1  # a new week
@@ -153,7 +153,7 @@ def test_drift_comes_once_a_week(app, energy, over):  # noqa: ARG001 (the fixtur
     assert len(check(app, energy, monday + timedelta(days=7))) == 1
 
 
-def test_a_new_month_starts_its_own_week(app, energy, over):  # noqa: ARG001 (the fixture)
+def test_a_new_month_starts_its_own_week(app, energy, over):
     monday = datetime(2026, 11, 30, 12, tzinfo=ZONE)  # a Monday, the month's last day
     (nov,) = check(app, energy, monday)
     (dec,) = check(app, energy, monday + timedelta(days=1))
@@ -169,7 +169,7 @@ def test_without_a_goal_the_check_keeps_nothing(app, energy):
     assert jobs.goal_status(app, site_id=1) is None
 
 
-def test_the_jobs_check_the_goal_daily_when_one_is_set(app, energy, quiet_jobs):  # noqa: ARG001
+def test_the_jobs_check_the_goal_daily_when_one_is_set(app, energy, quiet_jobs):
     jobs.run_due(app, energy, CFG, site_id=1, now=MID)
     assert store.last_run(app, site_id=1, job="goal") == MID
     jobs.run_due(app, energy, replace(CFG, goal=None), site_id=1, now=MID + timedelta(days=2))

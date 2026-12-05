@@ -35,6 +35,7 @@ dev = [
     "httpx2>=2.16.0",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
+    "pytest-timeout>=2.4.0",
     "pytest-xdist>=3.8.0",
     "ruff>=0.17.4",
     "watchfiles>=1.3.0",
@@ -54,6 +55,7 @@ max-statements = 40  # NFR-16: functions about 40 lines at most
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["ANN"]
+"src/wattsitter/store/__init__.py" = ["F401"]  # it only gathers the parts' names
 
 [tool.pyright]
 venvPath = "."
@@ -63,4 +65,12 @@ typeCheckingMode = "standard"  # a config file overrides Zed's setting
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q --cov=wattsitter --cov-report=term-missing"
+# one worker per core; a worker that finishes takes tests from a busy one. -n0 for one test.
+addopts = "-q -n auto --dist worksteal --cov=wattsitter --cov-report=term-missing"
+timeout = 60  # a test that hangs fails instead of stalling the run
+
+[tool.coverage.run]
+core = "sysmon"  # Python 3.12's low-cost hook: tests run about a third faster under coverage
+
+[tool.coverage.report]
+fail_under = 100  # every line is run by a test; a gap fails the run

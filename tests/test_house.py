@@ -146,3 +146,9 @@ def test_a_card_shows_the_plugs_own_auto_off_and_rules():
 def test_auto_off_in_plain_words(seconds, words):
     text = house.card(DESK, CARD, timers=[], habits=[], automations=Automations(seconds, ()))
     assert f"Auto-off: after {words}, set on the plug" in text
+
+
+def test_a_device_config_toml_says_must_run_is_must_run_in_the_card():
+    """config.toml's must_run is a floor the app cannot lower (S20): the agents read it too."""
+    text = house.card(Device("Router", must_run=True), Card(kind="other"), timers=[], habits=[])
+    assert "Must run: yes." in text

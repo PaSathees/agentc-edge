@@ -8,7 +8,7 @@ from datetime import timedelta
 
 import pytest
 
-from tests.test_app import NOW, client  # noqa: F401 (the fixture)
+from tests.test_app import NOW
 from tests.test_home import STATUS
 from wattsitter import app as web
 from wattsitter import store
@@ -19,14 +19,14 @@ def flat(text: str) -> str:
     return " ".join(text.split())
 
 
-def test_todays_notes_say_so(client):  # noqa: F811
+def test_todays_notes_say_so(client):
     c, _, _ = client
     page = flat(c.get("/").text)
     assert "Today&#39;s notes" in page and "NotesActivity" not in page
     assert 'class="narrow-only">Notes' not in page  # one title at every width
 
 
-def test_a_note_from_yesterday_says_yesterday(client):  # noqa: F811
+def test_a_note_from_yesterday_says_yesterday(client):
     c, db, _ = client
     store.add_audit(db, site_id=1, at=NOW - timedelta(hours=10), actor="code", action="note",
                     ref="site", detail={"text": "Late one"})  # fmt: skip
@@ -34,30 +34,30 @@ def test_a_note_from_yesterday_says_yesterday(client):  # noqa: F811
     assert "Notes since yesterday" in page and "Yesterday 21:00" in page
 
 
-def test_settings_has_a_gear_beside_the_bell(client):  # noqa: F811
+def test_settings_has_a_gear_beside_the_bell(client):
     c, _, _ = client
     page = flat(c.get("/").text)
-    assert '<a class="gear" href="/settings" aria-label="Settings"' in page
-    assert 'class="gear" href="/settings" aria-label="Settings" aria-current="page"' in flat(
+    assert '<a class="top-ic gear" href="/settings" aria-label="Settings"' in page
+    assert 'class="top-ic gear" href="/settings" aria-label="Settings" aria-current="page"' in flat(
         c.get("/settings").text
     )
 
 
 @pytest.mark.parametrize("path", ["/settings", "/notifications", "/devices/Plug-1"])
-def test_back_links_go_where_you_came_from(client, path):  # noqa: F811
+def test_back_links_go_where_you_came_from(client, path):
     c, _, _ = client
     page = flat(c.get(path).text)
     assert re.search(r'<a class="[^"]*back"[^>]* data-back>', page), path
 
 
-def test_the_tab_bar_is_named_tabs(client):  # noqa: F811
+def test_the_tab_bar_is_named_tabs(client):
     c, _, _ = client
     page = flat(c.get("/").text)
     assert '<nav class="tabbar" aria-label="Tabs">' in page
     assert page.count('aria-label="Main"') == 1
 
 
-def test_no_arrow_is_read_and_links_are_named_in_full(client):  # noqa: F811
+def test_no_arrow_is_read_and_links_are_named_in_full(client):
     c, _, _ = client
     for path in ("/", "/setup"):
         page = flat(c.get(path).text)
@@ -67,7 +67,7 @@ def test_no_arrow_is_read_and_links_are_named_in_full(client):  # noqa: F811
         assert f'aria-label="{name}"' in page, name
 
 
-def test_the_goal_line_is_one_link_with_one_label(client):  # noqa: F811
+def test_the_goal_line_is_one_link_with_one_label(client):
     c, db, _ = client
     cfg = replace(web.app.dependency_overrides[web.settings](), goal=Goal(5.5))
     web.app.dependency_overrides[web.settings] = lambda: cfg
@@ -79,13 +79,13 @@ def test_the_goal_line_is_one_link_with_one_label(client):  # noqa: F811
     ) in page
 
 
-def test_device_groups_are_headings(client):  # noqa: F811
+def test_device_groups_are_headings(client):
     c, _, _ = client
     page = flat(c.get("/setup").text)
     assert '<p class="grp">' not in page and '<h2 class="grp">' in page
 
 
-def test_home_regions_have_names(client):  # noqa: F811
+def test_home_regions_have_names(client):
     c, _, _ = client
     page = flat(c.get("/").text)
     for name in ("Needs you", "Devices on now", "Today&#39;s notes", "AI this month"):

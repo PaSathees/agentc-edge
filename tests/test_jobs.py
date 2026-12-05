@@ -12,7 +12,7 @@ from wattsitter import config, jobs, learn, readings, store
 from wattsitter.calc import ProfileHour
 from wattsitter.devices.base import Timer
 from wattsitter.house import Card
-from wattsitter.watcher import Event
+from wattsitter.signals import Event
 
 COLOMBO = ZoneInfo("Asia/Colombo")
 MONDAY = datetime(2026, 11, 2, tzinfo=COLOMBO)  # Monday 00:00 local
@@ -49,7 +49,9 @@ def energy(tmp_path, watts, *, failed=()):
             rows.append((ts, plug, None if bad else w, "TimeoutError" if bad else None))
     path = tmp_path / "energy.db"
     with sqlite3.connect(path) as db:
-        db.execute("CREATE TABLE readings (ts_utc, plug, power_w, error)")
+        db.execute(
+            "CREATE TABLE readings (ts_utc, plug, power_w, error, PRIMARY KEY (ts_utc, plug))"
+        )
         db.executemany("INSERT INTO readings VALUES (?, ?, ?, ?)", rows)
     db.close()
     return readings.connect(path)
@@ -220,7 +222,9 @@ def changed_energy(tmp_path):
                          None))  # fmt: skip
     path = tmp_path / "energy.db"
     with sqlite3.connect(path) as db:
-        db.execute("CREATE TABLE readings (ts_utc, plug, power_w, error)")
+        db.execute(
+            "CREATE TABLE readings (ts_utc, plug, power_w, error, PRIMARY KEY (ts_utc, plug))"
+        )
         db.executemany("INSERT INTO readings VALUES (?, ?, ?, ?)", rows)
     db.close()
     return readings.connect(path)
@@ -243,7 +247,9 @@ def gappy(tmp_path, *stretches):
     ]  # fmt: skip
     path = tmp_path / "energy.db"
     with sqlite3.connect(path) as db:
-        db.execute("CREATE TABLE readings (ts_utc, plug, power_w, error)")
+        db.execute(
+            "CREATE TABLE readings (ts_utc, plug, power_w, error, PRIMARY KEY (ts_utc, plug))"
+        )
         db.executemany("INSERT INTO readings VALUES (?, ?, ?, ?)", rows)
     db.close()
     return readings.connect(path)
@@ -285,7 +291,9 @@ def desk_energy(tmp_path, waste=(0, 1)):
     ]
     path = tmp_path / "energy.db"
     with sqlite3.connect(path) as db:
-        db.execute("CREATE TABLE readings (ts_utc, plug, power_w, error)")
+        db.execute(
+            "CREATE TABLE readings (ts_utc, plug, power_w, error, PRIMARY KEY (ts_utc, plug))"
+        )
         db.executemany("INSERT INTO readings VALUES (?, ?, ?, ?)", rows)
     db.close()
     return readings.connect(path)

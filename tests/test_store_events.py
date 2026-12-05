@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from wattsitter import store
-from wattsitter.watcher import Event
+from wattsitter.signals import Event
 
 NOW = datetime(2026, 11, 2, 19, 30, tzinfo=UTC)
 LEFT_ON = Event("unusual_use", "AA", NOW, {"peak_w": 30.0, "minutes": 120})

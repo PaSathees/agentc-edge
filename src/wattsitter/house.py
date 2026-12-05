@@ -37,9 +37,10 @@ class Card:
     why: dict[int, str] = field(default_factory=dict)  # timer slot -> what it is for
 
 
-def runs_always(c: Card) -> bool:
-    """Must this device stay on? The owner's word, else its kind."""
-    return c.kind in MUST_RUN if c.must_run is None else c.must_run
+def runs_always(c: Card, floor: bool = False) -> bool:
+    """Must this device stay on? floor: config.toml says so, and the app cannot lower that
+    (S20). Else the owner's word on the card, else its kind."""
+    return floor or (c.kind in MUST_RUN if c.must_run is None else c.must_run)
 
 
 def updated(c: Card, fields: Sequence[str]) -> Card:
@@ -111,7 +112,9 @@ def card(
     lines = [_what(device.name, c)]
     if c.notes:
         lines.append(f"Notes: {c.notes}")
-    lines.append(f"Access: {device.access}. Must run: {'yes' if runs_always(c) else 'no'}.")
+    lines.append(
+        f"Access: {device.access}. Must run: {'yes' if runs_always(c, device.must_run) else 'no'}."
+    )
     lines += [f"Rule ({'hard' if r.hard else 'soft'}): {r.text}" for r in device.rules]
     set_timers = [t for t in timers if t.enable]
     lines += [

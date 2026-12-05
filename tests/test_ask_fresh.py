@@ -1,11 +1,9 @@
-"""F2: the Ask tab opens a fresh chat with starters; past chats are a "Recent" list below
-(Phase 6 UI fixes). Start again goes: the tab does that now. Back goes where you came from."""
+"""The Ask tab opens a fresh chat with starters; past chats are a "Recent" list below.
+Start again goes: the tab does that now. Back goes where you came from."""
 
 from datetime import timedelta
 
-from tests.test_actions_web import live  # noqa: F401 (the fixture)
-from tests.test_app import KEY, NOW, client  # noqa: F401 (the fixtures)
-from tests.test_plan_web import home  # noqa: F401 (the fixture)
+from tests.test_app import KEY, NOW
 from wattsitter import app as web
 from wattsitter import notify, store
 from wattsitter.web import assistant as ask
@@ -23,7 +21,7 @@ def asked(c, db, text):
     return chat
 
 
-def test_the_tab_opens_a_fresh_chat_and_keeps_the_old_one(home):  # noqa: F811
+def test_the_tab_opens_a_fresh_chat_and_keeps_the_old_one(home):
     c, db, _, _ = home
     assert 'class="tab" href="/ask/new"' in c.get("/plan").text  # on every page
     old = asked(c, db, "What is on now?")
@@ -35,7 +33,7 @@ def test_the_tab_opens_a_fresh_chat_and_keeps_the_old_one(home):  # noqa: F811
     assert new != old and [r for _, r, _ in store.turns(db, chat_id=new)] == ["agent"]
 
 
-def test_a_chat_with_nothing_asked_or_a_reply_running_is_kept(home):  # noqa: F811
+def test_a_chat_with_nothing_asked_or_a_reply_running_is_kept(home):
     c, db, _, _ = home
     c.get("/ask")
     c.get("/ask/new")
@@ -55,7 +53,7 @@ def test_a_chat_with_nothing_asked_or_a_reply_running_is_kept(home):  # noqa: F8
     assert store.chat(db, chat_id=1).status == "closed"  # pyright: ignore[reportOptionalMemberAccess]
 
 
-def test_a_fresh_chat_has_starters_and_the_recent_chats(home):  # noqa: F811
+def test_a_fresh_chat_has_starters_and_the_recent_chats(home):
     c, db, _, _ = home
     old = asked(c, db, "Which device used most yesterday?")
     page = c.get("/ask/new").text
@@ -67,7 +65,7 @@ def test_a_fresh_chat_has_starters_and_the_recent_chats(home):  # noqa: F811
     assert 'class="starter"' not in page and "Recent" not in page  # a chat under way
 
 
-def test_a_past_chat_reads_back_with_no_message_box(home):  # noqa: F811
+def test_a_past_chat_reads_back_with_no_message_box(home):
     c, db, _, _ = home
     old = asked(c, db, "What is on now?")
     c.get("/ask/new")
@@ -78,7 +76,7 @@ def test_a_past_chat_reads_back_with_no_message_box(home):  # noqa: F811
     assert c.get("/ask/chats/99").status_code == 404
 
 
-def test_ask_has_no_start_again_and_back_goes_where_you_came_from(home):  # noqa: F811
+def test_ask_has_no_start_again_and_back_goes_where_you_came_from(home):
     c, _, _, _ = home
     page = c.get("/ask").text
     assert "Start again" not in page and "data-back" in page
@@ -86,7 +84,7 @@ def test_ask_has_no_start_again_and_back_goes_where_you_came_from(home):  # noqa
     assert "Start again" in c.get("/setup/Plug-1").text  # the setup chat keeps its own
 
 
-def test_past_chats_skip_open_and_unasked_ones(home):  # noqa: F811
+def test_past_chats_skip_open_and_unasked_ones(home):
     c, db, _, _ = home
     first = asked(c, db, "One?")
     c.get("/ask/new")

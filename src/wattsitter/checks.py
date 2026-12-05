@@ -5,6 +5,8 @@ import re
 
 from wattsitter.config import Rule
 
+HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")  # a local time, HH:MM
+
 NUMBER = re.compile(r"\d+(?:[.:]\d+)?")  # 12, 0.015, 01:30
 DAY = 24 * 60  # minutes
 
