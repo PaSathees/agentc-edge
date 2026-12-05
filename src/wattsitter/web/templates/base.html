@@ -1,9 +1,13 @@
 {#- One shell for every page: a sidebar on a desktop, five tabs on a phone (components.css
-    shows one or the other), the current one in a pill; the bell top right. Icons are
-    Lucide paths (ISC licence). -#}
-{%- set places = [("/", "Home", "home", "inbox"), ("/setup", "Devices", "devices", "setup"),
-                  ("/plan", "Plan", "plan", "plan"), ("/ask/new", "Ask", "ask", "ask"),
-                  ("/activity", "Log", "activity", "activity")] -%}
+    shows one or the other), the current one in a pill; the bell top right. Each place wears
+    the agent behind it as a small badge: Home the Housemate, Plan the Planner, Ask the
+    Assistant, Patterns the Hub (the logger). Logs and Settings are less used: icons in the
+    top bar on a phone, the sidebar's foot on a desktop. Icons are Lucide paths (ISC). -#}
+{%- from "_agent.html" import agent -%}
+{%- set places = [("/", "Home", "home", "inbox", "housemate"), ("/plan", "Plan", "plan", "plan", "planner"),
+                  ("/ask/new", "Ask", "ask", "ask", "assistant"), ("/patterns", "Patterns", "chart", "patterns", "hub"),
+                  ("/setup", "Devices", "devices", "setup", None)] -%}
+{%- macro badge(who) %}{% if who %}<span class="badge">{{ agent(who, 14, false) }}</span>{% endif %}{% endmacro -%}
 <!doctype html>
 <html lang="en">
 <head>
@@ -26,15 +30,17 @@
   {% if page %}
   <nav class="side" aria-label="Main">
     <a class="brand" href="/"><img src="/static/logo.svg" alt="" width="32" height="32">Wattsitter</a>
-    {% for href, label, name, here in places %}
-    <a class="nav" href="{{ href }}"{% if page == here %} aria-current="page"{% endif %}>{{ icon(name, "i i-lg") }}{{ label }}</a>
+    {% for href, label, name, here, who in places %}
+    <a class="nav" href="{{ href }}"{% if page == here %} aria-current="page"{% endif %}><span class="pill">{{ icon(name, "i i-lg") }}{{ badge(who) }}</span>{{ label }}</a>
     {% endfor %}
-    <a class="nav nav-end" href="/settings"{% if page == "settings" %} aria-current="page"{% endif %}>{{ icon("settings", "i i-lg") }}Settings</a>
+    <a class="nav nav-end" href="/activity"{% if page == "activity" %} aria-current="page"{% endif %}>{{ icon("log", "i i-lg") }}Logs</a>
+    <a class="nav nav-foot" href="/settings"{% if page == "settings" %} aria-current="page"{% endif %}>{{ icon("settings", "i i-lg") }}Settings</a>
   </nav>
   {% endif %}
   <div class="page">
     {% if page and bell is not none %}
-    <a class="bell" href="/notifications"{% if page == "notifications" %} aria-current="page"{% endif %} aria-label="Notifications{% if bell %}, {{ bell }} unread{% endif %}">{{ icon("bell", "i i-lg") }}{% if bell %}<span class="count num">{{ bell }}</span>{% endif %}</a>
+    <a class="bell" id="bell" href="/notifications"{% if page == "notifications" %} aria-current="page"{% endif %} aria-label="Notifications{% if bell %}, {{ bell }} unread{% endif %}">{{ icon("bell", "i i-lg") }}{% if bell %}<span class="count num">{{ bell }}</span>{% endif %}</a>
+    <a class="logs" href="/activity" aria-label="Logs"{% if page == "activity" %} aria-current="page"{% endif %}>{{ icon("log", "i i-lg") }}</a>
     <a class="gear" href="/settings" aria-label="Settings"{% if page == "settings" %} aria-current="page"{% endif %}>{{ icon("settings", "i i-lg") }}</a>
     {% endif %}
     {% block header %}{% endblock %}
@@ -44,8 +50,8 @@
 </div>
 {% if page %}
 <nav class="tabbar" aria-label="Tabs">
-  {% for href, label, name, here in places %}
-  <a class="tab" href="{{ href }}"{% if page == here or (page == "settings" and here == "setup") %} aria-current="page"{% endif %}><span class="pill">{{ icon(name, "i i-lg") }}</span>{{ label }}</a>
+  {% for href, label, name, here, who in places %}
+  <a class="tab" href="{{ href }}"{% if page == here %} aria-current="page"{% endif %}><span class="pill">{{ icon(name, "i i-lg") }}{{ badge(who) }}</span>{{ label }}</a>
   {% endfor %}
 </nav>
 {% endif %}

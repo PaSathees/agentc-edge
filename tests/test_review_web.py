@@ -28,7 +28,7 @@ MOVE = planner.Change("move_timer", slot=2, time="07:30", from_time="06:00")
 def test_the_plan_tab_links_each_item_and_the_whole_plan_chat(home):  # noqa: F811
     c, _, _, _ = home
     page = c.get("/plan").text
-    assert page.count('aria-label="Talk it over"') == 3 and 'href="/plan/talk/3"' in page
+    assert page.count('href="/plan/talk/') == 4 and 'href="/plan/talk/3"' in page
     assert 'href="/plan/talk/all"' in page and "<span>Talk about the plan</span>" in page
 
 

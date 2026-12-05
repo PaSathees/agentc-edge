@@ -18,12 +18,16 @@ WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sun
 
 @dataclass(frozen=True)
 class Quiet:
-    """Quiet hours, from start to end; over midnight when start is later than end."""
+    """Quiet hours, from start to end; over midnight when start is later than end. Off: they
+    never hold, so notifications come at any time."""
 
     start: time
     end: time
+    on: bool = True
 
     def holds(self, at: time) -> bool:
+        if not self.on:
+            return False
         if self.start > self.end:
             return at >= self.start or at < self.end
         return self.start <= at < self.end
@@ -89,7 +93,7 @@ class Outcome:
 def held_for_morning(q: Question, *, tz: str, hours: Quiet = NIGHT) -> bool:
     """Did this question come up in quiet hours and wait for their end? (A reminder is never
     due at exactly that second.)"""
-    return q.send_at.astimezone(ZoneInfo(tz)).time() == hours.end
+    return hours.on and q.send_at.astimezone(ZoneInfo(tz)).time() == hours.end
 
 
 def quiet(local: datetime) -> bool:

@@ -17,7 +17,6 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from sqlite3 import Connection
 from typing import Any
-from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Request
@@ -26,7 +25,19 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from wattsitter import actuator, config, goal, jobs, notify, planner, store
 from wattsitter.config import Config
 from wattsitter.web import home
-from wattsitter.web.deps import Cfg, Connect, Db, Now, Secret, Shell, Tok, pages
+from wattsitter.web.deps import (
+    Cfg,
+    Connect,
+    Db,
+    Now,
+    Secret,
+    Shell,
+    Tok,
+    came_from,
+    pages,
+    toast,
+    toast_url,
+)
 from wattsitter.web.login import Owner
 
 router = APIRouter(dependencies=[Owner])
@@ -35,7 +46,6 @@ SAID = {"done": "Marked done.",
         "not_now": f"Not now: it will not come back for {planner.NOT_NOW.days} days."
                    " Paused lists it.",
         "allow": "Allowed again: the next plan may suggest it."}  # fmt: skip
-TOO_LONG = 300  # characters of a message shown on the page
 SENDING = threading.Lock()  # one Do it at a time: a double tap must not send a change twice
 SENDS = ("move_timer", "add_pair")  # the changes Do it can send
 
@@ -69,26 +79,34 @@ def plan_page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, said:
                   "item": _item_of(detail)}
             for wid, plug, detail, at in _undoable(db, site, now)}  # fmt: skip
     by_item = {u["item"]: wid for wid, u in undo.items() if u["item"] is not None}
+    # every done fix, from every plan: Home's saving counts them all
     earlier = [{**fix_card(i, looks, key, r), "undo": undo.pop(by_item[i.id], None)
                 if i.id in by_item else None,  # the fix and its undo are one row
-                "when": f"done {datetime.fromisoformat(i.decided).astimezone(zone):%d %b}"}
-               for i in store.done_items(db, site_id=site)]  # fmt: skip
+                "when": f"Done {datetime.fromisoformat(i.decided).astimezone(zone):%d %b}"}
+               for i in store.done_items(db, site_id=site, limit=-1)]  # fmt: skip
     paused = [{**fix_card(i, looks, key, r), "allow": {"url": f"/plan/{i.id}/allow",
                "tok": notify.token(key, "plan", i.id, "allow")},
                "until": f"{_until(i.decided).astimezone(zone):%d %b}"}
               for i in store.paused_items(db, site_id=site,
                                           since=now - planner.NOT_NOW)]  # fmt: skip
-    month = month_status(db, cfg, site, now) if latest and r.kg is not None else None
+    status = month_status(db, cfg, site, now)
+    # the biggest saving first; each says how much of the month's gap it closes
+    fixes.sort(key=lambda f: -(f["kwh"] if f["kwh"] is not None else -math.inf))
+    for f in fixes:
+        f["gap"] = gap_share(f["kg"], status)
+    month = status if latest and r.kg is not None else None
     made = ""
     if latest:
         at = datetime.fromisoformat(latest[3]).astimezone(zone)
         made = f"{at:%A %H:%M}" if now - at < timedelta(days=7) else f"{at:%d %b %H:%M}"
-    shown = said[:TOO_LONG] if notify.valid(key, sig, "said", said) else ""
     return pages.TemplateResponse(request, "plan.html", {
-        "title": "Plan", "page": "plan", "plan": latest, "summary": latest[2] if latest else "",
-        "made": made, "fixes": fixes, "earlier": earlier, "undo": list(undo.values()),
-        "paused": paused,
-        "month": _month(month, fixes, r) if month else None, "said": shown})  # fmt: skip
+        "title": "Plan", "page": "plan", "plan": latest, "made": made,
+        "summary": latest[2] if latest else "",
+        "goal": home.goal_view(status) if status else None,
+        "past": [past_row(p, db, zone) for p in store.plans(db, site_id=site)[1:]],
+        "fixes": fixes, "earlier": earlier, "undo": list(undo.values()),
+        "paused": paused, "said": toast(said, sig, key),
+        "month": _month(month, fixes, r) if month else None})  # fmt: skip
 
 
 # numbers: every LKR and kg is kWh x one rate from config.toml, so the rows always add up
@@ -163,13 +181,46 @@ def saving_parts(kwh: float | None, r: config.Rates) -> tuple[str, str]:
     return big, " · ".join(small)
 
 
+# Who acts on a to-do card, as its tag: Wattsitter sends it, the owner does it, or a talk first
+TAGS: dict[str, dict[str, str] | None] = {
+    "do": {"kind": "auto", "icon": "clock", "text": "Wattsitter sets it"},
+    "done": {"kind": "hand", "icon": "check", "text": "You do this"},
+    "talk": {"kind": "talk", "icon": "ask", "text": "Talk first"}, "": None}  # fmt: skip
+
+
+def saves_words(kwh: float | None, w: Worth) -> str:
+    """A to-do card's saving in words: "Saves 0.15 kg", or "Costs ..." for one that adds."""
+    if kwh is None:
+        return ""
+    amount = kg_words(abs(w.kg)) if w.kg is not None else kwh_words(abs(kwh))
+    return f"{'Saves' if kwh >= 0 else 'Costs'} {amount}"
+
+
+def saves_small(kwh: float | None, w: Worth) -> str:
+    """The rest of a to-do card's saving, no signs: "0.36 kWh · LKR 37"."""
+    if kwh is None:
+        return ""
+    small = [kwh_words(abs(kwh))] if w.kg is not None else []
+    small += [lkr_words(abs(w.lkr))] if w.lkr is not None else []
+    return " · ".join(small)
+
+
+def gap_share(kg: float | None, status: goal.Status | None) -> str:
+    """How far one fix gets the month to its goal: "Closes 15% of the gap"."""
+    if kg is None or kg <= 0 or status is None or status.gap_kg <= 0:
+        return ""
+    share = kg / status.gap_kg
+    if share >= 1:
+        return "Closes the whole gap"
+    return f"Closes {max(round(share * 100), 1)}% of the gap"
+
+
 def _month(month: goal.Status, fixes: list[dict[str, Any]], r: config.Rates) -> dict[str, Any]:
     """The month card. Only fixes with a number count in With all N (With the fix for one)."""
     saves = [f["kwh"] for f in fixes if f["kwh"] is not None]
     t = month_table(month.projected_kwh, saves, r)
     n = len(saves)
     both = "With the fix" if n == 1 else f"With all {n}"
-    with_ = both if n == 1 else f"{both} fixes"
     bars = [("As is", t["as_is"].kg or 0.0, "as-is")]
     bars += [(both, t["with_all"].kg or 0.0, "with-all")] if n else []
     kgs = [kg for _, kg, _ in bars]
@@ -184,19 +235,16 @@ def _month(month: goal.Status, fixes: list[dict[str, Any]], r: config.Rates) -> 
     if r.lkr is not None:
         rows.append(("Cost", [lkr_words(c.lkr or 0.0) for _, c in cols]))
     rows.append(("CO2e", [kg_words(c.kg or 0.0) for _, c in cols]))
-    rates = [f"costs at LKR {r.lkr:.0f}"] if r.lkr is not None else []
-    rates.append(f"{r.kg or 0.0:.2f} kg per kWh")
+    rates = [f"LKR {r.lkr:.0f}/kWh"] if r.lkr is not None else []
+    rates.append(f"{r.kg or 0.0:.2f} kg CO2e/kWh")
     label = (f"{goal.month_name(month.month)} in kg CO2e: heading to {kgs[0]:.1f}"
              + (f", {kgs[1]:.1f} {both.lower()}" if n else "")
              + f", goal {num(month.goal_kg)}. The scale starts at {num(low)}.")  # fmt: skip
-    track = "off track" if kgs[0] > month.goal_kg else "on track"
-    line = (f"{goal.month_name(month.month)} is heading to {kgs[0]:.1f} kg CO2e against a "
-            f"{num(month.goal_kg)} kg goal, so it is {track}."
-            + (f" {with_} it would be {kgs[1]:.1f} kg." if n else ""))  # fmt: skip
-    return {"bars": [(c, kg, at(kg), cls) for c, kg, cls in bars], "line": line,
+    # P1: the goal bar above says where the month heads; bars here only to compare a plan
+    return {"bars": [(c, kg, at(kg), cls) for c, kg, cls in bars] if n else [],
             "goal": num(month.goal_kg), "mark": at(month.goal_kg), "label": label,
             "heads": [c for c, _ in cols], "rows": rows, "low": num(low),
-            "rates": " and ".join(rates),
+            "rates": " · ".join(rates),
             "no_price": r.lkr is None}  # fmt: skip
 
 
@@ -220,6 +268,7 @@ def fix_card(i: store.PlanItem, looks: dict[str, dict[str, str]], key: str,
                 "new": change.get("time", "")}  # fmt: skip
     primary = (("do", "Do it") if i.ready and kind in SENDS
                else ("done", "Done it") if kind == "action" else None)  # fmt: skip
+    talk = not i.ready and kind != "action"
     buttons = {
         does: {
             "label": label,
@@ -232,14 +281,59 @@ def fix_card(i: store.PlanItem, looks: dict[str, dict[str, str]], key: str,
             "what": change.get("do", "") if kind == "action" else i.becomes, "move": move,
             "kwh": kwh, "lkr": w.lkr, "big": big, "small": small,
             "lkr_words": lkr_words(abs(w.lkr)) if w.lkr is not None else "",
-            "line": i.draws or i.why, "talk": not i.ready and kind != "action",
+            "saves": saves_words(kwh, w), "saves_small": saves_small(kwh, w),
+            "tag": TAGS["talk" if talk else "do" if primary and primary[0] == "do"
+                        else "done" if primary else ""],
+            "kg": w.kg, "gap": "",
+            "line": i.draws or i.why, "why": i.why if i.draws else "", "talk": talk,
             "primary": buttons.get(primary[0]) if primary else None,
             "not_now": buttons["not_now"]}  # fmt: skip
 
 
+# an old plan's item, in words; a newer plan expires the open ones
+PAST = {"done": "Done", "not_now": "Not now", "failed": "Did not work",
+        "expired": "Not answered", "open": "Open"}  # fmt: skip
+
+
+def past_row(p: tuple[int, str, str, str], db: Connection, zone: ZoneInfo) -> dict[str, Any]:
+    """One older plan in the list (P2): its week, when it was made, and how it went."""
+    items = store.plan_items(db, plan_id=p[0])
+    done = sum(i.status == "done" for i in items)
+    count = f"{len(items)} change{'s' * (len(items) != 1)}" if items else "No changes"
+    return {"id": p[0], "week": f"Week of {datetime.fromisoformat(p[1]):%d %b}",
+            "made": f"{datetime.fromisoformat(p[3]).astimezone(zone):%a %d %b}",
+            "how": f"{count} · {done} done" if items else count}  # fmt: skip
+
+
+@router.get("/plan/past/{plan_id}", response_class=HTMLResponse, dependencies=[Shell])
+def past_page(request: Request, plan_id: int, cfg: Cfg, key: Secret, data: Db
+              ) -> HTMLResponse:  # fmt: skip
+    """An older plan (P2), to read: what the Planner said then, and what came of each item."""
+    db, site = data
+    found = [p for p in store.plans(db, site_id=site) if p[0] == plan_id]
+    if not found:
+        raise HTTPException(404, "No such plan")
+    zone = ZoneInfo(cfg.tz)
+    looks, r = looks_of(cfg, db, site), config.rates(cfg)
+    items = [{**fix_card(i, looks, key, r), "status": i.status, "said": PAST[i.status]
+              + (f" {datetime.fromisoformat(i.decided).astimezone(zone):%d %b}"
+                 if i.status == "done" else "")}
+             for i in store.plan_items(db, plan_id=plan_id)]  # fmt: skip
+    row = past_row(found[0], db, zone)
+    done = [i for i in store.plan_items(db, plan_id=plan_id) if i.status == "done"]
+    kwh = sum(i.wh or 0 for i in done) / 1000
+    w = worth(kwh, r)
+    row |= {"n": len(items), "done": len(done),
+            "saved": kg_words(w.kg) if w.kg is not None else kwh_words(kwh),
+            "lkr": lkr_words(w.lkr) if w.lkr is not None else ""}  # fmt: skip
+    return pages.TemplateResponse(request, "plan_past.html", {
+        "title": f"Plan, {row['week'].lower()}", "page": "plan", "row": row,
+        "summary": found[0][2], "items": items})  # fmt: skip
+
+
 @router.post("/plan/undo/{write_id}")  # before /plan/{item_id}/{does}: that would match it
-def undo(write_id: int, tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db,
-         connect: Connect) -> RedirectResponse:  # fmt: skip
+def undo(request: Request, write_id: int, tok: Tok, cfg: Cfg, key: Secret, now: Now,
+         data: Db, connect: Connect) -> RedirectResponse:  # fmt: skip
     """Put a plug's timers back as they were before a change, for a day after it."""
     if not notify.valid(key, tok, "plan_undo", write_id):
         raise HTTPException(403, "Not a form from this hub")
@@ -254,7 +348,7 @@ def undo(write_id: int, tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db,
                                  connect=connect)  # fmt: skip
         if text.startswith("Done") and (item := _item_of(detail)) is not None:
             store.reopen_item(db, site_id=site, item_id=item)  # undone: to do again
-    return _back(text, key)
+    return _back(request, text, key)
 
 
 def _item_of(detail: dict[str, str]) -> int | None:
@@ -269,7 +363,8 @@ def _until(decided: str) -> datetime:
 
 
 @router.post("/plan/{item_id}/allow")  # before /plan/{item_id}/{does}: that would match it
-def allow(item_id: int, tok: Tok, key: Secret, now: Now, data: Db) -> RedirectResponse:
+def allow(request: Request, item_id: int, tok: Tok, key: Secret, now: Now, data: Db
+          ) -> RedirectResponse:  # fmt: skip
     """Allow again (F10): take back a Not now, so the next plan may suggest the change."""
     if not notify.valid(key, tok, "plan", item_id, "allow"):
         raise HTTPException(403, "Not a form from this hub")
@@ -280,14 +375,14 @@ def allow(item_id: int, tok: Tok, key: Secret, now: Now, data: Db) -> RedirectRe
             raise HTTPException(404, "No such plan item")
         paused = {i.id for i in store.paused_items(db, site_id=site, since=now - planner.NOT_NOW)}
         if item_id not in paused:
-            return _back("Nothing changed: this item is not paused.", key)
+            return _back(request, "Nothing changed: this item is not paused.", key)
         store.allow_again(db, site_id=site, item_id=item_id, now=now)
-    return _back(SAID["allow"], key)
+    return _back(request, SAID["allow"], key)
 
 
 @router.post("/plan/{item_id}/{does}")
-def decide(item_id: int, does: str, tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db,
-           connect: Connect) -> RedirectResponse:  # fmt: skip
+def decide(request: Request, item_id: int, does: str, tok: Tok, cfg: Cfg, key: Secret,
+           now: Now, data: Db, connect: Connect) -> RedirectResponse:  # fmt: skip
     """Do it, Done or Not now on one item. An item already closed is left as it is. Only a
     change that went through closes it: one recorded in shadow mode, refused or failed
     stays open, to do for real later."""
@@ -300,7 +395,7 @@ def decide(item_id: int, does: str, tok: Tok, cfg: Cfg, key: Secret, now: Now, d
             raise HTTPException(404, "No such plan item")
         if item.status != "open":
             status = item.status.replace("_", " ")
-            return _back(f"Nothing changed: this item is {status} already.", key)
+            return _back(request, f"Nothing changed: this item is {status} already.", key)
         change = json.loads(item.change)
         action = change.get("kind") == "action"
         if does == "do" and (action or not item.ready):
@@ -309,16 +404,16 @@ def decide(item_id: int, does: str, tok: Tok, cfg: Cfg, key: Secret, now: Now, d
             raise HTTPException(409, "Done is for an action you do by hand; use Do it.")
         if does != "do":
             store.decide_item(db, item_id=item_id, status=does, now=now)
-            return _back(SAID[does], key)
+            return _back(request, SAID[does], key)
         plug = next((p for p, m in store.plug_macs(db, site_id=site).items()
                      if m == item.plug_mac), None)  # fmt: skip
         if plug is None or plug not in cfg.plugs:
-            return _back("Not sent: that plug is not in config.toml any more.", key)
+            return _back(request, "Not sent: that plug is not in config.toml any more.", key)
         text = send(db, cfg, site, plug, planner.Change(**change), f"plan:{item_id}", now,
                      connect)  # fmt: skip
         if text.startswith("Done"):
             store.decide_item(db, item_id=item_id, status="done", now=now)
-    return _back(text, key)
+    return _back(request, text, key)
 
 
 def send(db: Connection, cfg: Config, site: int, plug: str, c: planner.Change, why: str,
@@ -346,7 +441,8 @@ def _what(detail: dict[str, str]) -> str:
     return f"off at {detail.get('off')}, on at {detail.get('on')}"
 
 
-def _back(said: str, key: str) -> RedirectResponse:
-    said = said[:TOO_LONG]
-    sig = notify.token(key, "said", said)
-    return RedirectResponse(f"/plan?said={quote(said)}&sig={sig}", status_code=303)
+def _back(request: Request, said: str, key: str) -> RedirectResponse:
+    """Back to the page with a toast: Home when the tap came from Home's Next step, else
+    Plan. A background tap redraws that page in place."""
+    page = "/" if came_from(request) == "/" else "/plan"
+    return RedirectResponse(toast_url(page, said, key), status_code=303)

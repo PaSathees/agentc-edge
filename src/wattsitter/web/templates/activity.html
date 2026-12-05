@@ -5,21 +5,30 @@
     is stored about it; step by step traces come in S6. -#}
 {% block main %}
 <div class="activity">
-<div class="title-row"><h1>How it works</h1><span class="caption">what the AI checked, decided and cost</span></div>
+<div class="title-row"><h1>Logs</h1></div>
 
+<div class="scols">
+<div class="scol">
 <nav class="seg period" aria-label="Period">
   {% for k, label in periods.items() %}<a href="/activity?period={{ k }}&amp;show={{ show | urlencode }}"{% if k == period %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
 </nav>
 
 <section class="card sumcard">
-  <div class="cost"><b class="num big">{{ sum.usd }}</b><span class="caption">{{ {"today": "today", "week": "last 7 days", "month": "this month"}[period] }}</span><span class="caption limit">{{ month }} of {{ limit }} this month</span></div>
-  <div class="limit-bar" role="img" aria-label="{{ month }} of the {{ limit }} monthly AI limit used"><div style="width:{{ used }}%"></div></div>
-  <div class="cbars" role="img" aria-label="Cost per {{ 'hour' if period == 'today' else 'day' }}">
-    {% for name, h, cost in sum.bars.bars %}<span class="cbar" style="height:{{ h }}%" title="{{ name }}: {{ cost }}"></span>{% endfor %}
-  </div>
-  <div class="caption cbar-marks"><span>{{ sum.bars.first }}</span><span>cost per {{ "hour" if period == "today" else "day" }}</span><span>{{ sum.bars.last }}</span></div>
+  <span class="caption range">{{ range }}</span>
   <div class="stats-grid">
     {% for key, label, value, sub in sum.stats %}<div class="stat" data-stat="{{ key }}"><span class="caption">{{ label }}</span><b class="num">{{ value }}</b>{% if sub %}<span class="caption">{{ sub }}</span>{% endif %}</div>{% endfor %}
+  </div>
+  <div class="cchart">
+    <span class="caption ctop">{{ sum.bars.top }}</span>
+    <div class="cbars" role="img" aria-label="Cost per {{ 'hour' if period == 'today' else 'day' }}, up to {{ sum.bars.top }}">
+      {% for name, h, cost in sum.bars.bars %}<span class="cbar" style="height:{{ h }}%" title="{{ name }}: {{ cost }}"></span>{% endfor %}
+    </div>
+  </div>
+  <div class="caption cbar-marks"><span>{{ sum.bars.first }}</span><span>cost per {{ "hour" if period == "today" else "day" }}</span><span>{{ sum.bars.last }}</span></div>
+  <div class="limit">
+    <span class="caption">AI spend in {{ month_name }}</span>
+    <div class="limit-bar" role="img" aria-label="{{ month }} of the {{ limit }} monthly AI limit used"><div style="width:{{ used }}%"></div></div>
+    <div class="limit-marks" aria-hidden="true"><b class="num" style="--at:{{ used }}%">{{ month }}</b><span class="caption">{{ icon("goal", "i i-xs") }}{{ limit }}</span></div>
   </div>
 </section>
 
@@ -37,6 +46,8 @@
 </section>
 {% endif %}
 
+</div>
+<div class="scol">
 <nav class="filters" aria-label="Show">
   {% for k, label in filters %}<a class="filter" href="/activity?period={{ period }}&amp;show={{ k | urlencode }}"{% if k == show %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
 </nav>
@@ -44,12 +55,13 @@
 {% for day, rows in days %}
 <p class="grp">{{ day }}</p>
 <section class="rows">
-  {% for r in rows %}<a class="row {{ r.kind }}" href="/activity/{{ 'runs' if r.kind == 'run' else 'outages' }}/{{ r.href | urlencode }}"><span class="who-ic">{{ agent(r.animal, 32) }}</span><span class="main">{{ r.title }}{% if r.bits %}<span class="sr">{{ r.line }}</span><span class="bits" aria-hidden="true">{% for b in r.bits %}<span class="bit">{{ b }}</span>{% endfor %}</span>{% else %}<span class="caption">{{ r.line }}</span>{% endif %}</span><span class="chip{% if r.look %} {{ r.look }}{% endif %}">{{ r.chip }}</span></a>{% endfor %}
+  {% for r in rows %}<a class="row {{ r.kind }}" href="/activity/{{ 'runs' if r.kind == 'run' else 'outages' }}/{{ r.href | urlencode }}"><span class="who-ic">{{ agent(r.animal, 32) }}</span><span class="main">{{ r.title }}{% if r.bits %}<span class="sr">{{ r.line }}</span><span class="bits" aria-hidden="true">{% for b in r.bits %}<span class="bit">{{ b }}</span>{% endfor %}</span>{% else %}<span class="caption">{{ r.line }}</span>{% endif %}</span><span class="chip{% if r.look %} {{ r.look }}{% endif %}">{% if r.kind == "run" %}{{ agent(r.animal, 14, false) }}{% endif %}{{ r.chip }}</span></a>{% endfor %}
 </section>
 {% else %}
 <div class="card empty"><span class="caption">{{ "No runs match." if any_runs else "No runs yet." }}</span></div>
 {% endfor %}
 {% if cut %}<p class="caption">The newest {{ most }} of {{ cut }} runs.</p>{% endif %}
-<p class="caption">Tap a run to see each AI call, its tokens and cost.</p>
+</div>
+</div>
 </div>
 {% endblock %}

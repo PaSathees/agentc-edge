@@ -13,7 +13,7 @@ from wattsitter.config import Device
 from wattsitter.devices.base import Timer
 from wattsitter.devices.tasmota import TasmotaPlug
 from wattsitter.house import Card
-from wattsitter.web import login
+from wattsitter.web import deps, login
 
 TAP = f"/answer/1/1/{notify.token(KEY, 1, 1)}"  # "Switch off" on Desk 2's question
 
@@ -80,7 +80,7 @@ def test_in_shadow_mode_a_tap_offers_no_undo(client):  # noqa: F811
 def test_settings_says_watch_only_is_on_and_how_to_turn_it_off(client):  # noqa: F811
     c, _, _ = client
     page = c.get("/settings").text
-    assert "Watch-only mode is on" in page and "set its access to write in config.toml" in page
+    assert '<span class="main">Watch-only mode<span class="caption">' in page
     assert "set a login in .env first" in page and 'action="/shadow"' not in page
 
 
@@ -96,7 +96,7 @@ def test_with_a_login_the_owner_turns_watch_only_off_and_on(live):
     assert (r.status_code, r.headers["location"]) == (303, "/settings")
     assert not store.shadow(db, site_id=1)
     page = c.get("/settings").text
-    assert "A tap on Off switches Desk 2." in page and 'aria-checked="false"' in page
+    assert 'aria-checked="false" aria-label="Watch-only mode"' in page
     c.post("/shadow", data={"on": "on", "tok": tok})
     assert store.shadow(db, site_id=1)
 
@@ -141,7 +141,7 @@ def test_the_switch_goes_through_the_actuator_then_back_to_the_page(live):
     r = c.post("/switch/Plug-1", data={"on": "off", "tok": tok}, follow_redirects=False)
     assert (r.status_code, r.headers["location"]) == (
         303,
-        "/setup?said=Done%3A%20Desk%202%20is%20off.",
+        deps.toast_url("/setup", "Done: Desk 2 is off.", KEY),
     )
     assert not plug.relay_on  # a reload now reloads the page, not the switch
     page = c.get(r.headers["location"]).text

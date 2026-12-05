@@ -28,7 +28,7 @@ from wattsitter.web.deps import Cfg, Db, Now, Secret, Shell, pages
 router = APIRouter()
 
 Period = Literal["today", "week", "month"]
-PERIODS: dict[str, str] = {"today": "Today", "week": "Week", "month": "Month"}
+PERIODS: dict[str, str] = {"today": "Today", "week": "This week", "month": "This month"}
 LOOKBACK = timedelta(days=1)  # read calls this much before the period: an outage may span it
 HUB_LOOKBACK = timedelta(days=31)  # a hub outage this old may still be going
 HUB_OUTAGES = tuple(jobs.OUTAGES)  # one plug offline stays on Devices
@@ -43,6 +43,7 @@ CHIP = {
     "ask": ("asked you", "warn"),
     "propose": ("asked you", "warn"),
     "note": ("noted", ""),
+    "ignore": ("ignored", ""),  # L5: the AI decided; "skipped" is code's
     "dropped": ("no answer", ""),
 }  # what came of a Housemate run, from its audit row
 TITLE = {"left_on": "{name} still on at {at}", "unusual_use": "{name} on at an unusual time",
@@ -131,7 +132,8 @@ class Run:
 
     @property
     def animal(self) -> str:
-        return ANIMAL.get(self.agent, "hub")
+        # L5: no AI call means code (the hub) decided, before any agent ran
+        return ANIMAL.get(self.agent, "hub") if self.calls else "hub"
 
     @property
     def models(self) -> list[str]:
@@ -158,9 +160,10 @@ class Activity:
 
 
 def start_of(period: str, now: datetime, zone: ZoneInfo) -> datetime:
-    """Where a period starts: local midnight today, 6 days before it, or on the 1st."""
+    """Where a period starts: local midnight today, on Monday, or on the 1st (L2)."""
     day = now.astimezone(zone).date()
-    day = {"week": day - timedelta(days=6), "month": day.replace(day=1)}.get(period, day)
+    monday = day - timedelta(days=day.weekday())
+    day = {"week": monday, "month": day.replace(day=1)}.get(period, day)
     return datetime.combine(day, time(), zone).astimezone(UTC)
 
 
@@ -310,11 +313,12 @@ def activity(request: Request, cfg: Cfg, now: Now, data: Db, period: Period = "t
         rows += [_outage_row(o, now, zone) for o in act.outages]
     month = store.llm_usd(db, site_id=site, since=start_of("month", now, zone))
     return pages.TemplateResponse(request, "activity.html", {
-        "title": "How it works", "page": "activity", "period": period, "show": show,
+        "title": "Logs", "page": "activity", "period": period, "show": show,
+        "range": span_words(start, now, zone),
         "periods": PERIODS, "filters": [("all", "All"), ("asked", "Asked you"),
                                         ("errors", "Errors"), *((m.lower(), m) for m in models)],
         "sum": _summary(act, start, now, zone, period), "month": money(month),
-        "limit": money(cfg.budget.month_usd),
+        "limit": money(cfg.budget.month_usd), "month_name": f"{now.astimezone(zone):%B}",
         "used": min(100, round(month / max(cfg.budget.month_usd, 0.01) * 100)),
         "by_model": _by_model(act.calls), "by_agent": _by_agent(act, actions),
         "days": _by_day(rows, now, zone), "cut": len(shown) > LIST_MAX and len(shown),
@@ -503,7 +507,9 @@ def _step_bars(tr: store.TraceRow, calls: dict[int, dict[str, Any]], chosen: int
             name = _cause(s.name) if s.kind == "trigger" else CHIPS.get(s.name, plain)
         rows.append({"seq": s.seq, "kind": s.kind, "name": name, "sub": s.kind == "tool",
                      "left": _pct(s.at_ms, span), "width": _pct(s.ms, span), "took": took(s.ms),
-                     "step": s, "ai": calls.get(s.call_id or -1)})  # fmt: skip
+                     "step": s, "ai": calls.get(s.call_id or -1),  # L6: JSON laid out
+                     "given": promptview.shown(s.given) if s.given else [],
+                     "said": promptview.shown(s.output) if s.output else []})  # fmt: skip
     if not rows:  # no steps kept: the page shows the AI calls as before S6
         return {"bars": [], "pick": None, "stop": None, "repeats": "", "tries": tries,
                 "kind_words": STEP}  # fmt: skip
@@ -584,18 +590,22 @@ def _summary(act: Activity, start: datetime, now: datetime, zone: ZoneInfo, peri
     times = [r.ms for r in act.runs]
     p50, p95 = percentile(times, 50), percentile(times, 95)
     tin, tout = sum(c.tokens_in for c in act.calls), sum(c.tokens_out for c in act.calls)
+    io = f"{short(tin)} ↑ · {short(tout)} ↓".replace(" ", "\u00a0").replace("\u00a0·\u00a0", " · ")
+    # each count, its unit and its arrow stay together; only the dot may break the line
     outs = act.outages
     return {
         "usd": money(sum(c.usd for c in act.calls)), "bars": _bars(act.calls, start, now, zone,
                                                                     period),
+        # L4: runs, cost, AI calls, tokens, errors, offline, then time p50 / p95
         "stats": [("runs", "runs", str(len(act.runs)), ""),
+                  ("cost", "cost", money(sum(c.usd for c in act.calls)), ""),
                   ("calls", "AI calls", str(len(act.calls)), ""),
-                  ("tokens", "tokens", short(tin + tout), f"{short(tin)} in · {short(tout)} out"),
-                  ("p50", "time p50", "none" if p50 is None else took(p50), ""),
-                  ("p95", "time p95", "none" if p95 is None else took(p95), ""),
+                  ("tokens", "tokens", short(tin + tout), io),
                   ("errors", "errors", str(sum(not c.ok for c in act.calls)), "failed calls"),
                   ("offline", "offline", length(offline(outs, start, now)),
-                   f"{len(outs)} outage{'' if len(outs) == 1 else 's'}")],
+                   f"{len(outs)} outage{'' if len(outs) == 1 else 's'}"),
+                  ("time", "time p50", "none" if p50 is None else took(p50),
+                   "" if p95 is None else f"p95 {took(p95)}")],
     }  # fmt: skip
 
 
@@ -616,7 +626,15 @@ def _bars(calls: list[Call], start: datetime, now: datetime, zone: ZoneInfo, per
     top = max(cost.values())
     return {"bars": [(name, round(v / top * 100) if top else 0, money(v))
                      for name, v in cost.items()],
-            "first": slots[0], "last": slots[-1]}  # fmt: skip
+            "first": slots[0], "last": slots[-1], "top": money(top)}  # fmt: skip
+
+
+def span_words(start: datetime, now: datetime, zone: ZoneInfo) -> str:
+    """A period's dates in words (L2): "Fri 4 Dec", or "Mon 30 Nov to Fri 4 Dec"."""
+    first, last = start.astimezone(zone), now.astimezone(zone)
+    if first.date() == last.date():
+        return f"{last:%a} {_day(last)}"
+    return f"{first:%a} {_day(first)} to {last:%a} {_day(last)}"
 
 
 def _day(at: datetime) -> str:
@@ -624,19 +642,16 @@ def _day(at: datetime) -> str:
 
 
 def _by_model(calls: list[Call]) -> list[dict[str, Any]]:
-    """Cost by model, the biggest first: calls, tokens and which agents used it."""
+    """Cost by model, the biggest first, with its tokens (L4: cost and tokens only)."""
     total, groups = sum(c.usd for c in calls), dict[str, list[Call]]()
     for c in calls:
         groups.setdefault(short_model(c.model), []).append(c)
     rows = []
     for model, cs in groups.items():
         usd = sum(c.usd for c in cs)
-        agents = ", ".join(dict.fromkeys(NAME[ANIMAL.get(c.agent, "hub")] for c in cs))
-        n = f"{len(cs)} call{'' if len(cs) == 1 else 's'}"
         rows.append({"model": model, "usd": usd, "cost": money(usd),
-                     "share": round(usd / total * 100) if total else 0,
-                     "line": f"{n} · {tokens(sum(c.tokens_in + c.tokens_out for c in cs))}"
-                             f" · {agents}"})  # fmt: skip
+                     "share": round(usd / total * 100) if total else 0,  # L4: cost, tokens
+                     "line": tokens(sum(c.tokens_in + c.tokens_out for c in cs))})  # fmt: skip
     return sorted(rows, key=lambda r: -r["usd"])
 
 

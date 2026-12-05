@@ -28,7 +28,7 @@ def test_settings_is_a_gear_in_the_tab_bar_the_top_icons_and_the_devices_row(hom
 def test_not_now_is_an_x(home):  # noqa: F811
     c, _, _, _ = home
     p = page(c)
-    button = p.split('aria-label="Not now" title="Not now">')[1].split("</button>")[0]
+    button = p.split("<span>Not now</span>")[0].rsplit("<button", 1)[1]
     assert X in button and "circle" not in button  # not the clock any more
 
 
@@ -38,7 +38,6 @@ def test_one_fix_reads_with_the_fix(live):  # noqa: F811
     plan(db, move())
     p = page(c)
     assert ">With the fix<" in p and "With all 1" not in p
-    assert "With the fix it would be" in p
     assert "with the fix, goal 60" in p
 
 
@@ -94,7 +93,7 @@ def test_the_layout_rules_hold():
     assert ".sch { display: inline-flex" not in CSS  # the Next line wraps between words
     assert ".devlist .more { display: inline-block; white-space: nowrap;" in CSS
     assert "width: auto; height: auto; border-radius: 0; }" in CSS  # "usual" is not a swatch
-    assert "display: flex; align-items: center; gap: 4px; min-height: 32px;" in CSS  # ‹ Back
+    assert ".back { align-self: flex-start; display: inline-flex; align-items: center;" in CSS
     assert "footer.msgbar textarea::placeholder { white-space: nowrap;" in CSS
-    phone = CSS.split("@media (max-width: 560px) {")[1].split("\n}\n")[0]
+    phone = " ".join(b.split("\n}\n")[0] for b in CSS.split("@media (max-width: 560px) {")[1:])
     assert ".grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }" in phone

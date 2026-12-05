@@ -73,3 +73,33 @@ def test_goal_leaves_the_sections_after_the_old_goal(tmp_path):
                           flags=re.M))  # fmt: skip
     out = dev.dev_config(src, FAKES, [], tmp_path / "dev" / "config.toml", goal=5.5)
     assert config.load(out).plugs == FAKES and config.load(out).goal == config.Goal(5.5)
+
+
+def test_the_copy_takes_the_hubs_config_too(tmp_path, monkeypatch):
+    sent = []
+    monkeypatch.setattr(dev, "DEV", tmp_path / "dev")
+    monkeypatch.setattr(dev, "run", sent.append)
+    dev.copy_from_hub("edge-hub", "/data")
+    got = [c for c in sent if c[0] == "scp" and "config.toml" in c[2]]
+    assert got == [["scp", "-q", "edge-hub:wattsitter/config.toml",
+                    str(tmp_path / "dev" / "hub-config.toml")]]  # fmt: skip
+
+
+def test_the_app_runs_on_the_hubs_config_when_there_is_a_copy(tmp_path, monkeypatch):
+    monkeypatch.setattr(dev, "DEV", tmp_path / "dev")
+    monkeypatch.setattr(dev, "ROOT", tmp_path)
+    assert dev.source_config() == tmp_path / "config.toml"  # no copy yet: the Mac's own
+    (tmp_path / "dev").mkdir()
+    (tmp_path / "dev" / "hub-config.toml").write_text("")
+    assert dev.source_config() == tmp_path / "dev" / "hub-config.toml"
+
+
+def test_the_copy_drops_an_old_copys_journal_files(tmp_path, monkeypatch):
+    monkeypatch.setattr(dev, "DEV", tmp_path / "dev")
+    monkeypatch.setattr(dev, "run", lambda _: None)
+    data = tmp_path / "dev" / "data"
+    data.mkdir(parents=True)
+    for f in ("energy.db-wal", "energy.db-shm", "app.db-wal"):
+        (data / f).write_text("old")
+    dev.copy_from_hub("edge-hub", "/data")
+    assert not list(data.glob("*-wal")) and not list(data.glob("*-shm"))

@@ -28,39 +28,39 @@ def test_the_gap_line_says_over_or_under_by_the_months_last_day():
     assert story.gap_line(status(60.001)) == "About on the goal by 30 Nov at this pace."
 
 
-def test_home_says_the_gap_under_the_goal(home):  # noqa: F811
+def test_home_reads_the_gap_out_but_shows_it_on_the_bar(home):  # noqa: F811
     c, db, _, _ = home
     heading(db)
     p = flat(c.get("/").text)
     gap = "About 3.63 kg over by 30 Nov at this pace."
-    assert f'<span class="caption gap off-track">{gap}</span>' in p
+    assert gap in p.split('class="card summary pane"')[1].split(">")[0]  # the label only (H1)
     assert "Plan: " not in p  # the old count is gone: Next step says it
 
 
-def test_what_wattsitter_did_before_any_fix_and_its_ai_checks(home):  # noqa: F811
+def test_what_wattsitter_saved_before_anything_is_done(home):  # noqa: F811
     c, db, _, _ = home
-    call(db, NOW - timedelta(minutes=5), "event:1")
-    call(db, NOW - timedelta(minutes=4), "event:1")  # one run, two calls
-    call(db, NOW - timedelta(minutes=3), "event:2")
-    call(db, NOW - timedelta(days=40), "event:0")  # last month: not counted
-    p = flat(c.get("/").text)
-    did = p.split('aria-label="What Wattsitter did"')[1].split("</section>")[0]
-    assert "No fixes done yet. The Planner suggests some each Sunday." in did
-    assert "This month: 2 AI checks · asked you 0 times" in did
-    assert 'href="/activity">How it works' in did
+    call(db, NOW - timedelta(minutes=5), "event:1")  # an AI run is not a saving
+    did = flat(c.get("/").text).split('aria-label="What Wattsitter did"')[1].split("</section>")[0]
+    assert "Nothing yet. The Planner suggests fixes each Sunday" in did
+    assert "AI check" not in did and "<a " not in did  # H3: statistics, no links
 
 
-def test_what_wattsitter_did_adds_up_the_fixes_you_did(home):  # noqa: F811
+def test_what_wattsitter_saved_adds_up_the_fixes_from_every_plan(home):  # noqa: F811
     c, db, _, _ = home
     tap(c, 2, "done")  # 950 Wh a month
     store.decide_item(db, item_id=1, status="done", now=NOW)  # 80 Wh a month
     d = story.did(db, web.app.dependency_overrides[web.settings](), 1, NOW)
-    assert d["fixes"] == 2 and d["runs"] == 0
-    p = flat(c.get("/").text)
-    did = p.split('aria-label="What Wattsitter did"')[1].split("</section>")[0]
-    assert f'<b class="num big save">{d["big"]}</b> a month saved' in did
-    assert f"{d['rest']} · about, from the 2 fixes you did" in did
-    assert "1.03 kWh" in d["rest"] and "LKR" in d["rest"]
+    assert d["saved"][1] == ("1.03", "kWh") and [u for _, u in d["saved"]] == [
+        "kg CO2e",
+        "kWh",
+        "LKR",
+    ]
+    assert d["who"] == [{"agent": "planner", "n": 2, "what": "fixes", "from": "1 plan",
+                         "share": d["saved"][0][0] + " kg"}]  # fmt: skip
+    did = flat(c.get("/").text).split('aria-label="What Wattsitter did"')[1].split("</section>")[0]
+    assert '<b class="num">1.03</b><span class="caption">kWh</span>' in did
+    assert '<b class="num">2</b><span class="caption">fixes<br>1 plan<br>' in did
+    assert 'aria-label="Planner"' in did  # the animal names the agent
 
 
 def test_the_next_step_is_the_open_fix_that_saves_the_most(home):  # noqa: F811
@@ -98,23 +98,14 @@ def test_no_next_step_before_the_first_plan(client):  # noqa: F811
     assert 'aria-label="Next step"' not in c.get("/").text
 
 
-def test_needs_you_comes_first_only_when_a_question_is_due(client):  # noqa: F811
+def test_the_story_comes_first_then_the_housemate(client):  # noqa: F811
     c, db, _ = client
-    p = c.get("/").text
-    assert p.index('aria-label="Needs you"') < p.index('aria-label="What Wattsitter did"')
-    db.execute("UPDATE questions SET status = 'answered'")
-    db.commit()
-    p = c.get("/").text
-    assert p.index('aria-label="What Wattsitter did"') < p.index('aria-label="Needs you"')
-
-
-def test_how_it_works_is_the_last_tab_and_fits_a_phone(client):  # noqa: F811
-    c, _, _ = client
-    p = flat(c.get("/").text)
-    tabs = p.split('class="tabbar"')[1].split("</nav>")[0]
-    assert tabs.rindex("Log") > tabs.index("Ask")
-    assert ".card.story {" in CSS
-    assert "<title>How it works" in c.get("/activity").text
+    for status in ("open", "answered"):  # the same order, with or without a question
+        db.execute("UPDATE questions SET status = ?", (status,))
+        db.commit()
+        p = c.get("/").text
+        assert p.index('aria-label="What Wattsitter did"') < p.index('aria-label="Housemate"')
+        assert p.index('aria-label="Housemate"') < p.index('aria-label="Needs you"')
 
 
 def with_wh(item, wh):
@@ -125,8 +116,8 @@ def test_a_fix_with_no_number_is_not_counted_as_saved(home):  # noqa: F811
     c, db, _, _ = home
     plan(db, with_wh(ACTION, None), week="2026-11-09")
     store.decide_item(db, item_id=4, status="done", now=NOW)
-    assert story.did(db, web.app.dependency_overrides[web.settings](), 1, NOW)["fixes"] == 0
-    assert "No fixes done yet." in c.get("/").text
+    assert story.did(db, web.app.dependency_overrides[web.settings](), 1, NOW)["who"] == []
+    assert "Nothing yet." in c.get("/").text
 
 
 def test_a_fix_you_can_do_comes_before_a_bigger_one_to_talk_over(home):  # noqa: F811

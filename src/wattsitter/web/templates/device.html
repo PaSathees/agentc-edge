@@ -1,27 +1,32 @@
 {% extends "base.html" %}
+{% block body_class %}wide-page full-page{% endblock %}
 {% from "_agent.html" import agent %}
+{% from "_toast.html" import toast %}
 {#- One device (Minimal, S3b-3): reads first, top to bottom: header and switch, power against
     a usual day, automations, habits learned, what Wattsitter can do, About. Edit opens the
     card's form on its own page. -#}
 {% set h = head %}
 {% block main %}
-<div class="device-page">
-<a class="btn btn-quiet back" href="/setup" data-back><span aria-hidden="true">‹</span> Back</a>
-{% if said %}<div class="toast" role="status">{{ icon(toast_icon(said)) }}<span>{{ said }}</span></div>{% endif %}
+<div class="device-page" hx-target="main" hx-select="main" hx-swap="outerHTML show:none" hx-select-oob="#bell" hx-push-url="false">
+<a class="back" href="/setup" data-back><span aria-hidden="true">‹</span> Back</a>
+{{ toast(said) }}
 
 <header class="dev-head{% if h.look %} kind-{{ h.look }}{% endif %}">
   <span class="ic">{{ icon(h.icon, "i i-lg") }}</span>
-  <div class="who"><h1>{{ h.name }}</h1><span class="caption">{{ h.room or "No room yet" }} · {{ plug }}</span></div>
+  <div class="who"><h1>{{ h.name }}</h1><span class="caption">{{ h.room or "No room yet" }} · {{ plug }} · {% if h.watts is none %}no reading{% else %}<b class="num">{{ "%.0f" | format(h.watts) }} W</b> now{% endif %}{% if h.state %} {{ icon("power-off" if h.state == "off" else "power", "i i-sm st " ~ h.state, h.state) }}{% endif %}</span></div>
   {% if h.write and h.on is not none %}
-  <form method="post" action="/switch/{{ plug }}">
+  <form method="post" action="/switch/{{ plug }}" hx-boost="true">
     <input type="hidden" name="tok" value="{{ h.tok }}"><input type="hidden" name="on" value="{{ 'off' if h.on else 'on' }}"><input type="hidden" name="back" value="device">
     <button class="switch{% if shadow %} shadow{% endif %}" role="switch" aria-checked="{{ 'true' if h.on else 'false' }}" aria-label="{{ h.name }} power{% if shadow %}, watch-only mode: nothing is sent{% endif %}"><span class="track"><span class="knob"></span></span></button>
   </form>
   {% elif h.state %}{{ icon("power-off" if h.state == "off" else "power", "i st " ~ h.state, h.state) }}{% endif %}
 </header>
 
+<div class="dcols">
+<div class="dblock">
+<p class="grp wide-only">Power</p>
 <section class="card chart{% if h.look %} kind-{{ h.look }}{% endif %}">
-  <div class="chart-head"><span class="num big">{% if h.watts is none %}–{% else %}{{ "%.0f" | format(h.watts) }} W{% endif %}</span><span class="caption now">now{% if h.state %} {{ icon("power-off" if h.state == "off" else "power", "i i-sm st " ~ h.state, h.state) }}{% endif %}</span><span class="caption">last 24 h</span></div>
+  <div class="chart-head"><span class="caption">Last 24 h</span></div>
   {% if chart %}
   <div class="plot">
     <svg width="100%" height="64" viewBox="0 0 326 64" preserveAspectRatio="none" role="img" aria-label="Power over the last 24 hours{% if chart.usual %} against a usual day{% endif %}, up to {{ chart.top }} W">
@@ -39,7 +44,9 @@
   </div>
   {% else %}<p class="caption">No readings in the last 24 hours.</p>{% endif %}
 </section>
+</div>
 
+<div class="dblock">
 <p class="grp">Automations</p>
 <section class="card list{% if h.look %} kind-{{ h.look }}{% endif %}">
   <div class="timeline" role="img" aria-label="Today: {% for s in spans %}{{ s.text }}{% if not loop.last %}, {% endif %}{% else %}no timer keeps it on{% endfor %}">
@@ -57,11 +64,12 @@
   {% else %}<p class="caption">No timers on this plug.</p>{% endfor %}
   {% if not timers_on %}<p class="caption warn">Its Timers switch is off, so these timers do not fire.</p>{% endif %}
 </section>
+</div>
 
+<div class="dblock">
 <div class="grp-row"><p class="grp">What Wattsitter learned</p><span class="caption">{{ habits | length }}</span></div>
 <section class="card list habits">
-  {% if habits %}<p class="caption">Normal for this device. Wattsitter won't ask about these.</p>
-  {% else %}<p class="caption">Nothing learned yet. Tap "It's OK" on a question, or teach it by chat.</p>{% endif %}
+  <p class="caption">{% if habits %}Normal for this device, so Wattsitter won't ask about these. {% else %}Nothing learned yet. {% endif %}It learns from the Planner, the Housemate and you.</p>
   {% for x in habits %}
   <div class="hrow">
     <span class="hic{% if h.look %} kind-{{ h.look }}{% endif %}">{{ icon(h.icon) }}</span>
@@ -72,7 +80,7 @@
       </span>
     </span>
     <span class="caption num count"><span aria-hidden="true">{{ x.matched }}×</span><span class="sr">seen {{ x.matched }} times</span></span>
-    <form method="post" action="/devices/{{ plug }}/habits/{{ x.id }}/forget">
+    <form method="post" action="/devices/{{ plug }}/habits/{{ x.id }}/forget" hx-boost="true">
       <input type="hidden" name="tok" value="{{ habit_tok }}">
       <button class="icon forget" aria-label="Forget this habit: {{ x.text }}">{{ icon("x") }}</button>
     </form>
@@ -81,22 +89,29 @@
   <a class="teach" href="/setup/{{ plug }}">{{ icon("ask") }}Teach it something new</a>
   <a class="teach" href="/ask?plug={{ plug }}">{{ icon("ask") }}Ask about it</a>
 </section>
+</div>
 
+<div class="dblock">
 <div class="grp-row"><p class="grp">What Wattsitter can do</p>{% if limited %}<span class="caption">lowered here</span>{% endif %}</div>
 <section class="card list access">
   {% set levels = ("none", "advice", "write") %}
-  <form method="post" action="/devices/{{ plug }}/access" class="seg" role="group" aria-label="What Wattsitter can do">
+  <form method="post" action="/devices/{{ plug }}/access" hx-boost="true" class="seg" role="group" aria-label="What Wattsitter can do">
     <input type="hidden" name="tok" value="{{ access_tok }}">
     {% for level in levels %}
     <button name="level" value="{{ level }}"{% if levels.index(level) > levels.index(ceiling) %} disabled{% endif %} aria-pressed="{{ 'true' if level == access else 'false' }}">{{ words[level] }}</button>
     {% endfor %}
   </form>
-  <p class="caption">{{ means }} The hub allows up to {{ words[ceiling] }}. Here you can only lower it.</p>
+  <p class="caption">{{ means }}</p>
+  {% if stays_on %}<p class="caption stays-on">{{ icon("power", "i i-xs") }}{{ stays_on }}</p>{% endif %}
 </section>
+</div>
 
+<div class="dblock full">
 <div class="grp-row"><p class="grp">About</p><a class="edit" href="/devices/{{ plug }}/edit">{{ icon("pencil", "i i-sm") }}Edit</a></div>
 <section class="card list about">
   {% for k, v in about %}<div class="arow"><span class="k">{{ k }}</span><span class="v">{{ v }}</span></div>{% endfor %}
 </section>
+</div>
+</div>
 </div>
 {% endblock %}

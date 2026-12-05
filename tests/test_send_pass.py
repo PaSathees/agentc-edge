@@ -8,7 +8,7 @@ from datetime import UTC, date, timedelta
 import pytest
 
 from tests.test_jobs import CFG, MONDAY, app  # noqa: F401 (app is a fixture)
-from wattsitter import jobs, notify, readings, store
+from wattsitter import jobs, notify, prefs, readings, store
 from wattsitter.owner import Choice, Decision
 from wattsitter.watcher import Event
 
@@ -139,6 +139,7 @@ def due(app, energy, phone, now):  # noqa: F811
 
 def test_the_days_notes_go_at_21_00_once(app, tmp_path, phone):  # noqa: F811
     db = energy_at(tmp_path, {})
+    prefs.set_push(app, site_id=1, kind="note", on=True)
     noted(app, "Desk 2 ran late.", MONDAY + timedelta(hours=10))
     noted(app, "Too old.", MONDAY - timedelta(hours=10))
     assert due(app, db, phone, MONDAY + timedelta(hours=20, minutes=55)) == []
@@ -154,6 +155,7 @@ def test_no_notes_no_summary(app, tmp_path, phone):  # noqa: F811
 
 def test_a_summary_ntfy_refused_goes_on_the_next_pass(app, tmp_path, phone):  # noqa: F811
     db = energy_at(tmp_path, {})
+    prefs.set_push(app, site_id=1, kind="note", on=True)
     noted(app, "Small.", MONDAY + timedelta(hours=10))
     phone.down = True
     assert due(app, db, phone, MONDAY + timedelta(hours=21)) == []

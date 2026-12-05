@@ -1,0 +1,2 @@
+{#- F13: a timer move or a fix in words, the same on Home and Plan: "Off at 00:30, was 01:00". -#}
+{% macro change_words(f) %}<span class="said">{% if f.move %}{{ "On" if f.move.on else "Off" }} at {{ f.move.new }}, was {{ f.move.old }}{% else %}{{ f.what }}{% endif %}</span>{% endmacro %}

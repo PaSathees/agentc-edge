@@ -10,6 +10,7 @@ from tests.test_activity import failed
 from tests.test_jobs import CFG, MONDAY, app  # noqa: F401 (app is a fixture)
 from tests.test_send_pass import HUB, KEY, MORNING, asked, energy_at, noted, phone, send, sender  # noqa: F401
 from wattsitter import jobs, notify, prefs, store
+from wattsitter.house import Card
 from wattsitter.owner import Quiet
 from wattsitter.watcher import Event
 
@@ -68,6 +69,7 @@ def test_owners_quiet_hours_hold_a_small_question_until_they_end(app, tmp_path, 
 
 
 def test_the_summary_carries_the_owl_and_marks_its_notes_sent(app, tmp_path, phone):  # noqa: F811
+    prefs.set_push(app, site_id=1, kind="note", on=True)
     noted(app, "Desk 2 ran late.", MONDAY + timedelta(hours=10))
     m = jobs.summary_pass(app, sender(phone), site_id=1, now=MONDAY + timedelta(hours=21))
     (nid,) = store.notice_ids(app, site_id=1, refs=["audit:1"])
@@ -81,6 +83,29 @@ def test_notes_off_sends_no_summary_and_keeps_them_in_the_app(app, tmp_path, pho
     assert jobs.summary_pass(app, sender(phone), site_id=1,
                              now=MONDAY + timedelta(hours=21)) is None  # fmt: skip
     assert phone.got == [] and phone_of(app, "audit:1") == "app"
+
+
+def test_ntfy_off_keeps_every_kind_in_the_app(app, tmp_path, phone):  # noqa: F811
+    prefs.set_ntfy(app, site_id=1, on=False)
+    prefs.set_push(app, site_id=1, kind="note", on=True)
+    qid = asked(app, "AA", due=NOON)
+    assert send(app, energy_at(tmp_path, {}), phone, now=NOON) == []
+    assert phone_of(app, f"question:{qid}") == "app"
+    nid = notice(app)
+    assert nid
+    assert jobs.deliver(app, sender(phone), site_id=1, notice_id=nid, kind="alert",
+                        message=notify.Message("T", "t"), now=NOON, tz=CFG.tz) is None  # fmt: skip
+    noted(app, "Desk 2 ran late.", MONDAY + timedelta(hours=10))
+    assert jobs.summary_pass(app, sender(phone), site_id=1,
+                             now=MONDAY + timedelta(hours=21)) is None  # fmt: skip
+    assert phone.got == []
+
+
+def test_quiet_hours_off_send_a_night_question_at_once(app, tmp_path, phone):  # noqa: F811
+    prefs.set_quiet_on(app, site_id=1, on=False)
+    hours = prefs.quiet_hours(app, site_id=1)
+    at = MONDAY + timedelta(hours=2)  # in the night hours, a small 5 W draw
+    assert jobs.owner.send_at(at, 5.0, night_wake_w=50, hours=hours) == at
 
 
 # deliver: one notice to the phone, as the owner set it
@@ -100,7 +125,7 @@ def test_deliver_sends_with_the_read_link_or_keeps_it_in_the_app(app, phone):  #
     assert m and phone.got == [m] and not m.quiet
     assert m.click == notify.read_url(HUB, KEY, [nid])
     assert phone_of(app, "x:alert") == "sent"
-    prefs.set_push(app, site_id=1, kind="alert", on=False)
+    prefs.set_push(app, site_id=1, kind="plan", on=False)
     nid = notice(app, "plan")
     assert nid
     assert jobs.deliver(app, sender(phone), site_id=1, notice_id=nid, kind="plan",
@@ -266,3 +291,34 @@ def test_a_night_of_many_questions_links_to_the_list(app, tmp_path, phone):  # n
         watts[f"P{n}"] = 5.0
     (m,) = send(app, energy_at(tmp_path, watts), phone)
     assert m.click == f"{HUB}/notifications"
+
+
+# a new plug asks to be set up (UI review D4)
+
+
+def test_a_new_plug_without_a_card_is_one_hub_notice_that_opens_its_setup(app, phone):  # noqa: F811
+    store.plug_seen(app, site_id=1, mac="CC", name="Plug-12", ip="192.0.2.9", timers_on=True,
+                    now=NOON - timedelta(minutes=10))  # fmt: skip
+    jobs.setup_pass(app, site_id=1, now=NOON)
+    jobs.setup_pass(app, site_id=1, now=NOON + timedelta(minutes=15))  # once
+    (m,) = jobs.outage_pass(app, sender(phone), site_id=1, now=NOON, tz=CFG.tz)
+    assert (m.title, m.agent) == ("New plug: Plug-12", "hub")
+    assert m.text == "Tell Wattsitter what it powers, so it can watch it."
+    (n,) = store.notices(app, site_id=1, now=NOON)
+    assert (n.kind, n.link, n.phone) == ("alert", "/setup/Plug-12", "sent")
+
+
+def test_an_old_plug_or_one_with_a_card_asks_nothing(app):  # noqa: F811
+    store.plug_seen(app, site_id=1, mac="CC", name="Plug-12", ip="192.0.2.9", timers_on=True,
+                    now=NOON - timedelta(minutes=10))  # fmt: skip
+    store.save_card(app, site_id=1, mac="CC", card=Card("lamp"), now=NOON)
+    jobs.setup_pass(app, site_id=1, now=NOON + jobs.NEW_PLUG)  # Plug-6, Plug-2: seen days ago
+    assert store.notices(app, site_id=1, now=NOON) == []
+
+
+def test_the_watch_pass_runs_the_setup_pass(app, tmp_path, phone):  # noqa: F811
+    store.plug_seen(app, site_id=1, mac="CC", name="Plug-12", ip="192.0.2.9", timers_on=True,
+                    now=NOON)  # fmt: skip
+    sent = jobs.run_due(app, energy_at(tmp_path, {}), replace(CFG, plugs={}), site_id=1,
+                        now=NOON, sender=sender(phone))[2]  # fmt: skip
+    assert [m.title for m in sent] == ["New plug: Plug-12"]

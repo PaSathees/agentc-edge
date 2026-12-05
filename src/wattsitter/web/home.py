@@ -18,7 +18,7 @@ from wattsitter import actuator, config, goal, jobs, notify, prefs, readings, st
 from wattsitter.config import Config
 from wattsitter.owner import Question
 from wattsitter.web import login, plan, story
-from wattsitter.web.deps import Cfg, Db, Now, Secret, Shell, known, pages
+from wattsitter.web.deps import Cfg, Db, Now, Secret, Shell, known, pages, toast
 
 router = APIRouter()
 
@@ -30,17 +30,21 @@ USUAL_DAYS = 7  # "usual" is the mean of this many days before today
 LOOK = {"media": "media", "computer": "desk", "charger": "charger", "light": "light",
         "heater": "maker", "printer": "maker"}  # fmt: skip
 KIND_ICON = {"media": "tv", "computer": "monitor", "charger": "battery", "light": "bulb",
-             "heater": "flame", "printer": "box"}  # fmt: skip
+             "heater": "flame", "printer": "box", "fridge": "fridge", "fan": "fan",
+             "router": "router", "kitchen": "pot"}  # fmt: skip
 DOES_ICON = {"switch_off_now": "power", "save_habit": "check", "remind_later": "clock",
              "nothing": "x"}  # fmt: skip
 ON_FROM = readings.STANDBY_W  # W: with no relay known, this or more is on (as on Devices)
 ON_MAX = 4  # Devices on now lists this many, most W first
 SITE = {"name": "Home", "look": "", "icon": "plan"}  # a note about the whole house
 AGENT = {"agent": "housemate", "code": "hub"}  # who wrote a note, as its animal
+CHIP = {"note": "Noted", "ignore": "Ignored"}  # what the housemate did with an event
+SWITCHED_BY = {"question": "housemate", "ask": "assistant"}  # a switch off's why, as its animal
 
 
 @router.get("/", response_class=HTMLResponse, dependencies=[login.Owner, Shell])
-def home(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db) -> HTMLResponse:
+def home(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, said: str = "",
+         sig: str = "") -> HTMLResponse:  # fmt: skip
     """Banners, then the story (F11): the goal, what Wattsitter did, the next step; then the
     open questions that are due, what can be put back, devices still to set up, and the
     last three notes (newest first). Questions come before the story's last two parts."""
@@ -54,15 +58,15 @@ def home(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db) -> HTMLRes
     down = store.ai_down_since(db, site_id=site)
     logger, plugs = stale(cfg, now, zone, macs)
     return pages.TemplateResponse(request, "inbox.html", {
-        "title": "Home", "page": "inbox", "watching": len(macs),
+        "title": "Home", "page": "inbox", "watching": len(macs), "said": toast(said, sig, key),
         "questions": [question(q, devices, key, zone) for q in due],
         "notes": (notes := note_rows(db, devices, site, now, zone)[:3]),
         "notes_title": "Today's notes" if all(n["today"] for n in notes)
                        else "Notes since yesterday",
         "unknown": [(plug, devices[mac]["name"]) for plug, mac in macs.items()
                     if not known(cards[mac])],
-        "undo": undo_rows(db, cfg, key, site, since=now - actuator.UNDO_FOR),
-        "month": month and {**bar(month), "line": month.text(tz=cfg.tz), "state": month.state,
+        "undo": agent_offs(db, cfg, key, site, now, zone),
+        "month": month and {**goal_view(month), "line": month.text(tz=cfg.tz),
                             "gap": story.gap_line(month)},
         "did": story.did(db, cfg, site, now), "next": story.next_step(db, cfg, site, key, month),
         "shadow": store.shadow(db, site_id=site),
@@ -110,17 +114,19 @@ def spend(db: Connection, cfg: Config, site: int, now: datetime) -> dict[str, An
 
 def note_rows(db: Connection, devices: dict[str, dict[str, str]], site: int, now: datetime,
               zone: ZoneInfo) -> list[dict[str, Any]]:  # fmt: skip
-    """The last day's notes, newest first: device look, text, time, the agent's animal and,
-    for the housemate's own, its run (F10: tap a note to read it all and see how it decided)."""
+    """The last day's notes and ignores, newest first: device look, text, a chip (Noted or
+    Ignored), time, the agent's animal and, for the housemate's own, its run (F10: tap a note
+    to read it all, then See in Logs)."""
     notes = store.notes_since(db, site_id=site, since=now - jobs.NOTES_SINCE)
     day = now.astimezone(zone).date()
 
-    def row(at: datetime, mac: str | None, text: str, who: str, ref: str | None
+    def row(at: datetime, mac: str | None, text: str, who: str, ref: str | None, action: str
             ) -> dict[str, Any]:  # fmt: skip
         today = at.astimezone(zone).date() == day
         return {
             **devices.get(mac or "", SITE),
             "text": text,
+            "chip": CHIP[action],
             "agent": AGENT.get(who, "hub"),
             "today": today,
             "run": ref if who == "agent" and (ref or "").startswith("event:") else "",
@@ -153,11 +159,16 @@ def look(cfg: Config, plug: str, card: Any) -> dict[str, str]:
             "icon": KIND_ICON.get(kind, "plug")}  # fmt: skip
 
 
+def goal_view(month: goal.Status) -> dict[str, Any]:
+    """What the goal bar macro (_goal.html) needs: the bar, the state and if it is over."""
+    return {**bar(month), "state": month.state, "over": month.gap_kg > 0}
+
+
 def bar(month: goal.Status) -> dict[str, float]:
     """The goal bar, as % of its length: the longer of "heading to" and the goal fills it;
     used is solid, the rest of the way it heads is dashed, and a mark sits at the goal."""
     scale = max(month.projected_kg, month.goal_kg)
-    return {
+    return {  # H1: the part over the goal is marked from the goal to where it heads
         "used": round(100 * month.used_kg / scale, 1),
         "heading": round(100 * month.projected_kg / scale, 1),
         "goal": round(100 * month.goal_kg / scale, 1),
@@ -245,6 +256,17 @@ def stale(cfg: Config, now: datetime, zone: ZoneInfo, macs: dict[str, str]
         return since(last, now, zone), []
     return "", [(plug, config.device(cfg, plug).name, since(good[plug], now, zone))
                 for plug in macs if plug in good and now - good[plug] > STALE]  # fmt: skip
+
+
+def agent_offs(db: Connection, cfg: Config, key: str, site: int, now: datetime,
+               zone: ZoneInfo) -> list[dict[str, str]]:  # fmt: skip
+    """H4: each switch off an agent made that can still be undone, with the agent's animal
+    and when. The owner's own taps (on Devices) and undos are not listed: they know."""
+    return [{"name": config.device(cfg, plug).name, "url": notify.undo_url("", key, wid),
+             "who": who, "at": since(at, now, zone)}
+            for wid, plug, why, at in store.undoable_why(db, site_id=site,
+                                                         since=now - actuator.UNDO_FOR)
+            if (who := SWITCHED_BY.get(why.split(":")[0]))]  # fmt: skip
 
 
 def undo_rows(db: Connection, cfg: Config, key: str, site: int, *, since: datetime,

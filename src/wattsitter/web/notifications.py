@@ -21,6 +21,7 @@ from wattsitter.web.deps import Cfg, Db, Now, Secret, Shell, Tok, pages
 
 router = APIRouter()
 SHOW = {"all": "All", "ask": "Needs you", "alert": "Alerts", "plan": "Plan"}  # the filters
+SHOW_AGENT = {"ask": "housemate", "alert": "hub", "plan": "planner"}  # NO2: each chip's animal
 
 
 @router.get("/notifications", response_class=HTMLResponse, dependencies=[login.Owner, Shell])
@@ -35,6 +36,7 @@ def notifications(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db,
     items = [row(db, n, devices, key, now, zone, notes_push) for n in found]
     return pages.TemplateResponse(request, "notifications.html", {
         "title": "Notifications", "page": "notifications", "filters": SHOW, "show": show,
+        "chip_agent": SHOW_AGENT,
         "today": [i for n, i in zip(found, items, strict=True)
                   if n.at.astimezone(zone).date() == today],
         "earlier": [i for n, i in zip(found, items, strict=True)
@@ -57,17 +59,29 @@ def row(db: Connection, n: Notice, devices: dict[str, dict[str, str]], key: str,
             item["choices"] = home.question(q, devices, key, zone)["choices"]
         elif q and q.answer:
             item["picked"] = f"You picked {q.decision.choices[q.answer - 1].label}."
+        elif q and q.status == "expired" and n.phone != "sent":  # NO4: closed before it went
+            item["via"] = ("closed", "")
+            item["picked"] = closed(db, n)
     return item
 
 
-def via(n: Notice, notes_push: bool) -> str:
-    """Where it went: the phone, the app only, or the evening summary still to come.
+def via(n: Notice, notes_push: bool) -> tuple[str, str]:
+    """Where it went, as an icon and the words a screen reader hears (NO3): the phone and the
+    app, the app only, or the evening summary still to come (its time shows).
     notes_push: a phone is set up and Notes is on."""
     if n.phone == "sent":
-        return "sent to phone"
+        return "phone", "sent to phone and app"
     if n.kind == "note" and n.phone == "" and notes_push:
-        return f"phone at {jobs.SUMMARY_AT:%H:%M}"
-    return "in app only"
+        return "later", f"to phone at {jobs.SUMMARY_AT:%H:%M}"
+    return "app", "in app only"
+
+
+def closed(db: Connection, n: Notice) -> str:
+    """Why a question closed before it reached the phone: its device was off by morning,
+    else it grew too old to ask."""
+    if store.audited(db, action="off_by_morning", ref=n.ref):
+        return "Closed: off by morning, nothing to ask."
+    return "Closed: too old to ask."
 
 
 @router.post("/notifications/read", dependencies=[login.Owner])

@@ -1,8 +1,7 @@
 {% extends "base.html" %}
-{% block body_class %}wide-page{% endblock %}
+{% block body_class %}wide-page full-page{% endblock %}
 {% block main %}
 <div class="home patterns-page">
-<a class="back" href="/" data-back><span aria-hidden="true">‹</span> Back</a>
-{% with full = true %}{% include "_patterns.html" %}{% endwith %}
+{% include "_patterns.html" %}
 </div>
 {% endblock %}

@@ -26,7 +26,9 @@ def app(tmp_path):
     db = store.connect(tmp_path / "app.db")
     store.add_site(db, name="home", tz="Asia/Colombo")
     for name, mac in (("Plug-6", "AA"), ("Plug-2", "BB")):
-        store.plug_seen(db, site_id=1, mac=mac, name=name, ip="192.0.2.1", timers_on=True, now=NOW)
+        for at in (NOW - timedelta(days=2), NOW):  # first seen before, so not a new plug
+            store.plug_seen(db, site_id=1, mac=mac, name=name, ip="192.0.2.1", timers_on=True,
+                            now=at)  # fmt: skip
     store.save_profile(
         db, site_id=1, mac="AA", profile=[ProfileHour(h, 0.0, 0.0, 3) for h in range(168)]
     )

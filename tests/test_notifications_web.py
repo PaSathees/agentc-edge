@@ -53,6 +53,7 @@ def test_today_and_earlier_newest_first_with_the_new_count(client):  # noqa: F81
 def test_each_row_has_its_dot_animal_link_and_where_it_went(client):  # noqa: F811
     c, db, _ = client
     with_phone()
+    prefs.set_push(db, site_id=1, kind="note", on=True)  # notes stay in the app until on
     plan_and_outage(db)
     store.set_phone(db, ids=store.notice_ids(db, site_id=1, refs=["outage:ai-7"]), phone="sent")
     plan_id = store.notice_ids(db, site_id=1, refs=["plan:2026-11-02"])
@@ -194,3 +195,49 @@ def test_without_a_phone_set_notes_say_in_app_only(client):  # noqa: F811
     c, _, _ = client  # the example config has no [owner]
     note = next(r for r in rows(flat(c.get("/notifications").text)) if "Desk 1 ran" in r)
     assert "in app only" in note
+
+
+# NO1 to NO4: Manage beside the title, animals on the chips, where it went as icons by the
+# time, and why a question closed before it went
+
+
+def test_the_title_has_manage_and_no_explainer(client):  # noqa: F811
+    c, _, _ = client
+    page = flat(c.get("/notifications").text)
+    head = page[page.index("<h1>Notifications</h1>") :].split("</div>")[0]
+    assert 'class="manage" href="/settings">' in head and "Manage</a>" in head
+    assert "Every phone push also shows here" not in page
+
+
+def test_each_filter_chip_but_all_shows_its_agent(client):  # noqa: F811
+    c, _, _ = client
+    page = flat(c.get("/notifications").text)
+    chips = page[page.index('<nav class="filters"') :].split("</nav>")[0]
+    for show, who in (("ask", "housemate"), ("alert", "hub"), ("plan", "planner")):
+        chip = chips.split(f'href="/notifications?show={show}"')[1].split("</a>")[0]
+        assert f'data-who="{who}"' in chip, show
+    assert "data-who" not in chips.split('href="/notifications?show=all"')[1].split("</a>")[0]
+
+
+def test_where_it_went_is_icons_beside_the_time(client):  # noqa: F811
+    c, db, _ = client
+    with_phone()
+    plan_and_outage(db)
+    store.set_phone(db, ids=store.notice_ids(db, site_id=1, refs=["outage:ai-7"]), phone="sent")
+    outage = next(r for r in rows(flat(c.get("/notifications").text)) if "AI out of reach" in r)
+    title = outage.split('<span class="ttl-row">')[1].split('<span class="caption">Since')[0]
+    assert '<span class="caption when">06:30<span class="via" role="img"' in title  # time right
+    assert title.count("sent to phone and app") == 2  # its label and tooltip only, no words
+    assert title.count("<svg") == 2  # phone and app, no words
+
+
+def test_a_question_closed_before_it_went_says_why(client):  # noqa: F811
+    c, db, _ = client
+    store.close_question(db, question_id=1)
+    page = flat(c.get("/notifications").text)
+    (question,) = [r for r in rows(page) if "Desk 2 is" in r]
+    assert "Closed: too old to ask." in question and "in app only" not in question
+    store.add_audit(db, site_id=1, at=NOW, actor="code", action="off_by_morning",
+                    ref="question:1", detail={"watts": "1"})  # fmt: skip
+    (question,) = [r for r in rows(flat(c.get("/notifications").text)) if "Desk 2 is" in r]
+    assert "Closed: off by morning, nothing to ask." in question

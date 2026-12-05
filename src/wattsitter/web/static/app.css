@@ -49,7 +49,7 @@ main { width: 100%; max-width: 720px; margin: 0 auto; padding: 16px;
 body.chat-page .bell { display: none; }  /* chats have their own bar and menu there */
 /* F3: Settings beside the bell on a phone; the sidebar has it on a desktop. Titles leave
    room for both icons (--top-icons). */
-:root { --top-icons: 104px; }
+:root { --top-icons: 156px; }  /* N1: Logs, Settings, the bell */
 @media (min-width: 768px) { :root { --top-icons: 52px; } }
 .gear { position: absolute; top: max(14px, env(safe-area-inset-top)); right: calc(16px + var(--touch));
   z-index: 4; width: var(--touch); height: var(--touch); border-radius: 50%; display: flex;
@@ -225,7 +225,7 @@ footer.msgbar textarea::placeholder { white-space: nowrap; overflow: hidden; tex
 .note > summary { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 0;
   list-style: none; cursor: pointer; }
 .note > summary::-webkit-details-marker { display: none; }
-.note[open] .clamp2 { display: block; -webkit-line-clamp: unset; overflow: visible; }
+.note[open] .clamp1 { display: block; -webkit-line-clamp: unset; overflow: visible; }
 .note .how { display: block; padding: 0 0 10px 32px; color: var(--green); font-weight: 600;
   text-decoration: none; }
 .note .ic { position: relative; display: flex; color: var(--kind, var(--ink-muted)); }
@@ -253,7 +253,6 @@ footer.msgbar textarea::placeholder { white-space: nowrap; overflow: hidden; tex
 .now-total { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
 .now-total .i { width: 16px; height: 16px; color: var(--green); }
 .shadow-card form { margin: 0; }
-.back { align-self: flex-start; padding-left: 0; }
 .timeline .on-mark { background: var(--green); }
 .seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-pop); }
 .seg button[disabled] { opacity: 0.45; cursor: not-allowed; }
@@ -323,24 +322,24 @@ footer.msgbar textarea::placeholder { white-space: nowrap; overflow: hidden; tex
   border: 2px dashed var(--line-strong); background: transparent; }
 .new-group summary::-webkit-details-marker { display: none; }
 
-.settings .back { margin: 0; }
 .settings .rows { border-radius: 20px; padding: 0 16px; }
 .settings .row.set { padding: 8px 0; min-height: 56px; }
 .settings .main { display: flex; flex-direction: column; }
 .settings form { margin: 0; }
 .lock { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; line-height: 18px;
   color: var(--ink-muted); }
-.settings > .caption { margin: 0; color: var(--ink-muted); }
+.settings .lock-note { margin: 0; color: var(--ink-muted); }
+.settings .lock-note { display: flex; align-items: center; gap: 6px; }  /* S6 */
+.settings .row.set .who-ic { display: flex; flex-shrink: 0; }  /* S5: who sends it */
 
 /* One device (Minimal, S3b-3): reads first; white lists with thin lines; colour only on the
    icons and the lines; the card's form on its own Edit page */
 .device-page { gap: 12px; }
-.device-page .back { margin: 0; min-height: 32px; }
 .device-page .card { border-radius: 20px; }
 .device-page .grp { margin: 4px 0 0 !important; }
 .grp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .grp-row .caption { color: var(--ink-muted); }
-.dev-head { display: flex; align-items: center; gap: 12px; padding-right: var(--top-icons); }  /* bell */
+.dev-head { display: flex; align-items: center; gap: 12px; }  /* below Back, so clear of the bell */
 .dev-head .ic { display: flex; color: var(--kind, var(--ink-muted)); }
 .dev-head .who { flex: 1; min-width: 0; display: flex; flex-direction: column;
   align-items: flex-start; gap: 0; }
@@ -353,9 +352,9 @@ footer.msgbar textarea::placeholder { white-space: nowrap; overflow: hidden; tex
 .st.standby { color: var(--warn-ink); }  /* relay on, under 1 W */
 .chart { gap: 6px !important; padding: 14px 16px !important; }
 .chart-head { display: flex; align-items: baseline; gap: 8px; }
-.chart-head .big { font: 700 22px/26px var(--font-display); }
-.chart-head .now { flex: 1; display: inline-flex; align-items: center; gap: 4px; color: var(--ink-muted); }
-.chart-head > .caption:last-child { color: var(--ink-muted); }
+.chart-head > .caption { color: var(--ink-muted); }
+.dev-head .caption .i { vertical-align: -2px; }
+.dev-head .caption b { color: var(--ink); font-weight: 600; }
 .plot { position: relative; }
 .plot svg { display: block; }
 .plot path { fill: none; }
@@ -404,8 +403,8 @@ footer.msgbar textarea::placeholder { white-space: nowrap; overflow: hidden; tex
 .teach, .grp-row .edit { display: flex; align-items: center; gap: 6px; min-height: var(--touch);
   font-size: 14px; font-weight: 600; color: var(--green); text-decoration: none; }
 .teach { border-top: 1px solid var(--line); }
-.access { gap: 10px !important; padding: 14px 16px !important; }
-.access .caption { margin: 0 !important; color: var(--ink-muted); }
+.device-page .access { flex-direction: column; gap: 10px !important; padding: 14px 16px !important; }
+.access .caption { margin: 0 !important; padding: 0 4px; color: var(--ink-muted); }
 .access .seg button { margin: 0; }
 .arow { align-items: flex-start; gap: 12px; padding: 12px 0; }
 .list > .arow:first-child { border-top: 0; }
@@ -413,12 +412,28 @@ footer.msgbar textarea::placeholder { white-space: nowrap; overflow: hidden; tex
 .arow .v { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: pre-line;
   display: flex; flex-direction: column; }
 .arow .v .caption { color: var(--ink-muted); }
-.edit-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  padding-right: var(--top-icons); }  /* the bell */
+.edit-head { display: flex; flex-direction: column; gap: 12px; }
+.edit-head h1 { padding-right: var(--top-icons); }  /* clear of the top icons */
+@media (min-width: 1024px) { .device-edit .edit-head { flex-direction: row; } }
+.edit-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .edit-bar .cancel { font-weight: 600; color: var(--green); text-decoration: none; min-height: var(--touch);
-  display: flex; align-items: center; }
-.edit-bar h1 { flex: 1; min-width: 0; margin: 0; text-align: center; font: 600 15px/21px var(--font-sans); }
+  display: flex; align-items: center; gap: 4px; }
 .edit-bar .btn { margin: 0; min-height: 40px; }
+fieldset.fld { border: 0; margin: 0; padding: 0; min-width: 0; }
+.fld legend { padding: 0; margin-bottom: 6px; font: 600 14px/20px var(--font-sans); }
+/* Type: one tile per kind, its icon in the kind's colour; the radio itself is hidden. */
+.kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.kind { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  min-height: 68px; padding: 8px 4px; border: 1px solid var(--line-strong); border-radius: 14px;
+  color: var(--kind, var(--ink-muted)); background: var(--surface); cursor: pointer; }
+.kind span { font: 500 13px/18px var(--font-sans); color: var(--ink); text-transform: capitalize; }
+.kind input, .seg.pick input { position: absolute; opacity: 0; pointer-events: none; }
+.kind:has(input:checked) { border: 2px solid var(--kind, var(--green));
+  background: var(--kind-tint, var(--surface-sunk)); }
+.kind:has(input:focus-visible), .seg.pick label:has(input:focus-visible) { outline: 2px solid var(--green); outline-offset: 2px; }
+.seg.pick label { flex: 1; min-height: var(--touch); border-radius: 11px; display: flex; align-items: center;
+  justify-content: center; color: var(--ink-muted); font: 600 14px/20px var(--font-sans); cursor: pointer; }
+.seg.pick label:has(input:checked) { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-pop); }
 .device-page .fields { gap: 16px !important; padding: 16px !important; }
 .fld { display: flex; flex-direction: column; gap: 6px; }
 .fld label { font: 600 14px/20px var(--font-sans); }
@@ -476,11 +491,10 @@ select.in { appearance: auto; }
   border-radius: var(--radius-pill); background: var(--surface); color: var(--ink);
   font: 600 14px/20px var(--font-sans); text-decoration: none; }
 .filter[aria-current="true"] { background: var(--forest); color: var(--on-forest); }
-.trace .back { align-self: flex-start; display: flex; align-items: center; gap: 4px; min-height: 32px;
-  font-size: 14px; font-weight: 600; color: var(--green); text-decoration: none; }
 .trace-head { display: flex; align-items: center; gap: 12px; padding-right: var(--top-icons); }
 .trace-head .head-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.trace-head h1 { font-size: 24px; line-height: 30px; }
+.trace-head h1 { font-size: 22px; line-height: 28px; }
+.trace-head > .chip { flex-shrink: 0; margin-left: auto; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips .chip { background: var(--surface); }
 .grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
@@ -497,8 +511,9 @@ select.in { appearance: auto; }
   letter-spacing: .04em; }
 pre.code.prose { font: 400 14px/21px var(--font-sans); }
 pre.code.json { font-size: 12px; line-height: 18px; }
-pre.code .k { color: var(--green); }
-pre.code .n, pre.code .b { color: var(--warn-ink); }
+pre.code .k { color: var(--code-key); }
+pre.code .s { color: var(--code-str); }
+pre.code .n, pre.code .b { color: var(--code-num); }
 .code { margin: 0; padding: 12px; border-radius: 14px; background: var(--code-bg); color: var(--code-ink);
   font: 400 13px/19px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere;
   max-height: 360px; overflow-y: auto; }
@@ -517,6 +532,20 @@ pre.code .n, pre.code .b { color: var(--warn-ink); }
 .step-row[aria-current="true"] .track { background: var(--surface); }
 .step-row .bar { position: absolute; top: 0; bottom: 0; min-width: 4px; border-radius: 6px; }
 .step-row .took { width: 56px; flex: none; text-align: right; }
+/* every step's card: a phone shows only the chosen one; a desktop shows them all beside the
+   steps, which stay in view as the cards scroll (steps.js) */
+.step-detail { display: flex; flex-direction: column; gap: 12px; scroll-margin-top: 16px; }
+.step-detail + .step-detail { margin-top: 12px; }
+@media (max-width: 1023px) { .step-detail:not(.picked) { display: none; } }
+/* a phone with the script: each card opens under its step (its name is the row above) */
+.steps .step-detail { display: none; margin: 4px 0 10px; }
+.steps .step-detail.open { display: flex; }
+.steps .step-detail > .grp { display: none; }
+.steps .step-detail > .card { background: var(--surface-sunk); }
+@media (min-width: 1024px) {
+  .trace .scols > .scol:first-child { position: sticky; top: 16px;
+    max-height: calc(100vh - 32px); overflow-y: auto; }
+}
 .bar.model, .key.model { background: var(--trace-model); }
 .bar.tool, .key.tool { background: repeating-linear-gradient(135deg, var(--trace-tool) 0 4px,
   var(--kind-desk-tint) 4px 7px); }
@@ -579,7 +608,6 @@ pre.code .n, pre.code .b { color: var(--warn-ink); }
 .plan .btn, .change-card .btn { margin: 0; }
 .plan .card.done-row { flex-direction: row; align-items: center; gap: 12px; padding: 12px 16px; }
 .done-row .ic { width: 36px; height: 36px; }
-.done-row > .save { text-align: right; display: flex; flex-direction: column; }
 .talk-all { align-self: stretch; color: var(--green); background: var(--surface); }
 
 /* chats (S5): the agent's line, a chip per tool it used, typing dots, the mic's wave */
@@ -626,12 +654,9 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 /* Notifications (Min-Notify, S6b): a white card of rows; a dot for unread; the device icon
    with the agent's animal as its badge, or the animal alone for the whole home. */
 .notify { display: flex; flex-direction: column; gap: 12px; }
-.notify .back { margin: 0; min-height: 32px; display: flex; align-items: center; font-size: 14px;
-  font-weight: 600; color: var(--green); text-decoration: none; }
 .notify .title-row { align-items: center; padding-right: var(--top-icons); }  /* the bell sits top right */
 .notify .title-row form, .notify .title-row .btn { margin: 0; }
 .notify .grp { margin: 4px 0 0 !important; }
-.notify > .caption { margin: 0; color: var(--ink-muted); }
 .notices { display: flex; flex-direction: column; gap: 0; margin: 0; padding: 0 16px 0 10px;
   border-radius: 20px; }
 .notice { display: flex; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); }
@@ -649,7 +674,18 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 .notice .ttl { color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
 .notice .ttl b { font-weight: 600; }
 .notice .main > .caption { color: var(--ink-muted); overflow-wrap: anywhere; }
-.notice .when { display: inline-flex; align-items: center; gap: 3px; }
+.notice .when { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
+  white-space: nowrap; }
+/* NO3: the title, and on its right the time and where it went as icons */
+.notice .ttl-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.notice .via { display: inline-flex; align-items: center; gap: 2px; }
+.notify .title-row { justify-content: flex-start; gap: 12px; }
+@media (max-width: 1023px) { .notify .title-row { padding-right: 0; } }  /* icons sit above */
+.notify .grp-row { height: 36px; }  /* both columns' headings line up, with or without the button */
+.notify .grp-row form, .notify .grp-row .btn { margin: 0; }
+.notify .manage { display: inline-flex; align-items: center; gap: 4px; font-size: 14px;
+  color: var(--green); text-decoration: none; margin-right: 8px; }
+.filter { gap: 6px; }  /* NO2: room for the animal */
 .notice .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .notice .actions form { margin: 0; }
 .notice .actions .btn { margin: 0; min-height: 40px; padding: 0 14px; }
@@ -659,36 +695,51 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 .settings .input { font: 400 16px/22px var(--font-sans); min-height: 40px; padding: 6px 10px;
   border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface);
   color: var(--ink); }
-.settings .input.kg { width: 6.5em; }
+.settings .input.kg { width: 4.5em; }
 .settings .times { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .settings .row.set { flex-wrap: wrap; }
 .settings .row.set > .btn { margin: 0; }
+.settings .row.set > .main { flex: 1 1 0; min-width: 96px; }  /* words give way first */
 .settings .row.set.wide { padding: 12px 0; row-gap: 8px; }
 .settings .row.set.wide > .main { flex-basis: 100%; }
 .settings .row.set.wide > .times, .settings .row.set.wide > .input { flex: 1; }
+/* S2: the two times side by side on their own line, Save below them on a phone */
+.settings .row.set.hush > .times { flex: 1 1 260px; flex-wrap: nowrap; }
+.settings .hush .times .input { flex: 1; min-width: 0; }
+.settings .row.set.hush > .btn { margin-left: auto; }
+/* each setting's icon, as wide as an agent's animal, so the words line up; a row that belongs
+   to the one above starts under its words */
+.settings .sic { width: 28px; flex-shrink: 0; display: flex; justify-content: center;
+  color: var(--ink-muted); }
+.settings .row.set.sub { padding-left: 40px; border-top: 0; padding-top: 0; }
+.settings .row.set.sub.hush { padding-left: 0; }  /* two times need the whole width on a phone */
+/* two columns on a desktop (Settings, Logs, a run, Notifications); one on a phone */
+.scols, .scol { display: contents; }
+@media (min-width: 1024px) {
+  .scols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; align-items: start; }
+  .scol { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+}
 .settings label.main { font-weight: 400; }
 
-/* Desktop Home (S7): the same panes stack on a phone and sit in a grid from 768 px */
-.dash, .dash > section.pane { display: contents; }
+/* Desktop Home (S7, UI review): the same panes stack on a phone; from 768 px General sits
+   on the left and the Housemate on the right */
+.dash, .col, .col > section.pane, .pane > section { display: contents; }
 .wide-only { display: none !important; }
 .spark path { vector-effect: non-scaling-stroke; }
-.patterns-link { background: var(--surface); border-radius: var(--radius-lg); border-top: 0; }
-.patterns-link .main .caption { display: block; }
-.patterns-slot:empty { display: none; }  /* HTMX still loads it: "load" needs no box */
 @media (min-width: 768px) {
-  .wide-page main { max-width: 1240px; }
+  main { max-width: none; }  /* every page uses the whole width (UI review); a phone is unchanged */
   .wide-only { display: revert !important; }
-  .narrow-only, .patterns-link { display: none !important; }
-  .dash { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
-    gap: 16px; align-items: start; }
-  .dash > section.pane, .dash > section.pane.wide-only { display: flex !important;
+  .narrow-only { display: none !important; }
+  .dash { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .col > section.pane, .col > section.pane.wide-only { display: flex !important;
     flex-direction: column; gap: 10px; background: var(--surface); border-radius: 20px;
     padding: 16px; min-width: 0; }
-  .dash > .summary .power-line .spark { order: 9; flex-basis: 100%; width: 100%; height: 90px; }
-  .dash > section.pane > .card { padding: 0; background: none; box-shadow: none; border-radius: 0; }
-  .dash > section.pane > .card + .card { border-top: 1px solid var(--line); padding-top: 12px; }
-  .dash > section.pane .rows { background: none; }
-  .dash > section.pane .rows .row, .on-now .row { padding: 8px 0; }
+  .summary .power-line .spark { height: 90px; }
+  .col > section.pane > .card { padding: 0; background: none; box-shadow: none; border-radius: 0; }
+  .col > section.pane > .card + .card { border-top: 1px solid var(--line); padding-top: 12px; }
+  .col > section.pane .rows { background: none; }
+  .col > section.pane .rows .row, .on-now .row { padding: 8px 0; }
   .dash .grp { margin: 0 !important; }
   .pane-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
   .pane-head a { text-decoration: none; }
@@ -703,18 +754,46 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 /* Patterns (S7): five charts; shapes in SVG, words in HTML, colours from the tokens.
    Every class starts with pt- so no older rule (.chart, .plot, .key, .bar) reaches them. */
 .patterns { display: flex; flex-direction: column; gap: 14px; margin-top: 8px; }
-.patterns-head { display: flex; align-items: baseline; justify-content: space-between;
-  flex-wrap: wrap; gap: 8px; }
-.patterns-head h1, .patterns-head h2 { margin: 0; font: 600 22px/28px var(--font-display); }
-.pt-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
-  gap: 16px; }
+.patterns-head { display: flex; align-items: center; justify-content: flex-start;
+  flex-wrap: wrap; gap: 8px; padding-right: var(--top-icons); }  /* Logs, Settings, the bell */
+.patterns-head h1 { margin: 0; font: 600 22px/28px var(--font-display); }
+/* Two groups: one day's charts, then a range's. Each has its title on the left and its
+   own control on the right; on a desktop its charts sit two side by side. */
+.pt-group { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
+/* A group's head is rows, all on the left: the title (and its dates), then its control,
+   then a custom range's dates. Nothing wraps under something else. */
+.pt-group-head { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.pt-group-head h2 { margin: 0; font: 600 18px/24px var(--font-display); }
+.pt-group-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.pt-controls { display: flex; flex-direction: column; align-items: flex-start; gap: 10px;
+  max-width: 100%; }
+.pt-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@media (min-width: 900px) { .pt-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .pt-card { gap: 10px !important; margin: 0; border-radius: 20px; min-width: 0; }
-.pt-wide { grid-column: 1 / -1; }
-/* the title keeps its whole width; a long caption drops below it on a phone */
-.pt-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
-.pt-head h2, .pt-head h3 { flex: 1 0 auto; margin: 0; font: 600 13px/18px var(--font-sans);
+/* A chart's head: its title, then the i and the table icon at the top right (PT3) */
+.pt-head { position: relative; display: flex; align-items: center; gap: 12px; }
+.pt-head h3 { flex: 1; min-width: 0; margin: 0; font: 600 13px/18px var(--font-sans);
   color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.5px; }
-.pt-said { margin: 0 !important; font-weight: 500; }
+.pt-tools { display: flex; gap: 6px; flex: none; }
+.pt-head + .pt-plot { margin-top: 8px; }  /* room for the top tick's label */
+/* The range and unit controls */
+.pt-seg { display: flex; background: var(--surface-sunk); border-radius: var(--radius-md); padding: 3px; }
+.pt-seg a { min-height: 40px; padding: 0 14px; border-radius: 11px; display: flex; align-items: center;
+  color: var(--ink-muted); font: 600 14px/20px var(--font-sans); text-decoration: none; white-space: nowrap; }
+.pt-seg a[aria-current] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-pop); }
+.pt-units a { min-height: 34px; padding: 0 10px; gap: 6px; font-size: 13px; }
+.pt-units .i { width: 16px; height: 16px; }
+.pt-dates { display: flex; align-items: center; gap: 8px; margin: 0; }
+.pt-dates label { display: flex; align-items: center; }
+.pt-date { min-height: 40px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 12px;
+  background: var(--ground); color: var(--ink); font: 500 14px/20px var(--font-sans); color-scheme: light dark; }
+@media (max-width: 560px) {
+  .pt-controls, .pt-controls .pt-seg { width: 100%; }
+  .pt-controls .pt-seg a { flex: 1; justify-content: center; padding: 0 4px; font-size: 13px; }
+}
+/* The insight line: a bulb, then what the chart says */
+.pt-said { margin: 0 !important; font-weight: 500; display: flex; gap: 8px; align-items: flex-start; }
+.pt-said .i { flex: none; width: 18px; height: 18px; margin-top: 2px; color: var(--green); }
 .pt-card p.caption { margin: 0; }
 .pt-plot { position: relative; height: 150px; }
 .pt-tall { height: 180px; }
@@ -748,12 +827,16 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 .pt-heat-axis { margin-left: 38px; }
 .pt-cell { fill: var(--green); }
 .pt-bars { display: flex; flex-direction: column; gap: 9px; }
-.pt-row { display: flex; align-items: center; gap: 10px; font-size: 14px; }
-.pt-name { width: 96px; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pt-track { flex: 1; height: 12px; border-radius: 6px; background: var(--surface-sunk); }
+/* PT4: name and value on one line, the bar under them at full width */
+.pt-bars { gap: 12px; }
+.pt-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline;
+  gap: 4px 10px; font-size: 14px; }
+.pt-name { min-width: 0; overflow-wrap: anywhere; }
+.pt-v { display: flex; align-items: baseline; gap: 6px; color: var(--ink-muted); }
+.pt-v b { color: var(--ink); }
+.pt-track { grid-column: 1 / -1; height: 10px; border-radius: 5px; background: var(--surface-sunk); }
 .pt-track span { display: block; height: 100%; border-radius: 6px;
   background: var(--kind, var(--ink-muted)); }
-.pt-row b { width: 40px; text-align: right; }
 .pt-bar { fill: var(--line-strong); }
 .pt-bar.pt-flag { fill: var(--warn-strong); }
 .pt-bar.pt-sofar { fill: var(--green); fill-opacity: 0.35; }
@@ -761,8 +844,6 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 .pt-flagline { stroke: var(--warn-strong); stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
 .pt-floor { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .pt-floor b { font: 700 28px/32px var(--font-display); }
-.pt-card details summary { cursor: pointer; color: var(--green); font-size: 13px; font-weight: 600;
-  min-height: 32px; line-height: 32px; }
 .pt-scroll { overflow-x: auto; max-height: 280px; }
 .pt-card table { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
 .pt-card th, .pt-card td { padding: 2px 8px; text-align: right; white-space: nowrap; }
@@ -787,45 +868,43 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
   .fix-head .main { flex-basis: calc(100% - 52px); }
   .fix-head .save { flex-basis: 100%; flex-direction: row; align-items: baseline; gap: 8px;
     text-align: left; padding-left: 52px; }
-  .trace-head { flex-wrap: wrap; row-gap: 6px; padding-right: 0; }  /* F10: icons sit above */
-  .trace-head .head-text { flex-basis: calc(100% - 52px); }
-  .trace-head > .chip { margin-left: 52px; }
+  .trace-head { align-items: flex-start; padding-right: 0; }  /* F10: icons sit above */
+  .trace-head h1 { font-size: 19px; line-height: 25px; }
+  .trace-head > .chip { margin-top: 4px; }
   .settings .row.set .seg { flex-basis: 100%; }
   .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }  /* F9: cost fits */
 }
 
 /* F5: Patterns. An i button opens what a chart means; the day chart labels today and its
    biggest day. */
-.pt-info { position: relative; flex: none; }
-.pt-info > summary { list-style: none; width: 24px; height: 24px; border-radius: 50%;
+.pt-info { flex: none; }  /* its text opens over the chart, the full width of the head */
+.pt-info > summary { list-style: none; width: 32px; height: 32px; cursor: pointer; border-radius: 50%;
   border: 1px solid var(--line-strong); display: flex; align-items: center; justify-content: center;
-  font: 600 12px/1 var(--font-sans); color: var(--ink-muted); cursor: pointer; }
+  font: 600 13px/1 var(--font-sans); color: var(--ink-muted); cursor: pointer; }
 .pt-info > summary::-webkit-details-marker { display: none; }
 .pt-info[open] > summary { background: var(--green-tint); color: var(--green); border-color: var(--green); }
-.pt-info > p { flex-basis: 100%; margin: 6px 0 0; }
-.pt-head:has(.pt-info[open]) { flex-wrap: wrap; }
-.pt-head .pt-info[open] { flex-basis: 100%; order: 9; }
-.pt-head .pt-info[open] > summary { margin-left: auto; }
+.pt-nums .i { width: 16px; height: 16px; }
+.pt-info > p, .pt-info > .pt-pop { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 3;
+  margin: 0; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: 14px;
+  background: var(--surface); box-shadow: var(--shadow-pop); }
+.pt-pop { max-height: 300px; overflow: auto; }
+.pt-pop .pt-scroll { max-height: none; overflow: visible; }
 .pt-val { position: absolute; transform: translate(-50%, -120%); font: 600 11px/1 var(--font-sans);
   color: var(--ink-muted); pointer-events: none; white-space: nowrap; }
 .pt-val.today { color: var(--green); }
-.pt-head h2, .pt-head h3 { flex: 0 1 auto; }
-.pt-head > .caption { margin-left: auto; }
-.pt-head { align-items: center; }
 
-/* F7: Home shows at most 2 lines of a note; Activity has it in full */
-.clamp2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* H6: Home shows one line of a note; a tap opens it all, Logs has it in full */
+.clamp1 { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* F8: on a desktop the chat bar's icons sit over the 720 px talk column, not at the
    window's edges */
 @media (min-width: 768px) {
-  header.topbar { width: 100%; max-width: 752px; margin: 0 auto; box-sizing: border-box; }
+  header.topbar { width: 100%; box-sizing: border-box; }
+  footer.msgbar form, .listening-note, .recent { max-width: none; }  /* the whole width too */
 }
 
 /* F11: Home tells the story. The goal says how far over or under; What Wattsitter did and
    Next step sit under it, then Needs you (first when a question is due) and the notes. */
-.summary .gap { color: var(--green); }
-.summary .gap.at-risk, .summary .gap.off-track { color: var(--warn-ink); }
 .card.story { display: flex; flex-direction: column; gap: 6px; }
 .story .save { color: var(--green); font-weight: 600; }
 .story b.save { font: 700 22px/28px var(--font-display); }
@@ -836,3 +915,237 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 .story .actions .more { margin-left: auto; padding: 0; }
 .story .more { text-decoration: none; }
 .story .warn a { color: var(--green); font-weight: 600; text-decoration: none; }
+
+/* F13: one layout everywhere.
+   Rows: an icon, the text, then a value or buttons. The text keeps at least --text-min;
+   when the rest does not fit beside it, the rest wraps to a second line on the right, so
+   a button never squeezes a name into one letter a line. */
+:root { --text-min: 160px; }
+/* F13 rows */
+.row > .main, .done-row > .main, .trow > .main, .hrow > .main, .notice > .main,
+.change-row > .main { flex: 1 1 var(--text-min); min-width: 0; }
+/* F13 wrap */
+.rows .row, .done-row, .trow, .hrow, .change-row { flex-wrap: wrap; row-gap: 8px; }
+.rows .row > .main + *, .done-row > .main + *, .rows .row > .main ~ :last-child,
+.done-row > .main ~ :last-child { margin-left: auto; }
+.done-row .end { display: flex; align-items: center; gap: 12px; }
+.done-row .save { text-align: right; display: flex; flex-direction: column; white-space: nowrap; }
+
+/* Back: one look on every page, a small green link top left */
+.back { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px;
+  min-height: 32px; margin: 0; padding: 0; font: 600 14px/20px var(--font-sans);
+  color: var(--green); text-decoration: none; }
+
+/* F13: a done or paused row says what changed, then when, each on its own line */
+.caption.lines { display: flex; flex-direction: column; gap: 1px; }
+.caption.lines .said { color: var(--ink); }
+
+/* F13 centre: on a phone, a Needs you button (Switch back on, Set up) takes its own line,
+   centred under the text */
+@media (max-width: 560px) {
+  .needs-you .rows .row > form, .needs-you .rows .row > .btn { flex-basis: 100%;
+    display: flex; justify-content: center; margin-left: 0; }
+}
+
+/* N1: Logs beside the gear on a phone (the sidebar's foot on a desktop); each place wears its
+   agent as a small badge on its icon */
+.logs { position: absolute; top: max(14px, env(safe-area-inset-top));
+  right: calc(20px + 2 * var(--touch)); z-index: 4; width: var(--touch); height: var(--touch);
+  border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  color: var(--ink); }
+.logs[aria-current="page"] { background: var(--green-tint); color: var(--green); }
+@media (min-width: 768px) { .logs { display: none; } }
+body.chat-page .logs { display: none; }
+.pill { position: relative; }
+.badge { position: absolute; right: 1px; bottom: -2px; display: flex; padding: 1px;
+  border-radius: 5px; background: var(--surface); }
+.side .pill { display: flex; }
+.side .badge { right: -6px; bottom: -6px; }
+.side .nav-foot { margin-top: 0; }
+.brandline { padding-right: var(--top-icons); }  /* N1: room for Logs, Settings, the bell */
+
+/* UI review, Home. H1: the part of the bar over the goal is warn coloured, and the goal
+   and how far over sit under the bar as numbers. H3: Saved reads as one line. H6: each note
+   has a small chip (Noted, Ignored). H4: a switch off wears the agent who made it. */
+.goal-bar .over { background: var(--warn); border-radius: 0 3px 3px 0; }
+.bar-marks { display: flex; margin-top: 4px; font-size: 14px; line-height: 18px; white-space: nowrap; }
+/* each label ends at its point on the bar; when they crowd, the boxes shrink and push left */
+.bar-marks .used-at, .bar-marks .goal-at { flex: 0 1 var(--at); min-width: max-content;
+  display: inline-flex; align-items: center; justify-content: flex-end; gap: 3px; }
+.bar-marks .goal-at { min-width: 0; padding-left: 8px; }
+.bar-marks .over-at { margin-left: auto; padding-left: 8px; color: var(--warn-ink); }
+.story .saved b.save { font: inherit; font-weight: 700; }
+.story .more { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; }
+.note .chip { padding: 2px 8px; font-size: 12px; line-height: 16px; background: var(--surface-sunk);
+  color: var(--ink-muted); }
+.actions-pane .row .ic { position: relative; }
+.actions-pane .row .agent-badge { position: absolute; right: -6px; bottom: -6px; display: flex;
+  padding: 1.5px; border-radius: 7px; background: var(--ground); }
+
+/* UI review, Home groups: the today chart gets its own full-width line under the watts and
+   the change, at every width (64 x 18 was too small on a phone); each group's head wears its
+   agent */
+.summary .power-line .spark { order: 9; flex-basis: 100%; width: 100%; height: 56px; }
+.who-head { display: flex; align-items: center; gap: 8px; }
+
+/* UI review: a toast floats over the page, above the tabs on a phone, and fades after a few
+   seconds; the page under it never moves */
+.toast.float { position: fixed; z-index: 6; left: 50%; bottom: 104px; width: max-content;
+  max-width: min(480px, calc(100vw - 32px)); transform: translateX(-50%);
+  animation: ws-toast 5s var(--ease-out) both; pointer-events: none; }
+@keyframes ws-toast {
+  0% { opacity: 0; translate: 0 8px; }
+  6%, 85% { opacity: 1; translate: 0 0; }
+  100% { opacity: 0; visibility: hidden; }
+}
+@media (min-width: 768px) { .toast.float { bottom: 32px; } }
+@media (prefers-reduced-motion: reduce) { .toast.float { animation-duration: 8s; } }
+/* What Wattsitter did: one line per agent; the name stands out, the count reads as text */
+.story .who-line { font-weight: 400; color: var(--ink-muted); }
+.story .who-line b { color: var(--ink); font-weight: 600; }
+.story .who-line > [aria-hidden] { color: var(--green); font-weight: 600; }
+
+/* What Wattsitter saved: the numbers as stat tiles (the ones people look for), then one per
+   agent, its animal on top, with what it did and its share */
+.tally { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }  /* tiles in a row share one height */
+.tally-tile > svg.agent { width: 22px; height: 22px; flex: none; }
+.tally-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0;
+  padding: 10px 12px; border-radius: 14px; background: var(--surface-sunk); }
+.tally.sums .tally-tile b { font: 700 20px/24px var(--font-display); color: var(--green); }
+.tally.by-agent .count { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.tally.by-agent .count .caption { white-space: nowrap; }  /* "switch-off" never breaks */
+.tally.by-agent .count b { font: 700 32px/36px var(--font-display); }  /* the count, big */
+.tally.by-agent .tally-tile .caption { font-size: 12px; line-height: 16px; }
+
+/* UI review D1, D4: Devices. Edit sits beside each group heading; a plug with no card
+   shows Set up where its switch would be. */
+.devices .edit-groups { align-self: flex-end; margin: -4px 4px 0 0; display: inline-flex; align-items: center; gap: 4px;
+  min-height: 32px; color: var(--green); font: 600 14px/20px var(--font-sans); text-decoration: none; }
+.devlist .row:has(.setup-btn) { flex-wrap: nowrap; }
+.devlist .row:has(.setup-btn) .main { flex: 1; min-width: 0; }
+.devlist .setup-btn { min-height: 36px; padding: 0 4px 0 8px; font-size: 13px; flex: none; }
+
+/* Devices on a wide screen: groups side by side. The device page reads in rows, in the
+   phone's order: Power | Automations, Learned | Can do, then About across. On a phone
+   the wrappers vanish, so the page stacks as before. */
+.dgroups, .dgroup, .dcols, .dblock { display: contents; }
+@media (min-width: 1024px) {
+  .dgroups { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+    gap: 12px 20px; align-items: start; }
+  .dgroup, .dblock { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .dblock > .card { flex: 1; }  /* the two cards in a row end level */
+  .dblock.full { grid-column: 1 / -1; }
+  .dblock .grp { margin: 0 !important; min-height: 20px; }
+  .dgroup .grp { margin: 0 !important; }
+  .dcols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 20px; }
+  .device-edit .fields { display: grid !important; grid-template-columns: 1fr 1fr; gap: 16px 24px !important;
+    align-items: start; }  /* Type on the left, the text fields on the right */
+  .device-edit .fields > fieldset:first-of-type { grid-row: span 4; }
+  .device-edit .by-chat { align-self: flex-start; }
+  .device-edit .kinds { grid-template-columns: repeat(4, 1fr); }  /* fills the column's height */
+  .device-edit .kind { min-height: 76px; }
+  .device-edit .edit-head { display: flex; align-items: center; justify-content: space-between;
+    gap: 16px; padding-right: var(--top-icons); }  /* one row; clear of the bell */
+  .device-edit .edit-head h1 { padding-right: 0; }
+  .device-edit .edit-bar { gap: 16px; }  /* Cancel beside Save */
+  .device-edit .about { display: grid !important; grid-template-columns: 1fr 1fr; column-gap: 24px; }
+  .device-edit .about > .arow { border-top: 0; }
+}
+@media (max-width: 1023px) { .dblock > .grp.wide-only { display: none !important; } }  /* Power: rows only */
+.access .stays-on { display: flex; align-items: center; gap: 6px; color: var(--ink) !important; }
+.access .stays-on .i { color: var(--green); flex: none; }
+
+/* Plan (P1, P2): the goal bar on top as on Home; the plan's bars show where they start;
+   older plans as a list that opens each one to read. */
+.goal-card { display: flex; flex-direction: column; }
+.bar-row.scale { margin-top: -6px; }
+.bar-row.scale > .caption { flex: 1; width: auto; font-size: 12px; }
+.past .row { color: var(--ink); text-decoration: none; }
+.past .chev { color: var(--ink-muted); font-size: 20px; }
+.plan-past .quiet-text p { margin: 0; }
+.plan-past .st-done { color: var(--green); }
+.month .table:first-child { border-top: 0; padding-top: 0; }  /* no bars above it */
+.past .main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.plan.plan-past .title-row { flex-direction: column; align-items: flex-start; gap: 4px; padding-right: 0; }
+.bar-row.scale > span:first-child { width: 78px; flex: none; }  /* under the names */
+/* The Planner's words, folded: a quiet link that opens the full text. */
+.planner-said { margin: -4px 0 0; }
+.planner-said summary { display: inline-flex; align-items: center; gap: 6px; min-height: 36px;
+  color: var(--green); font: 600 14px/20px var(--font-sans); cursor: pointer; list-style: none; }
+.planner-said summary::-webkit-details-marker { display: none; }
+.planner-said[open] summary { color: var(--ink-muted); }
+.planner-said p { margin: 4px 0 0; padding: 12px 14px; border-radius: 14px; background: var(--surface);
+  color: var(--ink-muted); font-size: 14px; line-height: 20px; }
+/* A past plan's numbers, like the goal card: what it asked, what was done, what it saved. */
+.past-sum { display: grid !important; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 8px; }
+.past-sum .cell { display: flex; flex-direction: column; gap: 2px; }
+.past-sum .num { font: 700 22px/26px var(--font-display); }
+.past-sum .save .num { color: var(--green); }
+.past-items { display: contents; }
+/* Plan on a wide screen: the month on the left with the talk and past plans under it; the
+   fixes, paused and earlier on the right. On a phone the wrappers vanish. */
+.pcols, .pcol { display: contents; }
+@media (min-width: 1024px) {
+  .pcols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr; gap: 12px 20px; align-items: start; }
+  .pcol { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .pcol.top { grid-column: 1; grid-row: 1; }
+  .pcol.main-col { grid-column: 2; grid-row: 1 / span 2; }
+  .pcol.foot { grid-column: 1; grid-row: 2; }
+  .pcol .grp { margin: 4px 0 0 !important; }
+  .plan-past .past-items { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 20px; }
+}
+/* To-do cards: who acts as a tag on top; the saving in words; how much of the gap it
+   closes; labelled buttons; the Planner's reason behind Why. */
+.fix-tag { align-self: flex-start; display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 9px; border-radius: 999px; font: 600 12px/16px var(--font-sans);
+  background: var(--surface-sunk); color: var(--ink-muted); }
+.fix-tag.auto { color: var(--green); }
+.fix-tag.talk { color: var(--warn-ink); }
+.fix-head .main .caption .to { color: var(--ink); }
+.fix-head .main .caption .was { color: var(--ink-muted); margin-left: 4px; }
+.fix-head .save b { font: 700 16px/22px var(--font-sans); }
+.plan .fix .gap { display: flex; align-items: center; gap: 6px; margin: 0; font: 600 13px/18px var(--font-sans);
+  color: var(--green); }
+.plan .fix .why summary { display: inline-flex; min-height: 32px; align-items: center; cursor: pointer;
+  color: var(--green); font: 600 13px/18px var(--font-sans); list-style: none; }
+.plan .fix .why summary::-webkit-details-marker { display: none; }
+.plan .fix .why summary::before { content: "›"; display: inline-block; margin-right: 6px; transition: transform .15s; }
+.plan .fix .why[open] summary::before { transform: rotate(90deg); }
+.plan .fix .why p { color: var(--ink-muted); font-size: 14px; line-height: 20px; }
+.plan .fix .actions .btn-quiet { min-height: 40px; padding: 0 12px; gap: 6px; }
+/* Why holds the evidence (what the plug draws) and the Planner's reason, under one tap. */
+.plan .fix .why { display: flex; flex-direction: column; }
+.plan .fix .why p { margin: 0 0 8px !important; }
+.plan .fix .why .seen { display: flex; gap: 6px; align-items: flex-start; color: var(--ink); }
+.plan .fix .why .seen .i { margin-top: 3px; flex: none; color: var(--green); }
+/* Concise to-do card: who acts and the gap share share one line; Why sits at the end of the
+   buttons and opens below them, full width. */
+.plan .fix .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; }
+.plan .fix .meta .fix-tag { align-self: center; }
+.plan .fix .meta .gap { display: inline-flex; align-items: center; gap: 5px;
+  font: 600 13px/18px var(--font-sans); color: var(--green); }
+.plan .fix .actions .why { margin-left: auto; }
+.plan .fix .actions .why summary { min-height: 40px; padding: 0 4px; }
+.plan .fix .actions .why[open] { flex-basis: 100%; margin-left: 0; order: 9; }
+.plan .fix .actions .why[open] summary { margin-bottom: 4px; }
+@media (max-width: 560px) {  /* phone: Do it, Not now, Talk and Why fit one row */
+  .plan .fix .actions { gap: 2px; }
+  .plan .fix .actions .btn-primary { padding: 0 14px; }
+  .plan .fix .actions .btn-quiet { padding: 0 8px; gap: 4px; }
+  .plan .fix .actions .why summary { padding: 0 2px; }
+}
+/* Logs (L1-L5): the dates in words; the cost chart with its top number; the month's AI
+   spend as a bar with the spent and the limit on it; who decided, on each chip. */
+.sumcard .range { color: var(--ink-muted); }
+.cchart { position: relative; padding-top: 16px; }
+.cchart .ctop { position: absolute; top: 0; left: 0; font-size: 11px; color: var(--ink-muted); }
+.sumcard .limit { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line);
+  padding-top: 10px; }
+.sumcard .limit > .caption { color: var(--ink-muted); }
+.limit-marks { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.limit-marks b { font-size: 14px; }
+.limit-marks .caption { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-muted); }
+.activity .row .chip { display: inline-flex; align-items: center; gap: 4px; }
+.activity .row .chip .i { width: 12px; height: 12px; }
+header.topbar .who b:only-child { font-size: 17px; color: var(--ink); }  /* A1: Ask, title alone */

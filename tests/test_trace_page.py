@@ -56,7 +56,10 @@ def test_the_first_ai_step_is_chosen_with_its_call(client):  # noqa: F811
     housemate_run(db)
     page = flat(c.get("/activity/runs/event:1").text)
     assert 'aria-current="true"' in page.split("AI step 1")[0]
-    assert "Haiku · 1,000 in · 100 out · 1.2 s · $0.001" in page
+    assert (
+        'Haiku · <span title="tokens in">1,000 ↑</span> · '
+        '<span title="tokens out">100 ↓</span> · 1.2 s · $0.001'
+    ) in page
     assert "Whole prompt" in page
 
 
@@ -67,6 +70,30 @@ def test_another_step_can_be_chosen(client):  # noqa: F811
     assert '<p class="grp">its power</p>' in page and "Error: no readings" in page
     assert "tool · 120 ms · error" in page
     assert flat(c.get("/activity/runs/event:1?step=99").text).count("AI step 1") >= 1
+
+
+def test_a_step_shows_its_json_laid_out_and_coloured(client):  # noqa: F811
+    """L6: every step, not only AI steps; plain words stay words."""
+    c, db, _ = client
+    housemate_run(db)
+    page = flat(c.get("/activity/runs/event:1?step=3").text)
+    assert '<pre class="code json">{ <span class="k">&#34;device&#34;</span>: ' in page
+    assert '<span class="s">&#34;Desk 2&#34;</span>' in page
+    assert '<pre class="code prose">Desk 2: lamp</pre>' in page
+
+
+def test_every_step_has_its_card_and_the_chosen_one_is_marked(client):  # noqa: F811
+    """A desktop scrolls through them all beside the steps (steps.js); a phone shows the
+    chosen one. Each step link still opens ?step=N, so it works with no script too."""
+    c, db, _ = client
+    housemate_run(db)
+    page = flat(c.get("/activity/runs/event:1?step=3").text)
+    ids = [f'<div class="step-detail{" picked" if n == 3 else ""}" id="step-{n}">'
+           for n in range(1, 7)]  # fmt: skip
+    assert all(i in page for i in ids) and page.count('class="step-detail') == 6
+    assert [page.index(i) for i in ids] == sorted(page.index(i) for i in ids)  # in order
+    assert 'href="?step=5"' in page and '<script src="/static/steps.js' in page
+    assert "Nothing kept for this step." not in page  # each of these steps kept something
 
 
 def test_a_run_from_before_s6_shows_its_ai_steps_as_before(client):  # noqa: F811
@@ -92,8 +119,12 @@ def test_a_skipped_run_is_listed_and_says_why_it_stopped(client):  # noqa: F811
     skipped(db)
     listing = flat(c.get("/activity").text)
     assert 'href="/activity/runs/event%3A4"' in listing and "no AI call · 60 ms" in listing
-    assert ">skipped<" in listing
+    # L5: code skipped it before the Housemate ran, so the row and page show the Hub
+    row = listing.split('href="/activity/runs/event%3A4"')[1].split("</a>")[0]
+    assert 'data-who="hub"' in row and 'data-who="housemate"' not in row
+    assert "</svg>skipped</span>" in row
     page = flat(c.get("/activity/runs/event:4").text)
+    assert "Hub · " in page
     assert "Why it stopped" in page and "looked at in the last 7 days" in page
     assert 'href="/activity/runs/event%3A3">Open the run it repeats' in page
     assert '<b class="num">0</b>' in page and "Save as test case" not in page

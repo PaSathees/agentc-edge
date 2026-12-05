@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from sqlite3 import Connection
 from typing import Annotated
+from urllib.parse import quote, urlparse
 
 import anthropic
 from fastapi import Depends, Form, HTTPException, Request
@@ -56,6 +57,25 @@ def toast_icon(said: str) -> str:
 
 pages.env.globals["toast_icon"] = toast_icon
 
+TOO_LONG = 300  # characters of a message shown in a toast
+
+
+def toast_url(path: str, said: str, key: str) -> str:
+    """A page with a toast on top: the text and its signature, so a link cannot put any
+    words on the page."""
+    said = said[:TOO_LONG]
+    return f"{path}?said={quote(said)}&sig={notify.token(key, 'said', said)}"
+
+
+def toast(said: str, sig: str, key: str) -> str:
+    """The toast's text, if its signature holds; else none."""
+    return said[:TOO_LONG] if notify.valid(key, sig, "said", said) else ""
+
+
+def came_from(request: Request) -> str:
+    """The page a background (HTMX) tap came from, by its path; "" for a plain form post."""
+    return urlparse(request.headers.get("HX-Current-URL", "")).path
+
 
 def settings() -> Config:
     """config.toml, from WATTSITTER_CONFIG (default: the working folder's)."""
@@ -72,8 +92,11 @@ def secret(cfg: Annotated[Config, Depends(settings)]) -> str:
 
 def publisher(cfg: Annotated[Config, Depends(settings)],
               key: Annotated[str, Depends(secret)]) -> Publish | None:  # fmt: skip
-    """ntfy, to say back what a tap did. None without WATTSITTER_HUB."""
-    return notify.ntfy(cfg.owner, key, phone=lambda: prefs.phone_of(cfg)) if cfg.owner else None
+    """ntfy, to say back what a tap did. None without WATTSITTER_HUB, or with ntfy off in
+    Settings (then nothing goes to the phone)."""
+    if not cfg.owner or not prefs.ntfy_of(cfg):
+        return None
+    return notify.ntfy(cfg.owner, key, phone=lambda: prefs.phone_of(cfg))
 
 
 def database(cfg: Annotated[Config, Depends(settings)]) -> Iterator[tuple[Connection, int]]:

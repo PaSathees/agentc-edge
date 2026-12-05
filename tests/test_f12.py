@@ -4,7 +4,6 @@ warning icon, not a tick; the last tab is "Log", so all five labels fit a phone.
 from datetime import timedelta
 from pathlib import Path
 
-from tests.test_activity import flat
 from tests.test_actuator import home, off  # noqa: F401 (the fixture)
 from tests.test_app import NOW, client  # noqa: F401 (the fixture)
 from wattsitter import actuator, store
@@ -48,13 +47,6 @@ def test_a_refusal_shows_a_warning_not_a_tick():
     assert deps.toast_icon("Could not switch Desk 2 off: the plug did not answer.") == "alert"
     assert deps.toast_icon("Done: Desk 2 is off.") == "check"
     assert deps.toast_icon("Done: Desk 2 is off.\nNot sent: TV was changed 4 times.") == "alert"
-    for page in ("plan.html", "devices.html", "device.html", "done.html"):
+    for page in ("_toast.html", "done.html"):  # Home, Plan, Devices use _toast
         text = (TEMPLATES / page).read_text()
-        assert 'class="toast" role="status">{{ icon(toast_icon(' in text, page
-
-
-def test_the_last_tab_is_log_and_its_page_says_how_it_works(client):  # noqa: F811
-    c, _, _ = client
-    tabs = flat(c.get("/").text).split('class="tabbar"')[1].split("</nav>")[0]
-    assert tabs.rstrip().endswith("Log</a>") and "How it works" not in tabs
-    assert "<h1>How it works</h1>" in c.get("/activity").text
+        assert 'role="status">{{ icon(toast_icon(' in text, page

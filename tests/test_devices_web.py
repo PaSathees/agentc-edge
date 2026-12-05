@@ -11,11 +11,12 @@ import pytest
 from tests.test_actions_web import live  # noqa: F401 (a fixture)
 from tests.test_app import KEY, NOW, client  # noqa: F401 (a fixture)
 from wattsitter import app as web
-from wattsitter import notify, store
+from wattsitter import house, notify, store
 from wattsitter.config import Device
 from wattsitter.devices.base import Automations, Timer
 from wattsitter.house import Card, Habit
 from wattsitter.web import devices
+from wattsitter.web.deps import toast_url
 
 ON6 = Timer(1, True, 0, "06:00", 0, "1111111", True, 1, 1)
 OFF1 = Timer(2, True, 0, "01:00", 0, "1111111", True, 1, 0)
@@ -129,27 +130,36 @@ def test_devices_are_rows_in_the_owners_groups_with_their_kind_colour(client):  
                     card=Card("media", room="living room", what="the TV box"))  # fmt: skip
     reading(6.4)
     page = " ".join(c.get("/setup").text.split())
-    assert '<h2 class="grp">Living room</h2>' in page
+    assert '<h2 class="grp">Living room</h2>' in page and page.count('href="/groups"') == 1  # D1
     assert 'class="row kind-media"' in page and 'href="/devices/Plug-1"' in page
-    assert "the TV box" in page and ">6 W<" in page and "6 W</b>" in page  # row, then total
+    assert "the TV box" in page and ">6 W<" in page and "6 W</b>" not in page  # no total (D1)
     assert 'aria-label="on"' in page  # read only: the state as an icon with a word
     assert [g.name for g in store.groups(db, site_id=1)] == ["Living room"]  # made on first open
 
 
-def test_the_top_rows_link_to_settings_watch_only_and_edit_groups(client):  # noqa: F811
+def test_the_header_is_the_title_alone_and_one_edit_groups_link_sits_below_it(client):  # noqa: F811
     c, _, _ = client
     page = " ".join(c.get("/setup").text.split())
-    assert (
-        page.count('href="/settings"') == 4 and "Watch-only mode" in page
-    )  # 2 rows, sidebar, gear
-    assert 'href="/groups"' in page and "Edit groups" in page
+    assert '<div class="title-row"><h1>Devices</h1></div>' in page  # D1: no watts or count
+    assert page.count('href="/settings"') == 3  # watch-only row, sidebar, gear: no Settings row
+    assert page.count("Edit groups") == 1 and '<a class="edit-groups" href="/groups">' in page
     assert 'action="/shadow"' not in page  # the switch itself lives on Settings now
 
 
-def test_with_no_reading_now_a_row_says_so_not_zero(client):  # noqa: F811
-    c, _, _ = client
+def test_the_watch_only_row_shows_only_when_watch_only_is_on(client):  # noqa: F811
+    c, db, _ = client
+    store.set_shadow(db, site_id=1, on=False, now=NOW)
+    assert "Watch-only mode" not in c.get("/setup").text
+    store.set_shadow(db, site_id=1, on=True, now=NOW)
     page = " ".join(c.get("/setup").text.split())
-    assert "no readings now" in page and "0 W now" not in page and ">–<" in page
+    assert "Watch-only mode" in page and page.count('href="/settings"') == 3
+
+
+def test_with_no_reading_now_a_row_says_so_not_zero(client):  # noqa: F811
+    c, db, _ = client
+    store.save_card(db, site_id=1, mac="AA", now=NOW, card=Card("media"))  # set up: watts show
+    page = " ".join(c.get("/setup").text.split())
+    assert "0 W now" not in page and ">–<" in page
     assert "No reading now" in page and 'aria-label="on"' not in page
     assert 'aria-label="off"' not in page  # no reading: no state either way
 
@@ -283,6 +293,13 @@ def test_with_no_habits_the_page_says_how_to_add_one(live):  # noqa: F811
     assert "Nothing learned yet." in page_of(c)
 
 
+def test_the_device_page_says_where_habits_come_from_and_drops_old_hints(live):  # noqa: F811
+    c, _, _, _ = live
+    page = page_of(c)
+    assert "It learns from the Planner, the Housemate and you." in page
+    assert "only lower it" not in page and "It&#39;s OK" not in page and "It's OK" not in page
+
+
 def test_forget_ends_a_habit_of_this_plug_with_the_form_token(live):  # noqa: F811
     c, db, _, _ = live
     hid = store.add_habit(
@@ -307,13 +324,36 @@ def test_the_access_control_says_its_ceiling_in_plain_words(live):  # noqa: F811
     assert ">Nothing<" in page and ">Suggest<" in page and ">Switch<" in page
     assert "Ask me" not in page and " disabled" not in page
     assert "it can turn this plug off when you tap OK, and set timers 9 to 16" in page
-    assert "The hub allows up to Switch. Here you can only lower it." in page
+    assert "The hub allows up to" not in page and "only lower it" not in page
     cfg = web.app.dependency_overrides[web.settings]()
     advice = {"Plug-1": Device("Desk 2", access="advice")}
     web.app.dependency_overrides[web.settings] = lambda: replace(cfg, devices=advice)
     page = page_of(c)
-    assert 'value="write" disabled' in page and "The hub allows up to Suggest." in page
+    assert 'value="write" disabled' in page  # the ceiling shows as the greyed choice
     assert "it asks you first and never switches this plug" in page
+
+
+def test_a_device_that_must_stay_on_says_so_by_its_access(live):  # noqa: F811
+    c, db, _, _ = live
+    store.save_card(db, site_id=1, mac="AA", now=NOW, card=Card("fridge"))
+    page = page_of(c)
+    assert "it can set timers 9 to 16, but never turns this plug off." in page
+    assert "can turn this plug off when you tap OK" not in page
+    assert "Never switched off: it must stay on (from its type: fridge)." in page
+    assert "Never switched off, and no unusual-use alerts." in page  # About says what it does
+    store.save_card(db, site_id=1, mac="AA", now=NOW, card=Card("fridge", must_run=False))
+    page = page_of(c)
+    assert "Never switched off" not in page and "can turn this plug off when you tap OK" in page
+
+
+def test_stays_on_says_who_set_it():
+    assert devices.stays_on(Card("router")) == (
+        "Never switched off: it must stay on (from its type: router)."
+    )
+    assert devices.stays_on(Card("light", must_run=True)) == (
+        "Never switched off: it must stay on (you set this)."
+    )
+    assert devices.stays_on(Card("light")) is None
 
 
 def test_about_keeps_long_text_whole(live):  # noqa: F811
@@ -331,8 +371,10 @@ def test_edit_shows_the_card_form_and_save_comes_back(live):  # noqa: F811
     store.save_card(db, site_id=1, mac="AA", now=NOW, card=Card("media", room="living room"))
     page = page_of(c, "/devices/Plug-1/edit")
     assert "Edit Desk 2" in page and 'action="/devices/Plug-1/card"' in page
-    assert 'value="living room"' in page and '<option value="media" selected>' in page
-    assert 'href="/devices/Plug-1">Cancel<' in page and 'href="/setup/Plug-1"' in page
+    assert 'value="living room"' in page and 'name="kind" value="media" checked>' in page
+    assert page.count('name="kind"') == len(house.KINDS)  # one tile per type, each with its icon
+    assert 'class="kind kind-media"' in page and 'name="must_run" value="auto" checked>' in page
+    assert '<a class="cancel" href="/devices/Plug-1">' in page and 'href="/setup/Plug-1"' in page
     assert "set in config.toml" in page  # the name and plug: shown, not edited
     assert c.get("/devices/Plug-77/edit").status_code == 404
 
@@ -350,7 +392,10 @@ def test_saving_the_card_from_the_page_changes_it(live):  # noqa: F811
     form = {"tok": tok, "kind": "computer", "room": "study", "what": "monitor", "notes": "",
             "must_run": "no"}  # fmt: skip
     r = c.post("/devices/Plug-1/card", data=form, follow_redirects=False)
-    assert (r.status_code, r.headers["location"]) == (303, "/devices/Plug-1?said=Saved.")
+    assert (r.status_code, r.headers["location"]) == (
+        303,
+        toast_url("/devices/Plug-1", "Saved.", KEY),
+    )  # signed: a link cannot add words
     saved = store.load_card(db, mac="AA")
     assert (saved.kind, saved.room, saved.what, saved.must_run) == (
         "computer", "study", "monitor", False)  # fmt: skip
@@ -372,3 +417,11 @@ def test_the_switch_from_a_device_page_comes_back_to_it(live):  # noqa: F811
     r = c.post("/switch/Plug-1", data={"on": "off", "tok": tok, "back": "device"},
                follow_redirects=False)  # fmt: skip
     assert r.headers["location"].startswith("/devices/Plug-1?said=") and not plug.relay_on
+
+
+def test_a_plug_with_no_card_offers_set_up_and_keeps_its_switch(client):  # noqa: F811
+    c, db, _ = client
+    page = " ".join(c.get("/setup").text.split())
+    assert '<a class="btn btn-quiet setup-btn" href="/setup/Plug-1">' in page  # D4
+    store.save_card(db, site_id=1, mac="AA", now=NOW, card=Card("media"))
+    assert 'href="/setup/Plug-1"' not in c.get("/setup").text

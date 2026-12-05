@@ -72,7 +72,9 @@ def test_the_header_names_the_planner_and_when_it_made_the_plan(home):
     c, _, _, _ = home
     p = page(c)
     assert "Planner · Monday 07:00" in p and 'aria-label="Planner"' in p
-    assert "Two changes and one for you." in p and 'href="/plan" aria-current="page"' in p
+    assert 'href="/plan" aria-current="page"' in p
+    said = '<details class="planner-said"><summary>'  # P1: the Planner's words, folded away
+    assert said in p and "What the Planner said</summary><p>Two changes and one for you.</p>" in p
     assert "All 3 in Plan <span" in c.get("/").text  # F11: Home's Next step
 
 
@@ -80,11 +82,37 @@ def test_each_fix_shows_its_saving_and_the_watts_behind_it(home):
     c, _, _, _ = home
     p = page(c)
     assert '<p class="grp">3 to do</p>' in p
-    assert ">−0.40 kg<" in p and ">−0.95 kWh · LKR 49<" in p  # 0.95 x 51.28 = 48.7
-    assert ">−0.03 kg<" in p and ">−0.08 kWh · LKR 4<" in p
+    assert "<b>Saves 0.40 kg</b>" in p and ">0.95 kWh · LKR 49<" in p  # 0.95 x 51.28 = 48.7
+    assert "<b>Saves 0.03 kg</b>" in p and ">0.08 kWh · LKR 4<" in p and "−" not in p
     assert "Draws about 2 W while idle, about 19 hours a day." in p
-    assert '<s>06:00</s> → <b class="num">07:30</b>' in p
+    assert '<span class="to">On at <b class="num">07:30</b></span><span class="was">was 06:00<' in p
     assert "Off at 23:00, on at 07:00, every day" in p
+    assert p.index("Saves 0.40 kg") < p.index("Saves 0.17 kg") < p.index("Saves 0.03 kg")
+
+
+def test_each_fix_says_who_acts_why_and_how_much_of_the_gap_it_closes(home):
+    c, db, _, _ = home
+    p = page(c)
+    assert 'class="fix-tag auto">' in p and ">Wattsitter sets it<" in p
+    assert ">You do this<" in p and ">Talk first<" in p
+    why = p.split('<details class="why"><summary>Why</summary>')[1].split("</details>")[0]
+    assert "Draws about 2 W while idle" in why and "<p>It idles at 2 W.</p>" in why  # folded
+    assert "of the gap" not in p  # no goal status: nothing to close
+    heading(db)  # 63.6 kg heading to a 60 kg goal: a 3.6 kg gap
+    p = page(c)
+    assert "Closes 11% of the gap" in p  # 0.40 of 3.6
+    assert "Closes 1% of the gap" in p  # 0.03 rounds up to 1%
+
+
+def test_the_gap_share_words():
+    status = goal_.Status("2026-11", 70.0, 29.7, 150.0, 63.6, 60.0, "off track", NOW.isoformat())
+    assert plan_web.gap_share(4.0, status) == "Closes the whole gap"
+    assert plan_web.gap_share(None, status) == "" and plan_web.gap_share(-1.0, status) == ""
+    on_track = replace(status, projected_kg=50.0)
+    assert plan_web.gap_share(1.0, on_track) == "" and plan_web.gap_share(1.0, None) == ""
+    w = plan_web.worth(-1.0, config.Rates(None, 0.5))
+    assert plan_web.saves_words(-1.0, w) == "Costs 0.50 kg"
+    assert plan_web.saves_words(None, w) == "" and plan_web.saves_small(None, w) == ""
 
 
 def test_only_the_buttons_each_fix_allows_all_round_with_icons(home):
@@ -92,9 +120,9 @@ def test_only_the_buttons_each_fix_allows_all_round_with_icons(home):
     p = page(c)
     assert p.count("<span>Do it</span></button>") == 1
     assert p.count("<span>Done it</span></button>") == 1
-    assert p.count('aria-label="Not now"') == 3 and p.count('aria-label="Talk it over"') == 3
-    assert p.count('class="btn btn-round') == 6 and 'href="/plan/talk/3"' in p
-    assert "Talk it over first: it would have got in the way on some days." in p
+    assert p.count("<span>Not now</span></button>") == 3 and p.count("<span>Talk</span></a>") == 2
+    assert p.count("<span>Talk it over</span></a>") == 1  # the talk-first card's main button
+    assert 'href="/plan/talk/3"' in p and "It would have got in the way on some days." in p
     assert 'href="/plan/talk/all"' in p and "<span>Talk about the plan</span>" in p
 
 
@@ -106,20 +134,58 @@ def test_the_month_card_adds_up_in_kwh_lkr_and_kg(home):
     assert ">150.0 kWh<" in p and ">148.6 kWh<" in p and ">1.43 kWh<" in p
     assert ">LKR 7,692<" in p and ">LKR 7,619<" in p and ">LKR 73<" in p
     assert ">63.6 kg<" in p and ">63.0 kg<" in p and ">0.61 kg<" in p
-    assert "kg CO2e this month, bars start at 50 · costs at LKR 51 and 0.42 kg per kWh" in p
+    assert ">LKR 51/kWh · 0.42 kg CO2e/kWh<" in p and "bars start at" not in p
+    assert 'aria-hidden="true"><span></span><span class="caption">50<' in p  # bars start at 50
     assert "goal 60" in p
     assert "heading to 63.6, 63.0 with all 3, goal 60. The scale starts at 50." in p
 
 
-def test_the_top_line_uses_the_live_numbers_and_the_planners_text_says_when(home):
-    """The Planner's summary was written when the plan was made; its numbers age. The line
-    above the card is made from the same numbers as the bars, and the old text is dated."""
+def test_the_top_is_homes_goal_bar_in_numbers(home):
+    """P1: the same bar as Home, with its numbers on it; no sentence and no "by" date."""
     c, db, _, _ = home
     heading(db)
     p = page(c)
-    assert ("is heading to 63.6 kg CO2e against a 60 kg goal, so it is off track. "
-            "With all 3 fixes it would be 63.0 kg.") in p  # fmt: skip
-    assert "When the plan was made: Two changes and one for you." in p
+    assert '<section class="card summary goal-card">' in p and 'class="goal-bar"' in p
+    assert "29.7 of 60.0 kg used, heading to 63.6" in p and ">Off track<" in p
+    assert "is heading to" not in p and "When the plan was made" not in p
+
+
+def test_no_fix_leaves_the_table_without_bars(home):
+    """The goal bar already shows As is; bars come back to compare a plan's fixes."""
+    c, db, _, _ = home
+    heading(db)
+    for i in store.plan_items(db, plan_id=1):
+        store.decide_item(db, item_id=i.id, status="not_now", now=NOW)
+    p = page(c)
+    assert ">As is<" in p and 'class="bars"' not in p and "With all" not in p
+
+
+def test_past_plans_list_the_older_ones_newest_first_and_each_opens(home):
+    c, db, _, _ = home
+    assert "Past plans" not in page(c)  # one plan: nothing past yet
+    plan(db, week="2026-10-19")
+    plan(db, move(), week="2026-10-26")
+    p = page(c)
+    assert p.index("Week of 26 Oct") < p.index("Week of 19 Oct")  # newest first
+    assert "1 change · 0 done" in p and "No changes" in p and "Week of 02 Nov" not in p
+    old = " ".join(c.get("/plan/past/3").text.split())
+    assert "<h1>Week of 26 Oct</h1>" in old and "Two changes and one for you." in old
+    assert ">Open<" in old and "Do it" not in old  # to read; buttons live on the newest
+    assert c.get("/plan/past/99").status_code == 404
+
+
+def test_a_past_item_says_what_came_of_it(home):
+    c, db, _, _ = home
+    first, second, _ = store.plan_items(db, plan_id=1)
+    store.decide_item(db, item_id=first.id, status="done", now=NOW)
+    store.decide_item(db, item_id=second.id, status="not_now", now=NOW)
+    plan(db, week="2026-11-09")  # the third, still open, expires
+    old = " ".join(c.get("/plan/past/1").text.split())
+    assert f'class="st-done">Done {NOW:%d %b}<' in old and ">Not now<" in old
+    assert ">Not answered<" in old and "3 changes · 1 done" in " ".join(c.get("/plan").text.split())
+    assert '<b class="num">3</b><span class="caption">changes</span>' in old  # the numbers card
+    assert '<b class="num">1</b><span class="caption">done</span>' in old
+    assert '<b class="num">0.03 kg</b>' in old and "What the Planner said" in old
 
 
 def test_the_month_card_caption_has_its_own_class(home):
@@ -160,7 +226,7 @@ def test_no_month_card_without_this_months_status_and_no_cost_without_a_price(ho
     web.app.dependency_overrides[web.settings] = lambda: replace(cfg, tariff=None)
     p = page(c)
     assert ">As is<" in p and ">Cost<" not in p and "No price set in config.toml" in p
-    assert ">−0.95 kWh<" in p
+    assert '<b>Saves 0.40 kg</b><span class="caption">0.95 kWh<' in p  # no price: no LKR
     web.app.dependency_overrides[web.settings] = lambda: replace(cfg, factor=None)
     assert ">As is<" not in page(c)  # a status kept from before [carbon] went: no kg to show
 
@@ -191,9 +257,9 @@ def test_done_fixes_move_to_earlier_with_kg_and_lkr(home):
     c, _, _, _ = home
     tap(c, 2, "done")
     p = page(c)
-    assert '<p class="grp">2 to do</p>' in p and '<p class="grp">Earlier</p>' in p
-    earlier = p[p.index('<p class="grp">Earlier</p>') :]
-    assert "done 02 Nov" in earlier and "−0.40 kg" in earlier and "LKR 49" in earlier
+    assert '<p class="grp">2 to do</p>' in p and '<p class="grp" id="earlier">Earlier</p>' in p
+    earlier = p[p.index('<p class="grp" id="earlier">Earlier</p>') :]
+    assert "Done 02 Nov" in earlier and "−0.40 kg" in earlier and "LKR 49" in earlier
 
 
 def test_do_it_moves_the_timer_and_it_can_be_put_back_once(home):
@@ -203,8 +269,8 @@ def test_do_it_moves_the_timer_and_it_can_be_put_back_once(home):
     assert plug.timers[2]["Time"] == "07:30"
     assert store.plan_item(db, site_id=1, item_id=1).status == "done"  # pyright: ignore[reportOptionalMemberAccess]
     p = page(c)
-    assert "undo until Tue 03 Nov 07:00" in p and p.count('aria-label="Undo"') == 1
-    earlier = p[p.index('<p class="grp">Earlier</p>') :]
+    assert 'aria-label="Undo, until Tue 03 Nov 07:00"' in p and p.count('aria-label="Undo') == 1
+    earlier = p[p.index('<p class="grp" id="earlier">Earlier</p>') :]
     assert earlier.count("<b>Desk 2</b>") == 1  # the done fix and its undo are one row
     ((wid, *_),) = store.timer_undoable(db, site_id=1, since=NOW)
     url, tok = f"/plan/undo/{wid}", notify.token(KEY, "plan_undo", wid)
@@ -259,7 +325,8 @@ def test_a_ready_pair_is_set_in_free_slots(home):
     plan(db, (*TALK[:4], True, *TALK[5:]), week="2026-11-09")  # the older items expire
     assert "now switches off at 23:00, on at 07:00, every day" in tap(c, 4, "do").text
     assert plug.timers[9]["Time"] == "07:00" and plug.timers[10]["Time"] == "23:00"
-    assert "Off at 23:00, on at 07:00, every day · done 02 Nov · undo until" in page(c)
+    said = "Off at 23:00, on at 07:00, every day</span><span>Done 02 Nov</span></span>"
+    assert said in page(c)
     assert [i.status for i in store.plan_items(db, plan_id=1)] == ["expired"] * 3
 
 
@@ -317,4 +384,4 @@ def test_a_timer_written_without_its_old_timers_cannot_be_put_back(home):
     c, db, _, _ = home
     store.add_audit(db, site_id=1, at=NOW, actor="code", action="write", ref="plug:Plug-1",
                     detail={"does": "move_timer", "slot": "2", "time": "07:30"})  # fmt: skip
-    assert "undo until" not in page(c)
+    assert 'aria-label="Undo' not in page(c)

@@ -1,0 +1,5 @@
+{#- The Planner's own words for a plan, folded away: the page leads with numbers, and a
+    tap opens the full text. A details element needs no script. -#}
+{% macro said_by_planner(text) %}
+<details class="planner-said"><summary>{{ icon("ask", "i i-sm") }}What the Planner said</summary><p>{{ text }}</p></details>
+{% endmacro %}

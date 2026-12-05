@@ -3,11 +3,11 @@
     uv run python scripts/dev.py --from-hub edge-hub   # copy the hub's data first
     uv run python scripts/dev.py                       # use the copy you have
 
-It copies the hub's app.db and energy.db into dev/ (git ignores it), starts one fake plug
-for every plug in config.toml, and runs the web app at http://127.0.0.1:8770. It starts
-only if every plug in the copy's config points at its fake, so nothing here can reach a
-real plug. There is no API key, so no model is called. Sign in with the password "dev".
-Ctrl+C stops it all.
+It copies the hub's app.db, energy.db and config.toml into dev/ (git ignores it), starts
+one fake plug for every plug in that config, and runs the web app at
+http://127.0.0.1:8770. It starts only if every plug in the copy's config points at its fake,
+so nothing here can reach a real plug. There is no API key, so no model is called. Sign in
+with the password "dev". Ctrl+C stops it all.
 
 The logger does not run here, so the copied readings age: 5 minutes after the copy, every
 plug shows "no reading now". Copy again to see fresh power.
@@ -83,18 +83,29 @@ def fake_timers(fake: FakePlug, plug: str, data: Path) -> None:
 
 
 def copy_from_hub(host: str, data: str) -> None:
-    """A consistent copy of the hub's databases, made with SQLite's backup while it runs.
-    The copy on the hub is removed even if fetching it fails."""
+    """A consistent copy of the hub's databases, made with SQLite's backup while it runs, and
+    its config. The copy on the hub is removed even if fetching it fails."""
     (DEV / "data").mkdir(parents=True, exist_ok=True)
     for name in ("app.db", "energy.db"):
         snap = f"{data}/dev-copy-{name}"
         inside = f"python -c {shlex.quote(SNAP)} /data/{name} /data/dev-copy-{name}"
         try:
             run(["ssh", host, f"cd ~/wattsitter && docker compose exec -T jobs {inside}"])
+            for side in ("-wal", "-shm"):  # an old copy's journal must not meet the new file
+                (DEV / "data" / f"{name}{side}").unlink(missing_ok=True)
             run(["scp", "-q", f"{host}:{snap}", str(DEV / "data" / name)])
         finally:
             run(["ssh", host, f"rm -f {shlex.quote(snap)}"])
         print(f"Copied {name} from {host}.")
+    run(["scp", "-q", f"{host}:wattsitter/config.toml", str(DEV / "hub-config.toml")])
+    print(f"Copied config.toml from {host}.")
+
+
+def source_config() -> Path:
+    """The hub's config when there is a copy of it, so the devices match the hub; else the
+    Mac's own config.toml."""
+    hub = DEV / "hub-config.toml"
+    return hub if hub.exists() else ROOT / "config.toml"
 
 
 def plug_names(source: Path) -> list[str]:
@@ -147,14 +158,16 @@ def main() -> None:
         copy_from_hub(args.from_hub, args.hub_data)
     if not (DEV / "data" / "app.db").exists():
         sys.exit("No data yet. Run with --from-hub edge-hub first.")
+    source = source_config()
+    print(f"Config: {source.relative_to(ROOT)}")
     fakes = {}
-    for n, plug in enumerate(plug_names(ROOT / "config.toml")):
+    for n, plug in enumerate(plug_names(source)):
         fake = FakePlug(power_w=5.0, mac=f"DE:VE:00:00:00:{n:02X}")
         fake.relay_on = True
         fake_timers(fake, plug, DEV / "data")
         fake.start()
         fakes[plug] = fake.ip
-    cfg = dev_config(ROOT / "config.toml", fakes, args.write, DEV / "config.toml", args.goal)
+    cfg = dev_config(source, fakes, args.write, DEV / "config.toml", args.goal)
     if args.goal is not None:  # the inbox shows what the daily goal job keeps: work it out once now
         once = {**os.environ, "WATTSITTER_CONFIG": str(cfg), "WATTSITTER_DATA": str(DEV / "data")}
         subprocess.run([sys.executable, "-c", GOAL_ONCE], check=True, env=once)

@@ -258,30 +258,36 @@ def test_quiet_hours_read_and_written_as_words():
 
 def test_settings_have_defaults_that_change_nothing(db):
     assert prefs.quiet_hours(db, site_id=1) == owner.NIGHT
-    assert prefs.pushes(db, site_id=1) == {"ask": True, "alert": True, "note": True}
+    assert prefs.ntfy(db, site_id=1)
+    assert prefs.pushes(db, site_id=1) == {
+        "ask": True,
+        "alert": True,
+        "plan": True,
+        "note": False,
+    }  # notes stay in the app until on
     assert prefs.shadow_until(db, site_id=1) is None
     assert prefs.goal_kg(db, site_id=1) is None
 
 
 def test_settings_are_saved_and_read_back(db):
     prefs.set_quiet(db, site_id=1, hours=Quiet(time(22, 0), time(6, 0)))
-    prefs.set_push(db, site_id=1, kind="note", on=False)
+    prefs.set_push(db, site_id=1, kind="note", on=True)
     prefs.set_shadow_until(db, site_id=1, day=date(2026, 12, 7))
     prefs.set_goal_kg(db, site_id=1, kg=58.0)
     assert prefs.quiet_hours(db, site_id=1) == Quiet(time(22, 0), time(6, 0))
-    assert prefs.pushes(db, site_id=1)["note"] is False
+    assert prefs.pushes(db, site_id=1)["note"] is True
     assert prefs.shadow_until(db, site_id=1) == date(2026, 12, 7)
     assert prefs.goal_kg(db, site_id=1) == 58.0
     prefs.set_shadow_until(db, site_id=1, day=None)
     assert prefs.shadow_until(db, site_id=1) is None
 
 
-def test_a_plan_pushes_with_outages_and_a_bad_kind_is_refused(db):
+def test_a_plan_has_its_own_switch_and_a_bad_kind_is_refused(db):
     prefs.set_push(db, site_id=1, kind="alert", on=False)
-    assert not prefs.push_on(db, site_id=1, kind="plan")
-    assert prefs.push_on(db, site_id=1, kind="ask")
+    assert prefs.push_on(db, site_id=1, kind="plan")
+    assert not prefs.push_on(db, site_id=1, kind="alert")
     with pytest.raises(ValueError, match="push kind"):
-        prefs.set_push(db, site_id=1, kind="plan", on=True)
+        prefs.set_push(db, site_id=1, kind="all", on=True)
 
 
 def test_a_broken_stored_value_falls_back_to_the_default(db):

@@ -1,82 +1,94 @@
 {% extends "base.html" %}
+{% block body_class %}wide-page full-page{% endblock %}
+{% from "_agent.html" import agent %}
 {#- Settings (Min-Settings, S6b): what the owner changes in the app, then what config.toml
     sets, each with a lock: the app shows it but cannot change it (ADR-011). -#}
-{% macro lock() %}<span class="lock">{{ icon("lock", "i i-xs") }}config</span>{% endmacro %}
+{% macro ic(name) %}<span class="sic">{{ icon(name) }}</span>{% endmacro %}
+{% macro lock() %}<span class="lock">{{ icon("lock", "i i-sm", "set in config.toml") }}</span>{% endmacro %}
 {% macro switch(name, on, label, action, tok, field="on", extra={}) -%}
 <form method="post" action="{{ action }}"><input type="hidden" name="tok" value="{{ tok }}">{% for k, v in extra.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<input type="hidden" name="{{ field }}" value="{{ 'off' if on else 'on' }}"><button class="switch" role="switch" aria-checked="{{ 'true' if on else 'false' }}" aria-label="{{ label }}"><span class="track"><span class="knob"></span></span></button></form>
 {%- endmacro %}
 {% block main %}
 <div class="devices settings">
-<a class="btn btn-quiet back" href="/setup" data-back><span aria-hidden="true">‹</span> Back</a>
+<a class="back" href="/setup" data-back><span aria-hidden="true">‹</span> Back</a>
 <h1>Settings</h1>
 {% if said %}<div class="card said" role="status">{{ said }}</div>{% endif %}
-
+<div class="scols">
+<div class="scol">
 <p class="grp">Agents</p>
 <div class="rows">
-  <div class="row set">
-    <span class="main">Watch-only mode is {{ "on" if shadow else "off" }}
-      <span class="caption">{% if shadow %}Ask, never switch. {{ until | ends }}{% else %}A tap on Off switches {% if writable %}{{ writable | join(", ") }}{% else %}no device yet{% endif %}. Others stay advice only.{% endif %}</span>
-      {% if not writable %}<span class="caption">To let a tap switch a device, set its access to write in config.toml.</span>{% endif %}
-      {% if shadow and not login %}<span class="caption">To turn it off, set a login in .env first: WATTSITTER_PASSWORD or WATTSITTER_TAILSCALE_USER.</span>{% endif %}
-    </span>
+  <div class="row set">{{ ic("eye") }}
+    <span class="main">Watch-only mode{% if shadow and not login %}<span class="caption">To turn it off, set a login in .env first: WATTSITTER_PASSWORD or WATTSITTER_TAILSCALE_USER.</span>{% endif %}</span>
     {% if not (shadow and not login) %}{{ switch("shadow", shadow, "Watch-only mode", "/shadow", tok) }}{% endif %}
   </div>
   {% if shadow and login %}
-  <form class="row set wide" method="post" action="/shadow/until">
+  <form class="row set wide sub" method="post" action="/shadow/until">
     <input type="hidden" name="tok" value="{{ tok }}">
     <label class="main" for="until">Ends on<span class="caption">Off at midnight that day. {% if until %}Clear the date: stays on.{% else %}Not set yet: it stays on until you Save a day.{% endif %}</span></label>
     <input class="input" id="until" type="date" name="until" value="{{ (until or tomorrow).isoformat() }}" min="{{ tomorrow.isoformat() }}">
     <button class="btn btn-secondary">Save</button>
   </form>
   {% endif %}
-  <form class="row set wide" method="post" action="/settings/quiet">
+  <div class="row set">{{ ic("moon") }}
+    <span class="main">No notifications between{% if not quiet.on %}<span class="caption">Off: notifications at any time.</span>{% endif %}</span>
+    {{ switch("quiet", quiet.on, "No notifications between", "/settings/quiet/on", set_tok) }}
+  </div>
+  {% if quiet.on %}
+  <form class="row set wide sub hush" method="post" action="/settings/quiet">
     <input type="hidden" name="tok" value="{{ set_tok }}">
-    <span class="main">Quiet hours<span class="caption">No sound. Small night questions wait until it ends.</span></span>
-    <span class="times"><input class="input" type="time" name="start" value="{{ quiet.start.strftime('%H:%M') }}" aria-label="Quiet from"><span>to</span><input class="input" type="time" name="end" value="{{ quiet.end.strftime('%H:%M') }}" aria-label="Quiet until"></span>
+    <span class="times"><input class="input" type="time" name="start" value="{{ quiet.start.strftime('%H:%M') }}" aria-label="Quiet from"><span>and</span><input class="input" type="time" name="end" value="{{ quiet.end.strftime('%H:%M') }}" aria-label="Quiet until"></span>
     <button class="btn btn-secondary">Save</button>
   </form>
-  <div class="row set"><span class="main">Most Wattsitter may do<span class="caption">Set per device in config.toml. Lower it on a device's page.</span></span>{{ lock() }}</div>
+  {% endif %}
+  <a class="row set link" href="/setup">{{ ic("shield") }}<span class="main">Most Wattsitter may do<span class="caption">Lower it on each device's page</span></span>{{ lock() }}<span class="chev" aria-hidden="true">›</span></a>
 </div>
 
-<p class="grp">Phone pushes</p>
+<p class="grp">Notifications</p>
 <div class="rows">
+  <div class="row set">{{ ic("bell") }}<span class="main">ntfy<span class="caption">{% if ntfy %}Sends notifications to your phone.{% else %}Off: notifications stay in the app only.{% endif %}</span></span>{{ switch("ntfy", ntfy, "Send notifications with ntfy", "/settings/ntfy", set_tok) }}</div>
+  {% if ntfy %}
   <form class="row set" method="post" action="/settings/phone">
     <input type="hidden" name="tok" value="{{ set_tok }}">
-    <span class="main">Your phone<span class="caption">{% if phone_kind == "android" %}Each push shows its agent's animal as its picture.{% else %}Each push starts with its agent's animal: 🦉 🐿️ 🦜 🐢.{% endif %}</span></span>
+    {{ ic("phone") }}<span class="main">Your phone<span class="caption">{% if phone_kind == "android" %}Each agent's animal is the icon.{% else %}Animal emoji in the title: iPhone allows no custom icon.{% endif %}</span></span>
     <span class="seg" role="group" aria-label="Your phone">{% for k, label in phones.items() %}<button name="kind" value="{{ k }}" aria-pressed="{{ 'true' if k == phone_kind else 'false' }}">{{ label }}</button>{% endfor %}</span>
   </form>
   {% for kind, label in labels.items() %}
-  <div class="row set"><span class="main">{{ label }}{% if kind == "note" %}<span class="caption">Once a day at 21:00, quiet</span>{% endif %}</span>{{ switch(kind, pushes[kind], "Push " ~ label, "/settings/push", set_tok, extra={"kind": kind}) }}</div>
+  <div class="row set"><span class="who-ic">{{ agent(senders[kind], 28) }}</span><span class="main">{{ label }}{% if kind == "note" %}<span class="caption">Once a day at 21:00. They show its work and ask nothing.</span>{% endif %}</span>{{ switch(kind, pushes[kind], "Push " ~ label, "/settings/push", set_tok, extra={"kind": kind}) }}</div>
   {% endfor %}
   <form class="row set" method="post" action="/settings/test">
     <input type="hidden" name="tok" value="{{ set_tok }}">
-    <span class="main">Send a test{% if not phone %}<span class="caption">Set WATTSITTER_HUB in .env to get pushes.</span>{% endif %}</span>
+    {{ ic("check") }}<span class="main">Send a test{% if not phone %}<span class="caption">Set WATTSITTER_HUB in .env to get pushes.</span>{% endif %}</span>
     <button class="btn btn-secondary">{{ icon("phone", "i i-sm") }}Test</button>
   </form>
+  {% endif %}
+</div>
 </div>
 
+<div class="scol">
 <p class="grp">Goal and rates</p>
 <div class="rows">
   {% if carbon %}
   <form class="row set" method="post" action="/settings/goal">
     <input type="hidden" name="tok" value="{{ set_tok }}">
-    <label class="main" for="kg">Monthly goal<span class="caption">kg CO2e{% if not goal %}. Not set{% endif %}</span></label>
+    {{ ic("goal") }}<label class="main" for="kg">Monthly goal<span class="caption">kg CO2e{% if not goal %}. Not set{% endif %}</span></label>
     <input class="input num kg" id="kg" type="number" name="kg" value="{{ '%g' | format(goal.month_kg) if goal else '' }}" min="1" max="10000" step="any">
     <button class="btn btn-secondary">Save</button>
   </form>
   {% else %}
-  <div class="row set"><span class="main">Monthly goal<span class="caption">Needs [carbon] in config.toml: a goal is in kg CO2e.</span></span>{{ lock() }}</div>
+  <div class="row set">{{ ic("goal") }}<span class="main">Monthly goal<span class="caption">Needs [carbon] in config.toml: a goal is in kg CO2e.</span></span>{{ lock() }}</div>
   {% endif %}
-  <div class="row set"><span class="main">Electricity price<span class="caption">per kWh</span></span><b class="num">{% if lkr %}LKR {{ "%.2f" | format(lkr) }}{% else %}Not set{% endif %}</b>{{ lock() }}</div>
-  <div class="row set"><span class="main">Grid carbon<span class="caption">kg CO2e per kWh</span></span><b class="num">{% if kg %}{{ "%g" | format(kg) }}{% else %}Not set{% endif %}</b>{{ lock() }}</div>
-  <div class="row set"><span class="main">AI spend limit<span class="caption">a month</span></span><b class="num">${{ "%.2f" | format(month_usd) }}</b>{{ lock() }}</div>
+  <div class="row set">{{ ic("coins") }}<span class="main">Electricity price<span class="caption">per kWh</span></span><b class="num">{% if lkr %}LKR {{ "%.2f" | format(lkr) }}{% else %}Not set{% endif %}</b>{{ lock() }}</div>
+  <div class="row set">{{ ic("leaf") }}<span class="main">Grid carbon<span class="caption">kg CO2e per kWh</span></span><b class="num">{% if kg %}{{ "%g" | format(kg) }}{% else %}Not set{% endif %}</b>{{ lock() }}</div>
+  <div class="row set">{{ ic("ask") }}<span class="main">AI spend limit<span class="caption">a month</span></span><b class="num">${{ "%.2f" | format(month_usd) }}</b>{{ lock() }}</div>
 </div>
-<p class="caption">Items marked config are set in config.toml on the hub. The app can show them but not change them.</p>
+<p class="caption lock-note">{{ icon("lock", "i i-xs") }}Items with a lock can't be changed here. Update config.toml on the hub.</p>
 
 <p class="grp">You</p>
 <div class="rows">
-  <div class="row set"><span class="main">Signed in<span class="caption">{{ who[0] }}</span>{% if short %}<span class="caption warn">Your password is under 12 characters, so it is easy to guess. Set a longer one in .env (openssl rand -base64 18 makes one).</span>{% endif %}</span>{% if who[1] %}<form method="post" action="/logout"><input type="hidden" name="tok" value="{{ out_tok }}"><button class="btn btn-secondary">Sign out</button></form>{% endif %}</div>
-  <div class="row set"><span class="main">Version<span class="caption">Wattsitter {{ version }} · {{ up }}</span></span></div>
+  <div class="row set">{{ ic("user") }}<span class="main">Signed in<span class="caption">{{ who[0] }}</span>{% if short %}<span class="caption warn">Your password is under 12 characters, so it is easy to guess. Set a longer one in .env (openssl rand -base64 18 makes one).</span>{% endif %}</span>{% if who[1] %}<form method="post" action="/logout"><input type="hidden" name="tok" value="{{ out_tok }}"><button class="btn btn-secondary">Sign out</button></form>{% endif %}</div>
+  <div class="row set">{{ ic("info") }}<span class="main">Version<span class="caption">Wattsitter {{ version }} · {{ up }}</span></span></div>
+</div>
+</div>
 </div>
 </div>
 {% endblock %}
