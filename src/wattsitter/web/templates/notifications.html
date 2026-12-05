@@ -2,15 +2,18 @@
 {% from "_agent.html" import agent %}
 {#- Notifications (Min-Notify, S6b): every notice, Today and Earlier, newest first. A dot marks
     unread; the bell counts the same rows. An open question has its choices right here. -#}
+{% macro head(words, first) -%}
+<div class="grp-row"><p class="grp">{{ words }}</p>{% if first and unread %}<form method="post" action="/notifications/read"><input type="hidden" name="tok" value="{{ tok }}"><button class="btn btn-quiet">Mark all read</button></form>{% endif %}</div>
+{%- endmacro %}
 {% macro rows(items) -%}
 <div class="card notices">
   {% for n in items %}<div class="notice{% if n.look %} kind-{{ n.look }}{% endif %}">
     {% if n.unread %}<span class="dot" aria-label="Unread"></span>{% else %}<span class="dot-gap"></span>{% endif %}
     {% if n.icon %}<span class="ic">{{ icon(n.icon) }}<span class="agent-badge">{{ agent(n.agent, 15) }}</span></span>{% else %}<span class="ic who">{{ agent(n.agent, 36) }}</span>{% endif %}
     <span class="main">
-      <a class="ttl" href="{{ n.href }}"><b>{{ n.title }}</b></a>
+      <span class="ttl-row"><a class="ttl" href="{{ n.href }}"><b>{{ n.title }}</b></a>
+        <span class="caption when">{{ n.at }}{% if n.via[0] != "closed" %}<span class="via" role="img" aria-label="{{ n.via[1] }}" title="{{ n.via[1] }}">{% if n.via[0] == "phone" %}{{ icon("phone", "i i-xs") }}{{ icon("bell", "i i-xs") }}{% elif n.via[0] == "later" %}{{ icon("clock", "i i-xs") }}{{ n.via[1][-5:] }}{% else %}{{ icon("bell", "i i-xs") }}{% endif %}</span>{% endif %}</span></span>
       <span class="caption">{{ n.text }}</span>
-      <span class="caption when">{{ n.at }} ·{% if n.via == "sent to phone" %}{{ icon("phone", "i i-xs") }}{% endif %} {{ n.via }}</span>
       {% if n.choices %}<span class="actions">{% for c in n.choices %}<form method="post" action="{{ c.url }}"><button class="btn {{ 'btn-primary' if c.primary else 'btn-secondary' }}">{{ icon(c.icon) }}<span>{{ c.label }}</span></button></form>{% endfor %}</span>{% endif %}
       {% if n.picked %}<span class="caption">{{ n.picked }}</span>{% endif %}
     </span>
@@ -20,22 +23,24 @@
 {% block main %}
 <div class="notify">
 <a class="back" href="/" data-back><span aria-hidden="true">‹</span> Back</a>
-<div class="title-row"><h1>Notifications</h1>{% if unread %}<form method="post" action="/notifications/read"><input type="hidden" name="tok" value="{{ tok }}"><button class="btn btn-quiet">Mark all read</button></form>{% endif %}</div>
+<div class="title-row"><h1>Notifications</h1><a class="manage" href="/settings">{{ icon("settings", "i i-sm") }}Manage</a></div>
 <nav class="filters" aria-label="Show">
-  {% for k, label in filters.items() %}<a class="filter" href="/notifications?show={{ k }}"{% if k == show %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+  {% for k, label in filters.items() %}<a class="filter" href="/notifications?show={{ k }}"{% if k == show %} aria-current="true"{% endif %}>{% if k in chip_agent %}{{ agent(chip_agent[k], 16, false) }}{% endif %}{{ label }}</a>{% endfor %}
 </nav>
+{% if today and earlier %}<div class="scols"><div class="scol">{% endif %}
 {% if today %}
 {% set new = today | selectattr("unread") | list | length %}
-<p class="grp">Today{% if new %} · {{ new }} new{% endif %}</p>
+{{ head("Today" ~ (" · " ~ new ~ " new" if new else ""), true) }}
 {{ rows(today) }}
 {% endif %}
+{% if today and earlier %}</div><div class="scol">{% endif %}
 {% if earlier %}
-<p class="grp">Earlier</p>
+{{ head("Earlier", not today) }}
 {{ rows(earlier) }}
 {% endif %}
+{% if today and earlier %}</div></div>{% endif %}
 {% if not today and not earlier %}
 <div class="card empty"><span class="caption">Nothing here yet.</span></div>
 {% endif %}
-<p class="caption">Every phone push also shows here. Opening it on your phone marks it read here too. Which kinds reach your phone: <a href="/settings">Settings</a>.</p>
 </div>
 {% endblock %}

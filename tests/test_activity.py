@@ -163,7 +163,7 @@ def test_the_summary_card(client):  # noqa: F811
     assert ">Mon 2 Nov<" in page  # L2: the dates in words
     assert 'data-stat="runs"><span class="caption">runs</span><b class="num">3</b>' in page
     assert 'data-stat="calls"><span class="caption">AI calls</span><b class="num">4</b>' in page
-    assert "33.9 k ↑ · 1.3 k ↓" in page
+    assert "33.9 k ↑ · 1.3 k ↓" in page  # flat() reads the no-break spaces as spaces
     assert 'data-stat="time"><span class="caption">time p50</span><b class="num">4 s</b>' in page
     assert ">p95 22 s<" in page
     keys = ("runs", "cost", "calls", "tokens", "errors", "offline", "time")

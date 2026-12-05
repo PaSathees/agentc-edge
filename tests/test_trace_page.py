@@ -82,6 +82,20 @@ def test_a_step_shows_its_json_laid_out_and_coloured(client):  # noqa: F811
     assert '<pre class="code prose">Desk 2: lamp</pre>' in page
 
 
+def test_every_step_has_its_card_and_the_chosen_one_is_marked(client):  # noqa: F811
+    """A desktop scrolls through them all beside the steps (steps.js); a phone shows the
+    chosen one. Each step link still opens ?step=N, so it works with no script too."""
+    c, db, _ = client
+    housemate_run(db)
+    page = flat(c.get("/activity/runs/event:1?step=3").text)
+    ids = [f'<div class="step-detail{" picked" if n == 3 else ""}" id="step-{n}">'
+           for n in range(1, 7)]  # fmt: skip
+    assert all(i in page for i in ids) and page.count('class="step-detail') == 6
+    assert [page.index(i) for i in ids] == sorted(page.index(i) for i in ids)  # in order
+    assert 'href="?step=5"' in page and '<script src="/static/steps.js' in page
+    assert "Nothing kept for this step." not in page  # each of these steps kept something
+
+
 def test_a_run_from_before_s6_shows_its_ai_steps_as_before(client):  # noqa: F811
     c, db, _ = client
     call(db, NOW - timedelta(minutes=5), "ask:1:0", agent="assistant")

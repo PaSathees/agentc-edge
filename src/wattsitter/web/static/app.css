@@ -532,6 +532,20 @@ pre.code .n, pre.code .b { color: var(--code-num); }
 .step-row[aria-current="true"] .track { background: var(--surface); }
 .step-row .bar { position: absolute; top: 0; bottom: 0; min-width: 4px; border-radius: 6px; }
 .step-row .took { width: 56px; flex: none; text-align: right; }
+/* every step's card: a phone shows only the chosen one; a desktop shows them all beside the
+   steps, which stay in view as the cards scroll (steps.js) */
+.step-detail { display: flex; flex-direction: column; gap: 12px; scroll-margin-top: 16px; }
+.step-detail + .step-detail { margin-top: 12px; }
+@media (max-width: 1023px) { .step-detail:not(.picked) { display: none; } }
+/* a phone with the script: each card opens under its step (its name is the row above) */
+.steps .step-detail { display: none; margin: 4px 0 10px; }
+.steps .step-detail.open { display: flex; }
+.steps .step-detail > .grp { display: none; }
+.steps .step-detail > .card { background: var(--surface-sunk); }
+@media (min-width: 1024px) {
+  .trace .scols > .scol:first-child { position: sticky; top: 16px;
+    max-height: calc(100vh - 32px); overflow-y: auto; }
+}
 .bar.model, .key.model { background: var(--trace-model); }
 .bar.tool, .key.tool { background: repeating-linear-gradient(135deg, var(--trace-tool) 0 4px,
   var(--kind-desk-tint) 4px 7px); }
@@ -643,7 +657,6 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 .notify .title-row { align-items: center; padding-right: var(--top-icons); }  /* the bell sits top right */
 .notify .title-row form, .notify .title-row .btn { margin: 0; }
 .notify .grp { margin: 4px 0 0 !important; }
-.notify > .caption { margin: 0; color: var(--ink-muted); }
 .notices { display: flex; flex-direction: column; gap: 0; margin: 0; padding: 0 16px 0 10px;
   border-radius: 20px; }
 .notice { display: flex; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); }
@@ -661,7 +674,18 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 .notice .ttl { color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
 .notice .ttl b { font-weight: 600; }
 .notice .main > .caption { color: var(--ink-muted); overflow-wrap: anywhere; }
-.notice .when { display: inline-flex; align-items: center; gap: 3px; }
+.notice .when { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
+  white-space: nowrap; }
+/* NO3: the title, and on its right the time and where it went as icons */
+.notice .ttl-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.notice .via { display: inline-flex; align-items: center; gap: 2px; }
+.notify .title-row { justify-content: flex-start; gap: 12px; }
+@media (max-width: 1023px) { .notify .title-row { padding-right: 0; } }  /* icons sit above */
+.notify .grp-row { height: 36px; }  /* both columns' headings line up, with or without the button */
+.notify .grp-row form, .notify .grp-row .btn { margin: 0; }
+.notify .manage { display: inline-flex; align-items: center; gap: 4px; font-size: 14px;
+  color: var(--green); text-decoration: none; margin-right: 8px; }
+.filter { gap: 6px; }  /* NO2: room for the animal */
 .notice .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .notice .actions form { margin: 0; }
 .notice .actions .btn { margin: 0; min-height: 40px; padding: 0 14px; }
@@ -689,6 +713,7 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
   color: var(--ink-muted); }
 .settings .row.set.sub { padding-left: 40px; border-top: 0; padding-top: 0; }
 .settings .row.set.sub.hush { padding-left: 0; }  /* two times need the whole width on a phone */
+/* two columns on a desktop (Settings, Logs, a run, Notifications); one on a phone */
 .scols, .scol { display: contents; }
 @media (min-width: 1024px) {
   .scols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; align-items: start; }
@@ -702,8 +727,7 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 .wide-only { display: none !important; }
 .spark path { vector-effect: non-scaling-stroke; }
 @media (min-width: 768px) {
-  .wide-page main { max-width: 1240px; }
-  .full-page main { max-width: none; }  /* Patterns, Devices: the whole width */
+  main { max-width: none; }  /* every page uses the whole width (UI review); a phone is unchanged */
   .wide-only { display: revert !important; }
   .narrow-only { display: none !important; }
   .dash { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
@@ -875,7 +899,8 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 /* F8: on a desktop the chat bar's icons sit over the 720 px talk column, not at the
    window's edges */
 @media (min-width: 768px) {
-  header.topbar { width: 100%; max-width: 752px; margin: 0 auto; box-sizing: border-box; }
+  header.topbar { width: 100%; box-sizing: border-box; }
+  footer.msgbar form, .listening-note, .recent { max-width: none; }  /* the whole width too */
 }
 
 /* F11: Home tells the story. The goal says how far over or under; What Wattsitter did and

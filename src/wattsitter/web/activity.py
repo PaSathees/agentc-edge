@@ -590,6 +590,8 @@ def _summary(act: Activity, start: datetime, now: datetime, zone: ZoneInfo, peri
     times = [r.ms for r in act.runs]
     p50, p95 = percentile(times, 50), percentile(times, 95)
     tin, tout = sum(c.tokens_in for c in act.calls), sum(c.tokens_out for c in act.calls)
+    io = f"{short(tin)} ↑ · {short(tout)} ↓".replace(" ", "\u00a0").replace("\u00a0·\u00a0", " · ")
+    # each count, its unit and its arrow stay together; only the dot may break the line
     outs = act.outages
     return {
         "usd": money(sum(c.usd for c in act.calls)), "bars": _bars(act.calls, start, now, zone,
@@ -598,7 +600,7 @@ def _summary(act: Activity, start: datetime, now: datetime, zone: ZoneInfo, peri
         "stats": [("runs", "runs", str(len(act.runs)), ""),
                   ("cost", "cost", money(sum(c.usd for c in act.calls)), ""),
                   ("calls", "AI calls", str(len(act.calls)), ""),
-                  ("tokens", "tokens", short(tin + tout), f"{short(tin)} ↑ · {short(tout)} ↓"),
+                  ("tokens", "tokens", short(tin + tout), io),
                   ("errors", "errors", str(sum(not c.ok for c in act.calls)), "failed calls"),
                   ("offline", "offline", length(offline(outs, start, now)),
                    f"{len(outs)} outage{'' if len(outs) == 1 else 's'}"),

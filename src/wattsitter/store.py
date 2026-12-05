@@ -921,6 +921,13 @@ def audit_since(
     return [json.loads(d) for (d,) in rows]
 
 
+def audited(db: sqlite3.Connection, *, action: str, ref: str) -> bool:
+    """Is there an audit row of this action about this ref? (Why a question closed: a
+    question's ref holds its id, so it names one site's row.)"""
+    sql = "SELECT 1 FROM audit WHERE action = ? AND ref = ? LIMIT 1"
+    return db.execute(sql, (action, ref)).fetchone() is not None
+
+
 def notes_since(
     db: sqlite3.Connection, *, site_id: int, since: datetime
 ) -> list[tuple[datetime, str | None, str, str, str | None, str]]:

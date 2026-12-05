@@ -7,6 +7,8 @@
 <div class="activity">
 <div class="title-row"><h1>Logs</h1></div>
 
+<div class="scols">
+<div class="scol">
 <nav class="seg period" aria-label="Period">
   {% for k, label in periods.items() %}<a href="/activity?period={{ k }}&amp;show={{ show | urlencode }}"{% if k == period %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
 </nav>
@@ -44,6 +46,8 @@
 </section>
 {% endif %}
 
+</div>
+<div class="scol">
 <nav class="filters" aria-label="Show">
   {% for k, label in filters %}<a class="filter" href="/activity?period={{ period }}&amp;show={{ k | urlencode }}"{% if k == show %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
 </nav>
@@ -57,5 +61,7 @@
 <div class="card empty"><span class="caption">{{ "No runs match." if any_runs else "No runs yet." }}</span></div>
 {% endfor %}
 {% if cut %}<p class="caption">The newest {{ most }} of {{ cut }} runs.</p>{% endif %}
+</div>
+</div>
 </div>
 {% endblock %}
