@@ -18,11 +18,25 @@ from wattsitter import __version__, config, goal, limits, notify, prefs, reading
 from wattsitter.config import Config
 from wattsitter.notify import NotSent
 from wattsitter.owner import Quiet
-from wattsitter.web.deps import STARTED, Cfg, Db, Now, Raw, Say, Secret, Shell, Tok, pages
+from wattsitter.web.deps import (
+    NEEDS_LOGIN,
+    STARTED,
+    Cfg,
+    Db,
+    Field,
+    Now,
+    OnOff,
+    Raw,
+    Say,
+    Secret,
+    Shell,
+    Tok,
+    pages,
+    require,
+)
 from wattsitter.web.login import LONG_ENOUGH, Owner, Ways, signed_in
 
 router = APIRouter(dependencies=[Owner])
-Field = Annotated[str, Form()]
 YEAR = timedelta(days=366)  # watch-only mode ends within a year
 SAID = {"sent": "Sent. Check your phone.", "nohub": "Not sent: set WATTSITTER_HUB in .env first.",
         "down": "Not sent: ntfy did not take it. Is it running on the hub?"}  # fmt: skip
@@ -79,18 +93,13 @@ def _today(cfg: Config, now: datetime) -> date:
     return now.astimezone(ZoneInfo(cfg.tz)).date()
 
 
-def _form(key: str, tok: str) -> None:
-    if not notify.valid(key, tok, "settings"):
-        raise HTTPException(403, "Not a form from this hub")
-
-
 def _back(said: str = "") -> RedirectResponse:
     return RedirectResponse(f"/settings?said={said}" if said else "/settings", status_code=303)
 
 
 @router.post("/settings/quiet")
 def quiet(start: Field, end: Field, tok: Tok, key: Secret, data: Db) -> RedirectResponse:
-    _form(key, tok)
+    require(key, tok, "settings")
     try:
         hours = Quiet.parse(f"{start}-{end}")
     except ValueError as err:
@@ -101,32 +110,28 @@ def quiet(start: Field, end: Field, tok: Tok, key: Secret, data: Db) -> Redirect
 
 
 @router.post("/settings/quiet/on")
-def quiet_on(on: Field, tok: Tok, key: Secret, data: Db) -> RedirectResponse:
+def quiet_on(on: OnOff, tok: Tok, key: Secret, data: Db) -> RedirectResponse:
     """Quiet hours on or off. Off: notifications at any time; the times stay for later."""
-    _form(key, tok)
-    if on not in ("on", "off"):
-        raise HTTPException(422, "on or off")
+    require(key, tok, "settings")
     db, site = data
     prefs.set_quiet_on(db, site_id=site, on=on == "on")
     return _back()
 
 
 @router.post("/settings/push")
-def push(kind: Field, on: Field, tok: Tok, key: Secret, data: Db) -> RedirectResponse:
-    _form(key, tok)
-    if kind not in prefs.PUSHES or on not in ("on", "off"):
-        raise HTTPException(422, f"A kind ({', '.join(prefs.PUSHES)}) and on or off")
+def push(kind: Field, on: OnOff, tok: Tok, key: Secret, data: Db) -> RedirectResponse:
+    require(key, tok, "settings")
+    if kind not in prefs.PUSHES:
+        raise HTTPException(422, f"A kind: {', '.join(prefs.PUSHES)}")
     db, site = data
     prefs.set_push(db, site_id=site, kind=kind, on=on == "on")
     return _back()
 
 
 @router.post("/settings/ntfy")
-def ntfy(on: Field, tok: Tok, key: Secret, data: Db) -> RedirectResponse:
+def ntfy(on: OnOff, tok: Tok, key: Secret, data: Db) -> RedirectResponse:
     """S4: ntfy on or off. Off keeps every notice in the app only."""
-    _form(key, tok)
-    if on not in ("on", "off"):
-        raise HTTPException(422, "on or off")
+    require(key, tok, "settings")
     db, site = data
     prefs.set_ntfy(db, site_id=site, on=on == "on")
     return _back()
@@ -135,7 +140,7 @@ def ntfy(on: Field, tok: Tok, key: Secret, data: Db) -> RedirectResponse:
 @router.post("/settings/phone")
 def set_phone(kind: Field, tok: Tok, key: Secret, data: Db) -> RedirectResponse:
     """The owner's phone: how a push shows its agent (an emoji or a picture)."""
-    _form(key, tok)
+    require(key, tok, "settings")
     if kind not in prefs.PHONES:
         raise HTTPException(422, f"A phone: {', '.join(prefs.PHONES)}")
     db, site = data
@@ -146,7 +151,7 @@ def set_phone(kind: Field, tok: Tok, key: Secret, data: Db) -> RedirectResponse:
 @router.post("/settings/test")
 def test_push(tok: Tok, key: Secret, cfg: Cfg, say: Say, now: Now) -> RedirectResponse:
     """The same message as `wattsitter ping`: a test push from the hub, with a tap test."""
-    _form(key, tok)
+    require(key, tok, "settings")
     if say is None:
         return _back("nohub")
     hub = cfg.owner.inbox_url if cfg.owner else ""
@@ -160,7 +165,7 @@ def test_push(tok: Tok, key: Secret, cfg: Cfg, say: Say, now: Now) -> RedirectRe
 @router.post("/settings/goal")
 def set_goal(kg: Field, tok: Tok, key: Secret, raw: Raw, now: Now, data: Db) -> RedirectResponse:
     """The monthly goal in kg CO2e; the month's status is worked out again for it."""
-    _form(key, tok)
+    require(key, tok, "settings")
     if not raw.factor:
         raise HTTPException(409, "A goal is in kg CO2e: set [carbon] in config.toml first.")
     try:
@@ -184,16 +189,27 @@ def set_goal(kg: Field, tok: Tok, key: Secret, raw: Raw, now: Now, data: Db) -> 
     return _back()
 
 
+@router.post("/shadow")
+def shadow(on: OnOff, tok: Tok, key: Secret, now: Now, ways: Ways, data: Db) -> RedirectResponse:
+    """Watch-only mode on or off. Off needs a login first: else anyone who can open the page
+    could switch plugs."""
+    require(key, tok, "shadow")
+    if on == "off" and not ways.set:
+        raise HTTPException(409, NEEDS_LOGIN)
+    db, site = data
+    store.set_shadow(db, site_id=site, on=on == "on", now=now)
+    prefs.set_shadow_until(db, site_id=site, day=None)  # an end date belongs to one stretch
+    return _back()
+
+
 @router.post("/shadow/until")
 def shadow_until(tok: Tok, key: Secret, cfg: Cfg, now: Now, ways: Ways, data: Db,
                  until: Annotated[str, Form()] = "") -> RedirectResponse:  # fmt: skip
     """The day watch-only mode ends ("" clears it). Ending it lets taps switch devices, so it
     needs a login, as turning it off does."""
-    if not notify.valid(key, tok, "shadow"):
-        raise HTTPException(403, "Not a form from this hub")
+    require(key, tok, "shadow")
     if not ways.set:
-        raise HTTPException(409, "Set a login in .env first: WATTSITTER_PASSWORD or"
-                            " WATTSITTER_TAILSCALE_USER.")  # fmt: skip
+        raise HTTPException(409, NEEDS_LOGIN)
     day = None
     if until:
         try:

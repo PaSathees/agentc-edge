@@ -37,8 +37,8 @@ def test_a_note_from_yesterday_says_yesterday(client):
 def test_settings_has_a_gear_beside_the_bell(client):
     c, _, _ = client
     page = flat(c.get("/").text)
-    assert '<a class="gear" href="/settings" aria-label="Settings"' in page
-    assert 'class="gear" href="/settings" aria-label="Settings" aria-current="page"' in flat(
+    assert '<a class="top-ic gear" href="/settings" aria-label="Settings"' in page
+    assert 'class="top-ic gear" href="/settings" aria-label="Settings" aria-current="page"' in flat(
         c.get("/settings").text
     )
 

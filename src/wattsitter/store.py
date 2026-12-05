@@ -293,6 +293,11 @@ CREATE TABLE IF NOT EXISTS settings (
 """
 
 
+def _utc(at: datetime) -> str:
+    """A time as stored: ISO 8601 in UTC."""
+    return at.astimezone(UTC).isoformat()
+
+
 def open_app(path: str | Path) -> sqlite3.Connection:
     """Open app.db as it is, with no schema change: for each web request."""
     db = sqlite3.connect(path)
@@ -421,6 +426,13 @@ def plug_macs(db: sqlite3.Connection, *, site_id: int) -> dict[str, str]:
     return dict(db.execute(sql, (site_id,)).fetchall())
 
 
+def plug_of(db: sqlite3.Connection, *, site_id: int, mac: str) -> str | None:
+    """The name of the plug with this MAC, or None if the app never reached it."""
+    sql = "SELECT name FROM plugs WHERE site_id = ? AND mac = ? ORDER BY name LIMIT 1"
+    row = db.execute(sql, (site_id, mac)).fetchone()
+    return row[0] if row else None
+
+
 def new_plugs(db: sqlite3.Connection, *, site_id: int, since: datetime) -> dict[str, str]:
     """Plugs first seen at or after `since`: name -> MAC. Times are compared as times, as
     a plug's first_seen keeps the offset it was written with."""
@@ -507,7 +519,7 @@ def save_learned(
     at: datetime,
 ) -> None:  # fmt: skip
     """Replace a plug's learned policy values (name -> value, why). Empty: none learned."""
-    when = at.astimezone(UTC).isoformat()
+    when = _utc(at)
     rows = [(site_id, mac, name, v, why, when) for name, (v, why) in values.items()]
     with db:
         db.execute("DELETE FROM thresholds WHERE plug_mac = ?", (mac,))
@@ -530,7 +542,7 @@ def add_audit(
         cur = db.execute(
             "INSERT INTO audit (site_id, ts_utc, actor, action, ref, detail)"
             " VALUES (?, ?, ?, ?, ?, ?)",
-            (site_id, at.astimezone(UTC).isoformat(), actor, action, ref, json.dumps(detail)),
+            (site_id, _utc(at), actor, action, ref, json.dumps(detail)),
         )
         if action == "note":
             _note_notice(db, site_id, cur.lastrowid or 0, at, actor, ref, detail.get("text", ""))
@@ -549,7 +561,7 @@ def add_llm_call(
             " tokens_in, tokens_out, usd, latency_ms, ts_utc)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
             (site_id, run_id, agent, model, prompt_version, prompt, output, tokens_in, tokens_out,
-             usd, latency_ms, at.astimezone(UTC).isoformat()),
+             usd, latency_ms, _utc(at)),
         ).fetchone()  # fmt: skip
     return cid
 
@@ -561,7 +573,7 @@ def llm_usd(
     """USD spent on model calls: since a time, in one run, or both (FR-28 budget)."""
     sql = """SELECT COALESCE(SUM(usd), 0) FROM llm_calls WHERE site_id = ?
              AND ts_utc >= COALESCE(?, ts_utc) AND run_id = COALESCE(?, run_id)"""
-    after = since.astimezone(UTC).isoformat() if since else None
+    after = _utc(since) if since else None
     (usd,) = db.execute(sql, (site_id, after, run_id)).fetchone()
     return usd
 
@@ -596,7 +608,7 @@ def llm_calls(db: sqlite3.Connection, *, site_id: int, since: datetime) -> list[
     sql = """SELECT id, run_id, agent, model, tokens_in, tokens_out, usd, latency_ms, ts_utc,
                     output IS NOT NULL FROM llm_calls
              WHERE site_id = ? AND ts_utc >= ? ORDER BY ts_utc, id"""
-    rows = db.execute(sql, (site_id, since.astimezone(UTC).isoformat()))
+    rows = db.execute(sql, (site_id, _utc(since)))
     return [(*row[:9], bool(row[9])) for row in rows]
 
 
@@ -646,7 +658,7 @@ def events_since(
     sql = f"""SELECT id, kind, plug_mac, start_utc, facts FROM events
               WHERE site_id = ? AND kind IN ({", ".join("?" * len(kinds))}) AND start_utc >= ?
               ORDER BY start_utc, id"""
-    rows = db.execute(sql, (site_id, *kinds, since.astimezone(UTC).isoformat()))
+    rows = db.execute(sql, (site_id, *kinds, _utc(since)))
     return [(eid, _event(*row)) for eid, *row in rows]
 
 
@@ -667,7 +679,7 @@ def add_event(db: sqlite3.Connection, *, site_id: int, event: Event, dedupe: str
         cur = db.execute(
             "INSERT OR IGNORE INTO events (site_id, kind, plug_mac, start_utc, facts, dedupe)"
             " VALUES (?, ?, ?, ?, ?, ?)",
-            (site_id, event.kind, event.plug_mac, event.start.astimezone(UTC).isoformat(),
+            (site_id, event.kind, event.plug_mac, _utc(event.start),
              json.dumps(event.facts), dedupe),
         )  # fmt: skip
     return cur.rowcount == 1
@@ -709,7 +721,7 @@ def recent_events(
     """This plug's events of one kind that started since `since`, as (id, status, event)."""
     sql = """SELECT id, status, kind, plug_mac, start_utc, facts FROM events
              WHERE site_id = ? AND plug_mac = ? AND kind = ? AND start_utc >= ? ORDER BY id"""
-    rows = db.execute(sql, (site_id, mac, kind, since.astimezone(UTC).isoformat()))
+    rows = db.execute(sql, (site_id, mac, kind, _utc(since)))
     return [(eid, status, _event(*row)) for eid, status, *row in rows]
 
 
@@ -732,7 +744,7 @@ def save_card(db: sqlite3.Connection, *, site_id: int, mac: str, card: Card, now
             " why, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (mac, site_id, card.kind, card.room, card.what, card.notes, must,
              json.dumps({str(k): v for k, v in card.why.items()}),
-             now.astimezone(UTC).isoformat()),
+             _utc(now)),
         )  # fmt: skip
 
 
@@ -755,7 +767,7 @@ def save_automations(
         db.execute(
             "INSERT OR REPLACE INTO automations (plug_mac, site_id, auto_off_s, rules, read_at)"
             " VALUES (?, ?, ?, ?, ?)",
-            (mac, site_id, automations.auto_off_s, rules, now.astimezone(UTC).isoformat()),
+            (mac, site_id, automations.auto_off_s, rules, _utc(now)),
         )
 
 
@@ -778,7 +790,7 @@ def add_habit(
             "INSERT INTO habits (site_id, plug_mac, text, days, start, end_hm, source, created)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (site_id, mac, habit.text, habit.days, habit.start, habit.end, habit.source,
-             now.astimezone(UTC).isoformat()),
+             _utc(now)),
         )  # fmt: skip
     return cur.lastrowid or 0
 
@@ -794,7 +806,7 @@ def end_habit(db: sqlite3.Connection, *, habit_id: int, now: datetime) -> None:
     """The owner says a habit is no longer true. The row stays, for the audit trail."""
     with db:
         db.execute("UPDATE habits SET ended = ? WHERE id = ?",
-                   (now.astimezone(UTC).isoformat(), habit_id))  # fmt: skip
+                   (_utc(now), habit_id))  # fmt: skip
 
 
 def add_question(
@@ -814,7 +826,7 @@ def add_question(
             "INSERT INTO questions (site_id, event_id, plug_mac, action, text, choices, send_at,"
             " created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (site_id, event_id, mac, decision.action, decision.text, choices,
-             send_at.astimezone(UTC).isoformat(), now.astimezone(UTC).isoformat()),
+             _utc(send_at), _utc(now)),
         )  # fmt: skip
         _add_notice(db, site_id, send_at, "ask", "housemate", f"question:{cur.lastrowid}",
                     decision.text, mac=mac, link=f"/activity/runs/event:{event_id}")  # fmt: skip
@@ -853,7 +865,7 @@ def answer_question(
     with db:
         cur = db.execute("UPDATE questions SET status = 'answered', answer = ?, answered = ?"
                          " WHERE id = ? AND status = 'open'",
-                         (answer, now.astimezone(UTC).isoformat(), question_id))  # fmt: skip
+                         (answer, _utc(now), question_id))  # fmt: skip
         if cur.rowcount == 1:
             _read_questions(db, now, "id = ?", (question_id,))
     return cur.rowcount == 1
@@ -863,10 +875,10 @@ def ask_again(db: sqlite3.Connection, *, question_id: int, at: datetime) -> None
     """Remind later: the question is open again from `at`."""
     with db:
         db.execute("UPDATE questions SET status = 'open', send_at = ?, sent = NULL WHERE id = ?",
-                   (at.astimezone(UTC).isoformat(), question_id))  # fmt: skip
+                   (_utc(at), question_id))  # fmt: skip
         db.execute("""UPDATE notices SET at = ?, read = NULL, phone = '' WHERE ref = ?
                       AND site_id = (SELECT site_id FROM questions WHERE id = ?)""",
-                   (at.astimezone(UTC).isoformat(), f"question:{question_id}",
+                   (_utc(at), f"question:{question_id}",
                     question_id))  # fmt: skip
 
 
@@ -874,7 +886,7 @@ def expire_questions(db: sqlite3.Connection, *, site_id: int, before: datetime) 
     """Open questions due before `before` are stale: expire them, and read their notices.
     How many."""
     stale = "site_id = ? AND status = 'open' AND send_at < ?"
-    args = (site_id, before.astimezone(UTC).isoformat())
+    args = (site_id, _utc(before))
     with db:
         _read_questions(db, before, stale, args)
         cur = db.execute(f"UPDATE questions SET status = 'expired' WHERE {stale}", args)
@@ -891,13 +903,13 @@ def due_questions(db: sqlite3.Connection, *, site_id: int, now: datetime) -> lis
     """Open questions due by now and not sent yet, oldest first."""
     sql = f"""{QUESTION} FROM questions WHERE site_id = ? AND status = 'open' AND sent IS NULL
               AND send_at <= ? ORDER BY id"""
-    return [_question(*row) for row in db.execute(sql, (site_id, now.astimezone(UTC).isoformat()))]
+    return [_question(*row) for row in db.execute(sql, (site_id, _utc(now)))]
 
 
 def mark_sent(db: sqlite3.Connection, *, question_ids: list[int], now: datetime) -> None:
     with db:
         db.executemany("UPDATE questions SET sent = ? WHERE id = ?",
-                       [(now.astimezone(UTC).isoformat(), q) for q in question_ids])  # fmt: skip
+                       [(_utc(now), q) for q in question_ids])  # fmt: skip
 
 
 def close_question(db: sqlite3.Connection, *, question_id: int) -> None:
@@ -917,7 +929,7 @@ def audit_since(
     """The detail of each audit row of one action since a time, oldest first."""
     sql = """SELECT detail FROM audit WHERE site_id = ? AND action = ? AND ts_utc >= ?
              ORDER BY id"""
-    rows = db.execute(sql, (site_id, action, since.astimezone(UTC).isoformat()))
+    rows = db.execute(sql, (site_id, action, _utc(since)))
     return [json.loads(d) for (d,) in rows]
 
 
@@ -942,7 +954,7 @@ def notes_since(
              LEFT JOIN plugs p ON a.ref = 'plug:' || p.name AND p.site_id = a.site_id
              WHERE a.site_id = ? AND a.action IN ('note', 'ignore') AND a.ts_utc >= ?
              ORDER BY a.id"""
-    rows = db.execute(sql, (site_id, since.astimezone(UTC).isoformat()))
+    rows = db.execute(sql, (site_id, _utc(since)))
     return [(datetime.fromisoformat(ts), mac, text, who, ref, action)
             for ts, mac, text, who, ref, action in rows]  # fmt: skip
 
@@ -950,9 +962,7 @@ def notes_since(
 def has_event(db: sqlite3.Connection, *, site_id: int, kind: str, since: datetime) -> bool:
     """Was an event of this kind raised for a time at or after `since`?"""
     sql = "SELECT 1 FROM events WHERE site_id = ? AND kind = ? AND start_utc >= ? LIMIT 1"
-    return (
-        db.execute(sql, (site_id, kind, since.astimezone(UTC).isoformat())).fetchone() is not None
-    )
+    return db.execute(sql, (site_id, kind, _utc(since))).fetchone() is not None
 
 
 def count_events(db: sqlite3.Connection, *, site_id: int, status: str) -> int:
@@ -999,7 +1009,7 @@ def open_chat(db: sqlite3.Connection, *, site_id: int, mac: str, kind: str, now:
         if row:
             return row[0]
         cur = db.execute("INSERT INTO chats (site_id, plug_mac, kind, created) VALUES (?, ?, ?, ?)",
-                         (site_id, mac, kind, now.astimezone(UTC).isoformat()))  # fmt: skip
+                         (site_id, mac, kind, _utc(now)))  # fmt: skip
     return cur.lastrowid or 0
 
 
@@ -1015,7 +1025,7 @@ def open_review(db: sqlite3.Connection, *, site_id: int, plan_id: int, item_id: 
             return row[0]
         cur = db.execute("INSERT INTO chats (site_id, kind, created, plan_id, item_id)"
                          " VALUES (?, 'review', ?, ?, ?)",
-                         (site_id, now.astimezone(UTC).isoformat(), plan_id, item_id))  # fmt: skip
+                         (site_id, _utc(now), plan_id, item_id))  # fmt: skip
     return cur.lastrowid or 0
 
 
@@ -1029,7 +1039,7 @@ def open_assistant(db: sqlite3.Connection, *, site_id: int, now: datetime) -> in
         row = db.execute(sql, (site_id,)).fetchone()
         found = row[0] if row else db.execute(
             "INSERT INTO chats (site_id, kind, created) VALUES (?, 'assistant', ?)",
-            (site_id, now.astimezone(UTC).isoformat())).lastrowid or 0  # fmt: skip
+            (site_id, _utc(now))).lastrowid or 0  # fmt: skip
         db.commit()
     except BaseException:  # pragma: no cover (a failed insert: nothing half done)
         db.rollback()
@@ -1070,7 +1080,7 @@ def add_turn(db: sqlite3.Connection, *, chat_id: int, site_id: int, role: str, t
              now: datetime, steps: Sequence[str] = (), run_id: str = "") -> int:  # fmt: skip
     """One message. An agent's answer keeps the tools it used and its run."""
     with db:
-        at = now.astimezone(UTC).isoformat()
+        at = _utc(now)
         row = (chat_id, site_id, role, text, at, json.dumps(list(steps)), run_id)
         cur = db.execute("INSERT INTO chat_turns (chat_id, site_id, role, text, ts_utc, steps,"
                          " run_id) VALUES (?, ?, ?, ?, ?, ?, ?)", row)  # fmt: skip
@@ -1155,7 +1165,7 @@ def add_trace(
         (tid,) = db.execute(
             "INSERT INTO traces (site_id, run_id, agent, cause, outcome, repeats, ts_utc, ms)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
-            (site_id, run_id, agent, cause, outcome, repeats, at.astimezone(UTC).isoformat(), ms),
+            (site_id, run_id, agent, cause, outcome, repeats, _utc(at), ms),
         ).fetchone()
         db.executemany(
             f"INSERT INTO steps (trace_id, {STEP_FIELDS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -1184,13 +1194,13 @@ def traces_since(db: sqlite3.Connection, *, site_id: int, since: datetime) -> li
     """Run tries since a time, oldest first, without their steps (the Activity list)."""
     sql = f"""SELECT {TRACE_FIELDS} FROM traces WHERE site_id = ? AND ts_utc >= ?
               ORDER BY ts_utc, id"""
-    return [_trace(r) for r in db.execute(sql, (site_id, since.astimezone(UTC).isoformat()))]
+    return [_trace(r) for r in db.execute(sql, (site_id, _utc(since)))]
 
 
 def prune_traces(db: sqlite3.Connection, *, site_id: int, before: datetime) -> int:
     """Delete the run tries older than `before`, with their steps; return how many."""
     old = "SELECT id FROM traces WHERE site_id = ? AND ts_utc < ?"
-    args = (site_id, before.astimezone(UTC).isoformat())
+    args = (site_id, _utc(before))
     with db:
         db.execute(f"DELETE FROM steps WHERE trace_id IN ({old})", args)
         return db.execute("DELETE FROM traces WHERE site_id = ? AND ts_utc < ?", args).rowcount
@@ -1277,25 +1287,36 @@ def count_writes(db: sqlite3.Connection, *, site_id: int, plug: str, since: date
     `why`: only those with that why (same), or only those without it (not same)."""
     sql = """SELECT COUNT(*) FROM audit WHERE site_id = ? AND ref = ? AND ts_utc >= ?
              AND action IN ('write', 'write_failed')"""
-    args: list[str | int] = [site_id, f"plug:{plug}", since.astimezone(UTC).isoformat()]
+    args: list[str | int] = [site_id, f"plug:{plug}", _utc(since)]
     if why is not None:
         sql += f" AND COALESCE(json_extract(detail, '$.why'), '') {'=' if same else '!='} ?"
         args.append(why)
     return db.execute(sql, args).fetchone()[0]
 
 
-def undoable(db: sqlite3.Connection, *, site_id: int, since: datetime) -> list[tuple[int, str]]:
-    """Switch-offs since a time with nothing written to that plug after them, as
-    (audit id, plug), oldest first: each can still be undone. A failed switch off counts
+LAST_WRITE = """NOT EXISTS (SELECT 1 FROM audit b WHERE b.site_id = a.site_id
+                               AND b.ref = a.ref AND b.id > a.id AND b.action = 'write')"""
+# an audit row `a` with no write to the same plug after it: it can still be undone
+
+
+def undoable_why(db: sqlite3.Connection, *, site_id: int, since: datetime
+                 ) -> list[tuple[int, str, str, datetime]]:  # fmt: skip
+    """Switch-offs since a time with nothing written to that plug after them, as (audit id,
+    plug, why, when), oldest first: each can still be undone. A failed switch off counts
     (the relay may be off with only the read-back lost); a failed later write does not (a
-    failed undo keeps its button, to try again)."""
-    sql = """SELECT a.id, substr(a.ref, 6) FROM audit a
-             WHERE a.site_id = ? AND a.action IN ('write', 'write_failed') AND a.ts_utc >= ?
-               AND json_extract(a.detail, '$.does') = 'switch_off'
-               AND NOT EXISTS (SELECT 1 FROM audit b WHERE b.site_id = a.site_id
-                               AND b.ref = a.ref AND b.id > a.id AND b.action = 'write')
-             ORDER BY a.id"""
-    return [(i, p) for i, p in db.execute(sql, (site_id, since.astimezone(UTC).isoformat()))]
+    failed undo keeps its button, to try again). Home lists only the ones an agent made."""
+    sql = f"""SELECT a.id, substr(a.ref, 6), json_extract(a.detail, '$.why'), a.ts_utc
+              FROM audit a
+              WHERE a.site_id = ? AND a.action IN ('write', 'write_failed') AND a.ts_utc >= ?
+                AND json_extract(a.detail, '$.does') = 'switch_off' AND {LAST_WRITE}
+              ORDER BY a.id"""
+    rows = db.execute(sql, (site_id, _utc(since)))
+    return [(i, p, why or "", datetime.fromisoformat(ts)) for i, p, why, ts in rows]
+
+
+def undoable(db: sqlite3.Connection, *, site_id: int, since: datetime) -> list[tuple[int, str]]:
+    """undoable_why, as (audit id, plug)."""
+    return [(i, p) for i, p, _, _ in undoable_why(db, site_id=site_id, since=since)]
 
 
 def switch_offs(db: sqlite3.Connection, *, site_id: int, since: datetime
@@ -1309,20 +1330,9 @@ def switch_offs(db: sqlite3.Connection, *, site_id: int, since: datetime
              FROM audit a
              WHERE a.site_id = ? AND a.action = 'write' AND a.ts_utc >= ?
                AND json_extract(a.detail, '$.does') = 'switch_off' ORDER BY a.id"""
-    rows = db.execute(sql, (site_id, since.astimezone(UTC).isoformat()))
+    rows = db.execute(sql, (site_id, _utc(since)))
     return [(plug, why, datetime.fromisoformat(at), datetime.fromisoformat(back) if back else None)
             for plug, why, at, back in rows]  # fmt: skip
-
-
-def undoable_why(db: sqlite3.Connection, *, site_id: int, since: datetime
-                 ) -> list[tuple[int, str, str, datetime]]:  # fmt: skip
-    """The same switch-offs as undoable, with why each was made and when, as (audit id,
-    plug, why, when): Home lists only the ones an agent made."""
-    sql = """SELECT a.id, substr(a.ref, 6), json_extract(a.detail, '$.why'), a.ts_utc
-             FROM audit a WHERE a.id IN (%s) ORDER BY a.id"""
-    ids = [i for i, _ in undoable(db, site_id=site_id, since=since)]
-    rows = db.execute(sql % ",".join("?" * len(ids)), ids)
-    return [(i, p, why or "", datetime.fromisoformat(ts)) for i, p, why, ts in rows]
 
 
 # the weekly plan (Phase 5b)
@@ -1507,30 +1517,31 @@ def timer_undoable(db: sqlite3.Connection, *, site_id: int, since: datetime
     """Timer changes since a time with nothing written to that plug after them, as (audit id,
     plug, detail, when), oldest first: each can still be put back. Only writes that went through:
     a failed one put the old timers back itself."""
-    sql = """SELECT a.id, substr(a.ref, 6), a.detail, a.ts_utc FROM audit a
+    sql = f"""SELECT a.id, substr(a.ref, 6), a.detail, a.ts_utc FROM audit a
              WHERE a.site_id = ? AND a.action = 'write' AND a.ts_utc >= ?
                AND json_extract(a.detail, '$.does') IN ('set_timer', 'move_timer')
-               AND NOT EXISTS (SELECT 1 FROM audit b WHERE b.site_id = a.site_id
-                               AND b.ref = a.ref AND b.id > a.id AND b.action = 'write')
+               AND {LAST_WRITE}
              ORDER BY a.id"""
-    rows = db.execute(sql, (site_id, since.astimezone(UTC).isoformat()))
+    rows = db.execute(sql, (site_id, _utc(since)))
     return [(i, p, json.loads(d), datetime.fromisoformat(t)) for i, p, d, t in rows]
 
 
-def reasons(db: sqlite3.Connection, *, mac: str, since: datetime) -> list[tuple[str, str]]:
-    """The owner's Not nows on this plug since a time that came with a reason, as (change
-    JSON, reason): the next plans read them."""
+def not_nows(db: sqlite3.Connection, *, mac: str, since: datetime) -> list[tuple[str, str]]:
+    """The owner's Not nows on this plug since a time, less those they allowed again (F10),
+    as (change JSON, reason or "")."""
     sql = f"""SELECT change, reason FROM plan_items WHERE plug_mac = ? AND status = 'not_now'
-             AND reason != '' AND decided >= ? AND {NOT_ALLOWED} ORDER BY id"""
+             AND decided >= ? AND {NOT_ALLOWED} ORDER BY id"""
     return [(c, r) for c, r in db.execute(sql, (mac, since.isoformat()))]
 
 
+def reasons(db: sqlite3.Connection, *, mac: str, since: datetime) -> list[tuple[str, str]]:
+    """The Not nows that came with a reason: the next plans read them."""
+    return [(c, r) for c, r in not_nows(db, mac=mac, since=since) if r]
+
+
 def refused(db: sqlite3.Connection, *, mac: str, since: datetime) -> list[str]:
-    """The changes the owner said Not now to on this plug since a time (change JSON), less
-    those they allowed again (F10)."""
-    sql = f"""SELECT change FROM plan_items WHERE plug_mac = ? AND status = 'not_now'
-             AND decided >= ? AND {NOT_ALLOWED} ORDER BY id"""
-    return [c for (c,) in db.execute(sql, (mac, since.isoformat()))]
+    """The changes the owner said Not now to (change JSON)."""
+    return [c for c, _ in not_nows(db, mac=mac, since=since)]
 
 
 def setting(db: sqlite3.Connection, *, site_id: int, key: str) -> str | None:
@@ -1607,7 +1618,7 @@ def _add_notice(
     row = db.execute(
         "INSERT OR IGNORE INTO notices (site_id, at, kind, agent, plug_mac, title, text, link,"
         " ref, read) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
-        (site_id, at.astimezone(UTC).isoformat(), kind, agent, mac, title, text, link, ref, read),
+        (site_id, _utc(at), kind, agent, mac, title, text, link, ref, read),
     ).fetchone()  # fmt: skip
     return row[0] if row else None
 
@@ -1634,7 +1645,7 @@ def _read_questions(db: sqlite3.Connection, at: datetime, where: str, args: Sequ
     """Read the notices of the questions that match `where`: they need no answer now."""
     db.execute(f"""UPDATE notices SET read = ? WHERE read IS NULL AND ref IN
                    (SELECT 'question:' || id FROM questions WHERE {where})""",
-               (at.astimezone(UTC).isoformat(), *args))  # fmt: skip
+               (_utc(at), *args))  # fmt: skip
 
 
 def _copy_notices(db: sqlite3.Connection) -> None:
@@ -1666,7 +1677,7 @@ def notices(db: sqlite3.Connection, *, site_id: int, now: datetime, kind: str | 
     """Notices due by now, newest first: all, or one kind."""
     sql = f"""{NOTICE} WHERE site_id = ? AND at <= ? AND kind = COALESCE(?, kind)
               ORDER BY at DESC, id DESC LIMIT ?"""
-    return [_notice(row) for row in db.execute(sql, (site_id, now.astimezone(UTC).isoformat(),
+    return [_notice(row) for row in db.execute(sql, (site_id, _utc(now),
                                                       kind, limit))]  # fmt: skip
 
 
@@ -1679,14 +1690,14 @@ def _notice(row: tuple[Any, ...]) -> Notice:
 def unread_notices(db: sqlite3.Connection, *, site_id: int, now: datetime) -> int:
     """The bell: notices due by now that the owner has not read."""
     sql = "SELECT COUNT(*) FROM notices WHERE site_id = ? AND at <= ? AND read IS NULL"
-    return db.execute(sql, (site_id, now.astimezone(UTC).isoformat())).fetchone()[0]
+    return db.execute(sql, (site_id, _utc(now))).fetchone()[0]
 
 
 def read_notices(db: sqlite3.Connection, *, site_id: int, now: datetime,
                  ids: Sequence[int] | None = None) -> int:  # fmt: skip
     """Mark these notices read (None: every one due by now); how many were unread."""
     sql = "UPDATE notices SET read = ? WHERE site_id = ? AND read IS NULL AND at <= ?"
-    args: list[Any] = [now.astimezone(UTC).isoformat(), site_id, now.astimezone(UTC).isoformat()]
+    args: list[Any] = [_utc(now), site_id, _utc(now)]
     if ids is not None and not ids:
         return 0
     if ids is not None:
@@ -1726,7 +1737,7 @@ def set_phone(db: sqlite3.Connection, *, ids: Sequence[int], phone: str) -> None
 def prune_notices(db: sqlite3.Connection, *, site_id: int, before: datetime) -> int:
     with db:
         return db.execute("DELETE FROM notices WHERE site_id = ? AND at < ?",
-                          (site_id, before.astimezone(UTC).isoformat())).rowcount  # fmt: skip
+                          (site_id, _utc(before))).rowcount  # fmt: skip
 
 
 # groups on the Devices page (UI v2 S3b-2): the owner's names and order

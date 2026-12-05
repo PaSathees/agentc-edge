@@ -17,7 +17,6 @@ from wattsitter.planner import (
     WhatIf,
     before_after,
     check_item,
-    check_plan,
     history,
     ready,
     relay,
@@ -199,13 +198,6 @@ def test_a_move_of_an_on_timer_is_not_checked_against_latest_off_rules():
 
 def test_only_a_change_that_never_cut_real_use_is_ready():
     assert ready(GOOD) and not ready(WhatIf(0.06, 0.0, 1, 14, "x"))
-
-
-def test_a_plan_has_at_most_3_different_items():
-    other = [Change("move_timer", slot=n, time="07:00") for n in range(1, 5)]
-    assert check_plan(other[:3]) is None
-    assert check_plan(other) == "format: at most 3 items a week"
-    assert check_plan([MOVE, MOVE]) == "format: the same change twice"
 
 
 def test_before_and_after_in_the_owners_words():

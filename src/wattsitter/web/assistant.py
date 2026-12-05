@@ -11,17 +11,31 @@ import threading
 from datetime import datetime, timedelta
 from html import escape
 from sqlite3 import Connection
-from typing import Annotated, Any
+from typing import Any
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 
 from wattsitter import actuator, assistant, config, notify, store, words
 from wattsitter.config import Config
 from wattsitter.llm import StepSend
 from wattsitter.web import chat, plan
-from wattsitter.web.deps import Cfg, Connect, Db, Model, Now, Secret, Shell, Tok, from_here, pages
+from wattsitter.web.deps import (
+    Cfg,
+    Connect,
+    Db,
+    Field,
+    Model,
+    Now,
+    Secret,
+    Shell,
+    Tok,
+    from_here,
+    mac_of,
+    pages,
+    require,
+)
 from wattsitter.web.login import Owner
 
 router = APIRouter(dependencies=[Owner])
@@ -36,9 +50,7 @@ def ask_page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db,
     db, site = data
     chat_id, _ = _open(db, site, now)
     if plug is not None and from_here(request):
-        mac = store.plug_macs(db, site_id=site).get(plug) if plug else None
-        if plug and (plug not in cfg.plugs or mac is None):
-            raise HTTPException(404, f"No plug {plug} seen yet")
+        mac = mac_of(cfg, db, site, plug) if plug else None
         store.set_focus(db, chat_id=chat_id, mac=mac)
     about = _about(cfg, db, site, chat_id)
     turns = chat.log(db, site, chat_id)
@@ -86,7 +98,7 @@ def past(request: Request, chat_id: int, key: Secret, now: Now, data: Db
 def resume(chat_id: int, tok: Tok, key: Secret, now: Now, data: Db) -> RedirectResponse:
     """Continue a past chat (F9): it becomes the Ask tab's chat again, and the open one goes
     under Recent. Not while the open chat's reply runs or is about to start."""
-    _check(key, tok)
+    require(key, tok, "ask")
     db, site = data
     _past_or_404(db, site, chat_id)
     open_id, _ = _open(db, site, now)
@@ -123,28 +135,20 @@ def _recent(cfg: Config, db: Connection, site: int) -> list[tuple[int, str, str]
 
 
 @router.post("/ask/say", response_class=HTMLResponse)
-def say(request: Request, text: Annotated[str, Form()], tok: Tok, key: Secret, now: Now,
+def say(request: Request, text: Field, tok: Tok, key: Secret, now: Now,
         data: Db) -> HTMLResponse:  # fmt: skip
-    """The owner's message: saved, then shown with a reply that streams in."""
-    _check(key, tok)
-    if not (text := text.strip()) or len(text) > chat.TEXT_MAX:
-        raise HTTPException(422, f"Say something, in under {chat.TEXT_MAX} characters.")
+    require(key, tok, "ask")
     db, site = data
     chat_id, _ = _open(db, site, now)
-    with chat.RUNS_LOCK:  # one step with Why?
-        if store.chat_log(db, chat_id=chat_id)[-1].role == "owner":
-            raise HTTPException(409, "Wait for the reply to your last message first.")
-        store.add_turn(db, chat_id=chat_id, site_id=site, role="owner", text=text, now=now)
-    return pages.TemplateResponse(request, "_said.html", {
-        "t": chat.Turn("owner", text), "tok": tok, "base": BASE,
-        "turn_animal": "assistant"})  # fmt: skip
+    return chat.take(request, data, chat_id, text, tok=tok, base=BASE, animal="assistant",
+                     now=now)  # fmt: skip
 
 
 @router.get("/ask/reply")
 def reply(tok: str, cfg: Cfg, key: Secret, now: Now, model: Model,
           data: Db) -> StreamingResponse:  # fmt: skip
     """The Assistant's answer to the owner's last message, streamed; one run per chat."""
-    _check(key, tok)
+    require(key, tok, "ask")
     db, site = data
     chat_id, talk = _open(db, site, now)
     args = (cfg, site, chat_id, talk, _about(cfg, db, site, chat_id), now, model)
@@ -156,7 +160,7 @@ def reply(tok: str, cfg: Cfg, key: Secret, now: Now, model: Model,
 @router.post("/ask/act", response_class=HTMLResponse)
 def act(tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db, connect: Connect) -> HTMLResponse:
     """The owner's tap on the draft: save the habit, do the timer change, or switch off."""
-    _check(key, tok)
+    require(key, tok, "ask")
     db, site = data
     with plan.SENDING:  # one tap at a time, across the app
         chat_id, talk = _open(db, site, now)
@@ -180,7 +184,7 @@ def why(question_id: int, tok: Tok, cfg: Cfg, key: Secret, now: Now,
     """Why? on a Home question: the owner asks, and the Housemate's own reason answers,
     written by code (no model call). The chat is then about that device. Nothing is
     written while a reply is due, or twice in a row for the same question."""
-    _check(key, tok)
+    require(key, tok, "ask")
     db, site = data
     q = next((q for q in store.questions(db, site_id=site) if q.id == question_id), None)
     if q is None:
@@ -225,11 +229,6 @@ def _do(db: Connection, cfg: Config, site: int, chat_id: int, d: assistant.Draft
         "Done") else text  # fmt: skip
 
 
-def _check(key: str, tok: str) -> None:
-    if not notify.valid(key, tok, "ask"):
-        raise HTTPException(403, "Not a form from this hub")
-
-
 def _open(db: Connection, site: int, now: datetime) -> tuple[int, list[tuple[str, str]]]:
     """The open chat and its talk; a new chat starts with the greeting, which code writes."""
     chat_id = store.open_assistant(db, site_id=site, now=now)
@@ -243,9 +242,8 @@ def _about(cfg: Config, db: Connection, site: int, chat_id: int) -> str:
     """The name of the device the chat is about; "" for any device (or one gone from
     config.toml)."""
     found = store.chat(db, chat_id=chat_id)
-    plug = next((p for p, m in store.plug_macs(db, site_id=site).items()
-                 if found and m == found.plug_mac and p in cfg.plugs), "")  # fmt: skip
-    return config.device(cfg, plug).name if plug else ""
+    plug = store.plug_of(db, site_id=site, mac=found.plug_mac) if found and found.plug_mac else None
+    return config.device(cfg, plug).name if plug in cfg.plugs else ""
 
 
 def _view(db: Connection, chat_id: int, key: str) -> dict[str, Any]:

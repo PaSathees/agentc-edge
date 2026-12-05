@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_agent.html" import agent %}
+{% from "_controls.html" import back %}
 {#- One run (Minimal, S3b-4, S6): chips, the four numbers, the steps as bars (colour by kind)
     and the chosen step. A run from before S6 has no steps: each AI call as before. -#}
 {% macro blocks(bs) -%}
@@ -22,7 +23,7 @@
 {% block head %}<script src="/static/steps.js?v={{ v }}" defer></script>{% endblock %}
 {% block main %}
 <div class="activity trace">
-<a class="back" href="/activity" data-back><span aria-hidden="true">‹</span> Back</a>
+{{ back("/activity") }}
 <header class="trace-head"><span class="who-ic">{{ agent(animal, 40) }}</span><div class="head-text"><h1>{{ title }}</h1><span class="caption">{{ who }} · {{ at }} · run {{ run.run_id }}</span></div><span class="chip{% if chip[1] %} {{ chip[1] }}{% endif %}">{{ chip[0] }}</span></header>
 <div class="chips">{% for m in (chips if bars else models) %}<span class="chip">{{ m }}</span>{% endfor %}</div>
 <div class="grid4">

@@ -36,7 +36,7 @@ from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from wattsitter import config, notify, store
-from wattsitter.web.deps import Db, Now, Secret, pages
+from wattsitter.web.deps import Db, Now, Secret, pages, require
 
 COOKIE = "wattsitter_login"
 DAYS = 30  # a login lasts this long on one browser
@@ -110,8 +110,7 @@ def signed_in(request: Request, ways: Login, key: str, now: datetime, data: Db) 
 @router.post("/logout", dependencies=[Depends(owner_only)])
 def sign_out(tok: Annotated[str, Form()], key: Secret, data: Db) -> RedirectResponse:
     """End every login cookie, this browser's and any copy. (A Tailscale login has none.)"""
-    if not notify.valid(key, tok, "logout"):
-        raise HTTPException(403, "Not a form from this hub")
+    require(key, tok, "logout")
     db, site = data
     store.set_setting(db, site_id=site, key=ROUND, value=str(int(_round(data)) + 1))
     done = RedirectResponse("/login", status_code=303)

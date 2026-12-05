@@ -294,7 +294,7 @@ def test_done_and_not_now_close_an_item_and_a_second_tap_changes_nothing(home):
 
 @pytest.mark.parametrize(
     ("item", "does", "tok", "code"),
-    [(1, "do", "forged", 403), (1, "maybe", None, 403), (9, "do", None, 404),
+    [(1, "do", "forged", 403), (1, "maybe", None, 422), (9, "do", None, 404),
      (3, "do", None, 409), (2, "do", None, 409), (1, "done", None, 409)],
 )  # fmt: skip
 def test_each_tap_needs_its_token_a_real_item_and_a_button_it_allows(home, item, does, tok,

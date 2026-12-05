@@ -33,8 +33,6 @@ PATHS = {
     "check": '<path d="M5 12l5 5 9-10"/>',
     "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     "x": '<path d="M6 6l12 12M18 6L6 18"/>',
-    "goal": '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/>'
-    '<circle cx="12" cy="12" r="1"/>',
     "trend": '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
     "bolt": '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
     "eye": '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/>'
@@ -47,7 +45,6 @@ PATHS = {
     '<path d="M12 3a6 6 0 00-4 10.5c1 1 1 2 1 3h6c0-1 0-2 1-3A6 6 0 0012 3z"/>',
     "box": '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>',
     "flame": '<path d="M12 3c3 4 6 6 6 11a6 6 0 01-12 0c0-3 2-5 3-7 1 2 2 3 3 3 0-3-1-5 0-7z"/>',
-    "plug": '<path d="M9 3v5M15 3v5"/><path d="M6 8h12v4a6 6 0 01-12 0z"/><path d="M12 18v3"/>',
     "chevron": '<path d="M9 6l6 6-6 6"/>',
     "power-off": '<path d="M12 3v9"/><path d="M6.5 7a8 8 0 1011 0"/><path d="M4 4l16 16"/>',
     "grip": '<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/>'
@@ -77,6 +74,8 @@ PATHS = {
     "table": '<rect x="3" y="4" width="18" height="16" rx="2"/>'
     '<path d="M3 10h18M3 15h18M9 10v10"/>',
 }
+PATHS["goal"] = PATHS["plan"]  # the same target
+PATHS["plug"] = PATHS["devices"]  # the same plug
 
 
 def icon(name: str, cls: str = "i", label: str = "") -> Markup:

@@ -326,7 +326,7 @@ def test_said_shows_only_known_words(client):
 def test_the_settings_page_is_the_gear_with_a_way_back(client):
     c, _, _ = client
     page = flat(c.get("/settings").text)
-    assert 'class="gear" href="/settings" aria-label="Settings" aria-current="page"' in page
+    assert 'class="top-ic gear" href="/settings" aria-label="Settings" aria-current="page"' in page
     assert "data-back" in page
     assert NOW  # the fixture's clock
 

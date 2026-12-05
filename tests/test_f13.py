@@ -16,7 +16,7 @@ CSS = (WEB / "static" / "app.css").read_text()
 def test_logs_have_a_log_icon_not_a_pulse(client):
     c, _, _ = client
     page = flat(c.get("/").text)
-    top = page.split('<a class="logs"')[1].split("</a>")[0]
+    top = page.split('<a class="top-ic logs"')[1].split("</a>")[0]
     side = page.split('class="nav nav-end"')[1].split("</a>")[0]
     for link in (top, side):
         assert icons.PATHS["log"] in link and icons.PATHS["activity"] not in link

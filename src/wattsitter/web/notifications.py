@@ -17,7 +17,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from wattsitter import jobs, notify, prefs, store
 from wattsitter.store import Notice
 from wattsitter.web import home, login
-from wattsitter.web.deps import Cfg, Db, Now, Secret, Shell, Tok, pages
+from wattsitter.web.deps import Cfg, Db, Now, Secret, Shell, Tok, pages, require
 
 router = APIRouter()
 SHOW = {"all": "All", "ask": "Needs you", "alert": "Alerts", "plan": "Plan"}  # the filters
@@ -87,8 +87,7 @@ def closed(db: Connection, n: Notice) -> str:
 @router.post("/notifications/read", dependencies=[login.Owner])
 def read_all(tok: Tok, key: Secret, now: Now, data: Db) -> RedirectResponse:
     """Mark all read."""
-    if not notify.valid(key, tok, "notices"):
-        raise HTTPException(403, "Not a form from this hub")
+    require(key, tok, "notices")
     db, site = data
     store.read_notices(db, site_id=site, now=now)
     return RedirectResponse("/notifications", status_code=303)

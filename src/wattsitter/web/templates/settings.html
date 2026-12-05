@@ -1,16 +1,14 @@
 {% extends "base.html" %}
 {% block body_class %}wide-page full-page{% endblock %}
 {% from "_agent.html" import agent %}
+{% from "_controls.html" import back, switch %}
 {#- Settings (Min-Settings, S6b): what the owner changes in the app, then what config.toml
     sets, each with a lock: the app shows it but cannot change it (ADR-011). -#}
 {% macro ic(name) %}<span class="sic">{{ icon(name) }}</span>{% endmacro %}
 {% macro lock() %}<span class="lock">{{ icon("lock", "i i-sm", "set in config.toml") }}</span>{% endmacro %}
-{% macro switch(name, on, label, action, tok, field="on", extra={}) -%}
-<form method="post" action="{{ action }}"><input type="hidden" name="tok" value="{{ tok }}">{% for k, v in extra.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<input type="hidden" name="{{ field }}" value="{{ 'off' if on else 'on' }}"><button class="switch" role="switch" aria-checked="{{ 'true' if on else 'false' }}" aria-label="{{ label }}"><span class="track"><span class="knob"></span></span></button></form>
-{%- endmacro %}
 {% block main %}
 <div class="devices settings">
-<a class="back" href="/setup" data-back><span aria-hidden="true">‹</span> Back</a>
+{{ back("/setup") }}
 <h1>Settings</h1>
 {% if said %}<div class="card said" role="status">{{ said }}</div>{% endif %}
 <div class="scols">
@@ -19,7 +17,7 @@
 <div class="rows">
   <div class="row set">{{ ic("eye") }}
     <span class="main">Watch-only mode{% if shadow and not login %}<span class="caption">To turn it off, set a login in .env first: WATTSITTER_PASSWORD or WATTSITTER_TAILSCALE_USER.</span>{% endif %}</span>
-    {% if not (shadow and not login) %}{{ switch("shadow", shadow, "Watch-only mode", "/shadow", tok) }}{% endif %}
+    {% if not (shadow and not login) %}{{ switch("/shadow", shadow, "Watch-only mode", {"tok": tok}) }}{% endif %}
   </div>
   {% if shadow and login %}
   <form class="row set wide sub" method="post" action="/shadow/until">
@@ -31,7 +29,7 @@
   {% endif %}
   <div class="row set">{{ ic("moon") }}
     <span class="main">No notifications between{% if not quiet.on %}<span class="caption">Off: notifications at any time.</span>{% endif %}</span>
-    {{ switch("quiet", quiet.on, "No notifications between", "/settings/quiet/on", set_tok) }}
+    {{ switch("/settings/quiet/on", quiet.on, "No notifications between", {"tok": set_tok}) }}
   </div>
   {% if quiet.on %}
   <form class="row set wide sub hush" method="post" action="/settings/quiet">
@@ -45,7 +43,7 @@
 
 <p class="grp">Notifications</p>
 <div class="rows">
-  <div class="row set">{{ ic("bell") }}<span class="main">ntfy<span class="caption">{% if ntfy %}Sends notifications to your phone.{% else %}Off: notifications stay in the app only.{% endif %}</span></span>{{ switch("ntfy", ntfy, "Send notifications with ntfy", "/settings/ntfy", set_tok) }}</div>
+  <div class="row set">{{ ic("bell") }}<span class="main">ntfy<span class="caption">{% if ntfy %}Sends notifications to your phone.{% else %}Off: notifications stay in the app only.{% endif %}</span></span>{{ switch("/settings/ntfy", ntfy, "Send notifications with ntfy", {"tok": set_tok}) }}</div>
   {% if ntfy %}
   <form class="row set" method="post" action="/settings/phone">
     <input type="hidden" name="tok" value="{{ set_tok }}">
@@ -53,7 +51,7 @@
     <span class="seg" role="group" aria-label="Your phone">{% for k, label in phones.items() %}<button name="kind" value="{{ k }}" aria-pressed="{{ 'true' if k == phone_kind else 'false' }}">{{ label }}</button>{% endfor %}</span>
   </form>
   {% for kind, label in labels.items() %}
-  <div class="row set"><span class="who-ic">{{ agent(senders[kind], 28) }}</span><span class="main">{{ label }}{% if kind == "note" %}<span class="caption">Once a day at 21:00. They show its work and ask nothing.</span>{% endif %}</span>{{ switch(kind, pushes[kind], "Push " ~ label, "/settings/push", set_tok, extra={"kind": kind}) }}</div>
+  <div class="row set"><span class="who-ic">{{ agent(senders[kind], 28) }}</span><span class="main">{{ label }}{% if kind == "note" %}<span class="caption">Once a day at 21:00. They show its work and ask nothing.</span>{% endif %}</span>{{ switch("/settings/push", pushes[kind], "Push " ~ label, {"tok": set_tok, "kind": kind}) }}</div>
   {% endfor %}
   <form class="row set" method="post" action="/settings/test">
     <input type="hidden" name="tok" value="{{ set_tok }}">

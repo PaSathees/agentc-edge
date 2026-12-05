@@ -5,5 +5,5 @@
 <div class="reply" aria-busy="true" hx-ext="sse" sse-connect="{{ base }}/reply?tok={{ tok }}"
      sse-swap="done" hx-swap="outerHTML" sse-close="done">
   <div class="by">{{ agent(turn_animal, 22) }}<b>{{ turn_animal | capitalize }}</b><span class="step" sse-swap="step" hx-swap="innerHTML"></span></div>
-  <div class="bubble agent pending"><span class="dots"><i></i><i></i><i></i><b class="sr-only">{{ turn_animal | capitalize }} is typing</b></span><span sse-swap="text" hx-swap="beforeend"></span></div>
+  <div class="bubble agent pending"><span class="dots"><i></i><i></i><i></i><b class="sr">{{ turn_animal | capitalize }} is typing</b></span><span sse-swap="text" hx-swap="beforeend"></span></div>
 </div>

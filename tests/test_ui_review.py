@@ -40,12 +40,12 @@ def test_five_places_in_order_each_with_its_agents_badge(client):
 def test_logs_sit_in_the_top_bar_and_at_the_sidebars_foot(client):
     c, _, _ = client
     page = flat(c.get("/").text)
-    assert '<a class="logs" href="/activity" aria-label="Logs">' in page
+    assert '<a class="top-ic logs" href="/activity" aria-label="Logs">' in page
     _, side = bars(page)
     assert side.split('class="nav nav-end"')[1].count("</a>") == 2  # Logs, then Settings
     assert 'href="/activity">' in side.split('class="nav nav-end"')[1] and "Logs</a>" in side
     logs = flat(c.get("/activity").text)
-    assert '<a class="logs" href="/activity" aria-label="Logs" aria-current="page">' in logs
+    assert '<a class="top-ic logs" href="/activity" aria-label="Logs" aria-current="page">' in logs
     tabs, _ = bars(logs)
     assert "aria-current" not in tabs  # Logs is no tab
 

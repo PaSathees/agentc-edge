@@ -254,15 +254,6 @@ def ready(result: WhatIf) -> bool:
     return result.used_days == 0
 
 
-def check_plan(changes: Sequence[Change]) -> str | None:
-    """Rules for the plan as a whole."""
-    if len(changes) > ITEMS:
-        return f"format: at most {ITEMS} items a week"
-    if len({c.to_json() for c in changes}) < len(changes):
-        return "format: the same change twice"
-    return None
-
-
 def _shape(change: Change, timers: Sequence[Timer], device: Device) -> str | None:
     """Is the change well formed for this plug?"""
     by_slot = {t.slot: t for t in timers if t.enable}

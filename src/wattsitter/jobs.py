@@ -602,7 +602,7 @@ def answer(app: Connection, cfg: Config, *, site_id: int, question_id: int, choi
         raise LookupError(f"No open question {question_id}.")  # a second tap, at the same time
     store.add_audit(app, site_id=site_id, at=now, actor="owner", action="answer", ref=ref,
                     detail={"choice": c.label, "does": c.does})  # fmt: skip
-    plug = next(p for p, m in store.plug_macs(app, site_id=site_id).items() if m == q.plug_mac)
+    plug = store.plug_of(app, site_id=site_id, mac=q.plug_mac) or ""
     name, zone = config.device(cfg, plug).name, ZoneInfo(cfg.tz)
     if c.does == "save_habit":
         e = store.get_event(app, event_id=q.event_id)

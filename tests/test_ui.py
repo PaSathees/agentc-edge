@@ -1,8 +1,14 @@
 """UI v2 foundation (Phase 7 S1): design tokens become CSS, and every page shares one shell."""
 
 import json
+import re
+from pathlib import Path
 
 from wattsitter.web import tokens
+
+WEB = Path(tokens.__file__).parent
+# Classes made in templates from data: kind-{look}, st-{status}, the month's state
+MADE = re.compile(r"kind-\w+|st-\w+|at-risk|off-track")
 
 SMALL = {
     "color": {
@@ -83,3 +89,17 @@ def test_the_chat_script_carries_the_stamp_and_scripts_change_it(client, tmp_pat
     before = deps.asset_stamp(tmp_path)
     (tmp_path / "a.js").write_text("b()")
     assert deps.asset_stamp(tmp_path) != before
+
+
+def test_every_css_class_is_used():
+    """A rule for a class no page uses is dead weight: delete the rule with the markup."""
+    used = "".join(
+        f.read_text() for f in WEB.parent.rglob("*") if f.suffix in {".html", ".js", ".py"}
+    )
+    for sheet in ("app.css", "components.css"):
+        rules = re.sub(
+            r"/\*.*?\*/|\{[^{}]*\}", "", (WEB / "static" / sheet).read_text(), flags=re.S
+        )
+        for name in set(re.findall(r"\.([a-zA-Z][\w-]*)", rules)):
+            word = re.compile(rf"(?<![\w-]){re.escape(name)}(?![\w-])")
+            assert MADE.fullmatch(name) or word.search(used), f"{sheet}: .{name} is not used"

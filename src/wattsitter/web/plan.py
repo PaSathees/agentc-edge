@@ -35,6 +35,7 @@ from wattsitter.web.deps import (
     Tok,
     came_from,
     pages,
+    require,
     toast,
     toast_url,
 )
@@ -335,8 +336,7 @@ def past_page(request: Request, plan_id: int, cfg: Cfg, key: Secret, data: Db
 def undo(request: Request, write_id: int, tok: Tok, cfg: Cfg, key: Secret, now: Now,
          data: Db, connect: Connect) -> RedirectResponse:  # fmt: skip
     """Put a plug's timers back as they were before a change, for a day after it."""
-    if not notify.valid(key, tok, "plan_undo", write_id):
-        raise HTTPException(403, "Not a form from this hub")
+    require(key, tok, "plan_undo", write_id)
     db, site = data
     with SENDING:
         found = {wid: (plug, detail) for wid, plug, detail, _ in _undoable(db, site, now)}
@@ -366,8 +366,7 @@ def _until(decided: str) -> datetime:
 def allow(request: Request, item_id: int, tok: Tok, key: Secret, now: Now, data: Db
           ) -> RedirectResponse:  # fmt: skip
     """Allow again (F10): take back a Not now, so the next plan may suggest the change."""
-    if not notify.valid(key, tok, "plan", item_id, "allow"):
-        raise HTTPException(403, "Not a form from this hub")
+    require(key, tok, "plan", item_id, "allow")
     db, site = data
     with SENDING:
         item = store.plan_item(db, site_id=site, item_id=item_id)
@@ -386,8 +385,9 @@ def decide(request: Request, item_id: int, does: str, tok: Tok, cfg: Cfg, key: S
     """Do it, Done or Not now on one item. An item already closed is left as it is. Only a
     change that went through closes it: one recorded in shadow mode, refused or failed
     stays open, to do for real later."""
-    if does not in DOES or not notify.valid(key, tok, "plan", item_id, does):
-        raise HTTPException(403, "Not a form from this hub")
+    require(key, tok, "plan", item_id, does)
+    if does not in DOES:
+        raise HTTPException(422, f"A button: {', '.join(DOES)}")
     db, site = data
     with SENDING:  # read the status and act on it as one step
         item = store.plan_item(db, site_id=site, item_id=item_id)
@@ -405,8 +405,7 @@ def decide(request: Request, item_id: int, does: str, tok: Tok, cfg: Cfg, key: S
         if does != "do":
             store.decide_item(db, item_id=item_id, status=does, now=now)
             return _back(request, SAID[does], key)
-        plug = next((p for p, m in store.plug_macs(db, site_id=site).items()
-                     if m == item.plug_mac), None)  # fmt: skip
+        plug = store.plug_of(db, site_id=site, mac=item.plug_mac)
         if plug is None or plug not in cfg.plugs:
             return _back(request, "Not sent: that plug is not in config.toml any more.", key)
         text = send(db, cfg, site, plug, planner.Change(**change), f"plan:{item_id}", now,

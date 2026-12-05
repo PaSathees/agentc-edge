@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_agent.html" import agent %}
+{% from "_controls.html" import back %}
 {% from "_words.html" import change_words %}
 {% from "_planner_said.html" import said_by_planner %}
 {#- An older plan (P2), to read only: what the Planner said then, and what came of each
@@ -7,7 +8,7 @@
 {% block body_class %}wide-page full-page{% endblock %}
 {% block main %}
 <div class="plan plan-past">
-<a class="back" href="/plan" data-back><span aria-hidden="true">‹</span> Back</a>
+{{ back("/plan") }}
 <div class="title-row"><h1>{{ row.week }}</h1><span class="caption planner">{{ agent("planner", 20) }}Planner · {{ row.made }}</span></div>
 {% if summary %}{{ said_by_planner(summary) }}{% endif %}
 <section class="card past-sum" aria-label="How this plan went">

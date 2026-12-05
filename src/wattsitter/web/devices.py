@@ -14,10 +14,10 @@ from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import datetime, timedelta
-from typing import Annotated, Any
+from typing import Any
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from wattsitter import (
@@ -28,7 +28,6 @@ from wattsitter import (
     house,
     limits,
     notify,
-    prefs,
     readings,
     store,
 )
@@ -39,17 +38,21 @@ from wattsitter.web.deps import (
     Cfg,
     Connect,
     Db,
+    Field,
     Now,
+    OnOff,
     Raw,
     Secret,
     Shell,
     Tok,
     known,
+    mac_of,
     pages,
+    require,
     toast,
     toast_url,
 )
-from wattsitter.web.login import Owner, Ways
+from wattsitter.web.login import Owner
 
 router = APIRouter(dependencies=[Owner])
 NOW_FROM = timedelta(minutes=5)  # watts older than this are "no reading now"
@@ -70,7 +73,6 @@ SOURCE = {  # where a habit came from, as its chip: an agent's animal, else an i
 }
 ON_W = readings.STANDBY_W  # a relay on under this is standby; no relay known: this or more is on
 DAY_SHORT = ("Su", "Mo", "Tu", "We", "Th", "Fr", "Sa")  # Tasmota's order: Sunday first
-Field = Annotated[str, Form()]
 
 
 @router.get("/setup", response_class=HTMLResponse, dependencies=[Shell])
@@ -108,7 +110,7 @@ def device_page(request: Request, plug: str, cfg: Cfg, raw: Raw, key: Secret, no
     """One device, read first, top to bottom: its header and switch, its power against a usual
     day, its automations, the habits learned, what Wattsitter can do, and About."""
     db, site = data
-    mac = _mac(cfg, db, site, plug)
+    mac = mac_of(cfg, db, site, plug)
     device, card = config.device(cfg, plug), store.load_card(db, mac=mac)
     zone = ZoneInfo(cfg.tz)
     weekday = (now.astimezone(zone).weekday() + 1) % 7  # Sunday first, as Tasmota
@@ -147,7 +149,7 @@ def device_page(request: Request, plug: str, cfg: Cfg, raw: Raw, key: Secret, no
 def edit_page(request: Request, plug: str, cfg: Cfg, data: Db, key: Secret) -> HTMLResponse:
     """The card's form, on its own page: Save comes back to the device."""
     db, site = data
-    mac = _mac(cfg, db, site, plug)
+    mac = mac_of(cfg, db, site, plug)
     return pages.TemplateResponse(request, "device_edit.html", {
         "title": f"Edit {config.device(cfg, plug).name}", "page": "setup", "plug": plug,
         "name": config.device(cfg, plug).name, "ip": cfg.plugs[plug],
@@ -161,9 +163,8 @@ def forget(plug: str, habit_id: int, tok: Tok, cfg: Cfg, key: Secret, now: Now, 
            ) -> RedirectResponse:  # fmt: skip
     """The owner says a habit is no longer true for this device. Wattsitter may ask again."""
     db, site = data
-    mac = _mac(cfg, db, site, plug)
-    if not notify.valid(key, tok, "habit", plug):
-        raise HTTPException(403, "Not a form from this hub")
+    mac = mac_of(cfg, db, site, plug)
+    require(key, tok, "habit", plug)
     habit = dict(store.habits(db, mac=mac)).get(habit_id)
     if habit is None:
         raise HTTPException(404, "No such habit on this device")
@@ -179,9 +180,8 @@ def save_card(plug: str, tok: Tok, kind: Field, room: Field = "", what: Field = 
     """The owner edits what the device is. Only these fields; the agent's access stays in
     config.toml."""
     db, site = data
-    mac = _mac(cfg, db, site, plug)
-    if not notify.valid(key, tok, "card", plug):
-        raise HTTPException(403, "Not a form from this hub")
+    mac = mac_of(cfg, db, site, plug)
+    require(key, tok, "card", plug)
     fields = [f"kind={kind}", f"room={room}", f"what={what}", f"notes={notes}"]
     try:
         card = house.updated(store.load_card(db, mac=mac), fields)
@@ -201,9 +201,8 @@ def set_access(plug: str, tok: Tok, level: Field, raw: Raw, key: Secret, now: No
     """The owner lowers what the agent may do with this device, up to config.toml's level.
     Choosing that level itself clears the app's limit."""
     db, site = data
-    mac = _mac(raw, db, site, plug)
-    if not notify.valid(key, tok, "access", plug):
-        raise HTTPException(403, "Not a form from this hub")
+    mac = mac_of(raw, db, site, plug)
+    require(key, tok, "access", plug)
     ceiling = config.device(raw, plug).access
     if level not in ACCESS_WORDS or limits.lower(level, ceiling) != level:
         raise HTTPException(422, f"config.toml allows up to {ACCESS_WORDS[ceiling]} here")
@@ -214,37 +213,19 @@ def set_access(plug: str, tok: Tok, level: Field, raw: Raw, key: Secret, now: No
 
 
 @router.post("/switch/{plug}")
-def switch(plug: str, on: Field, tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db,
+def switch(plug: str, on: OnOff, tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db,
            connect: Connect, back: Field = "") -> RedirectResponse:  # fmt: skip
     """The owner switches a device on or off from Devices or its page (ADR-008, amended): the
     same Actuator and checks as a tap on a question. Answers with a redirect back, so a
     reload cannot send the switch again."""
-    if not notify.valid(key, tok, "switch", plug):
-        raise HTTPException(403, "Not a form from this hub")
-    if on not in ("on", "off") or plug not in cfg.plugs:
-        raise HTTPException(422, "A known plug, and on or off")
+    require(key, tok, "switch", plug)
+    if plug not in cfg.plugs:
+        raise HTTPException(422, "A known plug")
     db, site = data
     done = actuator.switch(db, cfg, site_id=site, plug=plug, on=on == "on", why=actuator.OWNER_TAP,
                            now=now, connect=connect)  # fmt: skip
     page = f"/devices/{plug}" if back == "device" else "/setup"
     return RedirectResponse(toast_url(page, done, key), status_code=303)
-
-
-@router.post("/shadow")
-def shadow(on: Field, tok: Tok, key: Secret, now: Now, ways: Ways, data: Db) -> RedirectResponse:
-    """The owner turns shadow mode on or off. Off needs a login first: else anyone who can
-    open the page could switch plugs."""
-    if not notify.valid(key, tok, "shadow"):
-        raise HTTPException(403, "Not a form from this hub")
-    if on not in ("on", "off"):
-        raise HTTPException(422, "on or off")
-    if on == "off" and not ways.set:
-        raise HTTPException(409, "Set a login in .env first: WATTSITTER_PASSWORD or"
-                            " WATTSITTER_TAILSCALE_USER.")  # fmt: skip
-    db, site = data
-    store.set_shadow(db, site_id=site, on=on == "on", now=now)
-    prefs.set_shadow_until(db, site_id=site, day=None)  # an end date belongs to one stretch
-    return RedirectResponse("/settings", status_code=303)
 
 
 def chart(cfg: Config, plug: str, now: datetime, zone: ZoneInfo) -> dict[str, Any] | None:
@@ -512,10 +493,3 @@ def _states(cfg: Config, connect: Callable[[str], Plug]) -> dict[str, bool | Non
 
     with ThreadPoolExecutor(max_workers=max(len(plugs), 1)) as pool:
         return dict(zip(plugs, pool.map(ask, plugs), strict=True))
-
-
-def _mac(cfg: Config, db: Any, site: int, plug: str) -> str:
-    mac = store.plug_macs(db, site_id=site).get(plug)
-    if plug not in cfg.plugs or mac is None:
-        raise HTTPException(404, f"No plug {plug} here")
-    return mac

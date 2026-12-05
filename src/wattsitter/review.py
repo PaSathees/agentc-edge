@@ -327,8 +327,7 @@ def _item(t: PlanTools, scope: Scope, item_id: int) -> store.PlanItem:
 
 
 def _plug(t: PlanTools, mac: str) -> str:
-    return next((p for p, m in store.plug_macs(t.base.app, site_id=t.base.site_id).items()
-                 if m == mac), "")  # fmt: skip
+    return store.plug_of(t.base.app, site_id=t.base.site_id, mac=mac) or ""
 
 
 def name_of(t: PlanTools, mac: str) -> str:

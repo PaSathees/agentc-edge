@@ -17,9 +17,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from html import escape
 from sqlite3 import Connection
-from typing import Annotated, Any
+from typing import Any
 
-from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 
 from wattsitter import config, llm, notify, readings, setup, store, trace
@@ -27,7 +27,20 @@ from wattsitter.agent_tools import Tools
 from wattsitter.config import Config
 from wattsitter.devices.base import describe
 from wattsitter.llm import OverBudget, StepSend, Unreachable
-from wattsitter.web.deps import Cfg, Db, Model, Now, Secret, Shell, Tok, known, pages
+from wattsitter.web.deps import (
+    Cfg,
+    Db,
+    Field,
+    Model,
+    Now,
+    Secret,
+    Shell,
+    Tok,
+    known,
+    mac_of,
+    pages,
+    require,
+)
 from wattsitter.web.login import Owner
 
 router = APIRouter(dependencies=[Owner])  # every chat page and form needs the login
@@ -116,7 +129,7 @@ def setup_page(request: Request, plug: str, cfg: Cfg, key: Secret, now: Now,
     """The setup chat for one plug ("Teach it something new" on its page): the talk so far,
     a draft card if there is one."""
     db, site = data
-    mac = _mac(cfg, db, site, plug)
+    mac = mac_of(cfg, db, site, plug)
     chat, _ = _open(cfg, db, site, plug, mac, now)
     name = config.device(cfg, plug).name
     turns = log(db, site, chat)
@@ -129,31 +142,42 @@ def setup_page(request: Request, plug: str, cfg: Cfg, key: Secret, now: Now,
         "turns": turns, "waiting": turns[-1].role == "owner"})  # fmt: skip
 
 
-@router.post("/setup/{plug}/say", response_class=HTMLResponse)
-def say(request: Request, plug: str, text: Annotated[str, Form()], tok: Tok, cfg: Cfg,
-        key: Secret, now: Now, data: Db) -> HTMLResponse:  # fmt: skip
-    """The owner's message: saved, then shown with a reply that streams in."""
-    _check(key, tok, plug)
+def take(request: Request, data: tuple[Connection, int], chat_id: int, text: str, *, tok: str,
+         base: str, animal: str, now: datetime) -> HTMLResponse:  # fmt: skip
+    """The owner's message in any chat: saved, then shown with a reply that streams in. One
+    message waits for its reply: a second is a 409. Checked and saved as one step under
+    RUNS_LOCK, so two quick sends cannot both pass."""
     if not (text := text.strip()) or len(text) > TEXT_MAX:
         raise HTTPException(422, f"Say something, in under {TEXT_MAX} characters.")
     db, site = data
-    mac = _mac(cfg, db, site, plug)
-    chat, talk = _open(cfg, db, site, plug, mac, now)  # a new chat after Save starts greeted
-    if talk[-1][0] == "owner":
-        raise HTTPException(409, "Wait for the reply to your last message first.")
-    store.add_turn(db, chat_id=chat, site_id=site, role="owner", text=text, now=now)
-    return pages.TemplateResponse(request, "_said.html", {
-        "t": Turn("owner", text), "tok": tok, "base": f"/setup/{plug}",
-        "turn_animal": "assistant"})  # fmt: skip
+    with RUNS_LOCK:
+        if store.turns(db, chat_id=chat_id)[-1][1] == "owner":
+            raise HTTPException(409, "Wait for the reply to your last message first.")
+        store.add_turn(db, chat_id=chat_id, site_id=site, role="owner", text=text, now=now)
+    return pages.TemplateResponse(
+        request,
+        "_said.html",
+        {"t": Turn("owner", text), "tok": tok, "base": base, "turn_animal": animal},
+    )
+
+
+@router.post("/setup/{plug}/say", response_class=HTMLResponse)
+def say(request: Request, plug: str, text: Field, tok: Tok, cfg: Cfg, key: Secret, now: Now,
+        data: Db) -> HTMLResponse:  # fmt: skip
+    require(key, tok, "setup", plug)
+    db, site = data
+    chat, _ = _open(cfg, db, site, plug, mac_of(cfg, db, site, plug), now)  # greeted if new
+    return take(request, data, chat, text, tok=tok, base=f"/setup/{plug}", animal="assistant",
+                now=now)  # fmt: skip
 
 
 @router.get("/setup/{plug}/reply")
 def reply(plug: str, tok: str, cfg: Cfg, key: Secret, now: Now, model: Model,
           data: Db) -> StreamingResponse:  # fmt: skip
     """The agent's answer to the owner's last message, streamed (see the module's notes)."""
-    _check(key, tok, plug)
+    require(key, tok, "setup", plug)
     db, site = data
-    mac = _mac(cfg, db, site, plug)
+    mac = mac_of(cfg, db, site, plug)
     chat, talk = _open(cfg, db, site, plug, mac, now)
     view = _view(cfg, db, plug, mac, chat, key)
     draft, run_id = view["draft"], f"setup:{chat}:{len(talk)}"
@@ -171,9 +195,9 @@ def reply(plug: str, tok: str, cfg: Cfg, key: Secret, now: Now, model: Model,
 @router.post("/setup/{plug}/save", response_class=HTMLResponse)
 def save(plug: str, tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db) -> HTMLResponse:
     """The owner's Save: code checks the draft and writes the card and its habits."""
-    _check(key, tok, plug)
+    require(key, tok, "setup", plug)
     db, site = data
-    chat = store.open_chat(db, site_id=site, mac=_mac(cfg, db, site, plug), kind="setup", now=now)
+    chat = store.open_chat(db, site_id=site, mac=mac_of(cfg, db, site, plug), kind="setup", now=now)
     try:
         said = setup.save(db, cfg, site_id=site, chat_id=chat, now=now)
     except LookupError as err:
@@ -185,22 +209,11 @@ def save(plug: str, tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db) -> HTML
 @router.post("/setup/{plug}/restart")
 def restart(plug: str, tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db) -> RedirectResponse:
     """Start the chat again: this one is closed, unsaved."""
-    _check(key, tok, plug)
+    require(key, tok, "setup", plug)
     db, site = data
-    chat = store.open_chat(db, site_id=site, mac=_mac(cfg, db, site, plug), kind="setup", now=now)
+    chat = store.open_chat(db, site_id=site, mac=mac_of(cfg, db, site, plug), kind="setup", now=now)
     store.close_chat(db, chat_id=chat, status="closed")
     return RedirectResponse(f"/setup/{plug}", status_code=303)
-
-
-def _check(key: str, tok: str, plug: str) -> None:
-    if not notify.valid(key, tok, "setup", plug):
-        raise HTTPException(403, "Not a form from this hub")
-
-
-def _mac(cfg: Config, db: Connection, site: int, plug: str) -> str:
-    if plug not in cfg.plugs or (mac := store.plug_macs(db, site_id=site).get(plug)) is None:
-        raise HTTPException(404, f"No plug {plug} seen yet")
-    return mac
 
 
 def _open(cfg: Config, db: Connection, site: int, plug: str, mac: str, now: datetime

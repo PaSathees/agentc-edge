@@ -142,7 +142,7 @@ class Config:
     tz: str  # IANA name, e.g. "Asia/Colombo"
     plugs: dict[str, str]  # name -> IP
     tariff: Tariff | None  # None: costs in kWh only
-    tariff_source: str  # where the rates came from, shown beside every LKR figure
+    tariff_source: str  # where the rates came from, for the owner reading config.toml
     levy: float  # tax on the whole bill, e.g. 0.025 for 2.5%; 0 if none
     month_kwh: float  # the whole house's units in a 30-day month, from the bill
     factor: Factor | None  # the grid's kgCO2e per kWh, with its source; None: no carbon

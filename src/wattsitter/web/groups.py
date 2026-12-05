@@ -2,20 +2,19 @@
 moves devices between them. Drag sends the same form as the up and down buttons, so a
 keyboard or any phone can do it all without dragging. Every change needs the form token."""
 
-from typing import Annotated, Any
+from typing import Any
 from urllib.parse import quote
 
-from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from wattsitter import notify, store
 from wattsitter.web import home
-from wattsitter.web.deps import Cfg, Db, Secret, Shell, Tok, pages
+from wattsitter.web.deps import Cfg, Db, Field, Secret, Shell, Tok, pages, require
 from wattsitter.web.devices import placed
 from wattsitter.web.login import Owner
 
 router = APIRouter(dependencies=[Owner])
-Field = Annotated[str, Form()]
 WHAT = ("plug", "group")
 
 
@@ -36,7 +35,8 @@ def edit(request: Request, cfg: Cfg, key: Secret, data: Db) -> HTMLResponse:
 
 @router.post("/groups/new")
 def new(tok: Tok, name: Field, key: Secret, data: Db) -> RedirectResponse:
-    db, site = _checked(key, tok, data)
+    require(key, tok, "groups")
+    db, site = data
     try:
         gid = store.add_group(db, site_id=site, name=name)
     except ValueError as err:
@@ -46,7 +46,8 @@ def new(tok: Tok, name: Field, key: Secret, data: Db) -> RedirectResponse:
 
 @router.post("/groups/{gid}/name")
 def rename(gid: int, tok: Tok, name: Field, key: Secret, data: Db) -> RedirectResponse:
-    db, site = _checked(key, tok, data)
+    require(key, tok, "groups")
+    db, site = data
     try:
         store.rename_group(db, site_id=site, group_id=gid, name=name)
     except KeyError:
@@ -58,7 +59,8 @@ def rename(gid: int, tok: Tok, name: Field, key: Secret, data: Db) -> RedirectRe
 
 @router.post("/groups/{gid}/remove")
 def remove(gid: int, tok: Tok, key: Secret, data: Db) -> RedirectResponse:
-    db, site = _checked(key, tok, data)
+    require(key, tok, "groups")
+    db, site = data
     if not store.remove_group(db, site_id=site, group_id=gid):
         raise HTTPException(409, "Move its devices to another group first")
     return _back("")
@@ -68,7 +70,8 @@ def remove(gid: int, tok: Tok, key: Secret, data: Db) -> RedirectResponse:
 def step(tok: Tok, what: Field, ref: Field, dir: Field, key: Secret,  # noqa: A002
          data: Db) -> RedirectResponse:  # fmt: skip
     """The up and down buttons: one place, into the next group at the ends."""
-    db, site = _checked(key, tok, data)
+    require(key, tok, "groups")
+    db, site = data
     if what not in WHAT or dir not in ("up", "down"):
         raise HTTPException(422, "A plug or a group, up or down")
     try:
@@ -86,7 +89,8 @@ def drop(tok: Tok, what: Field, ref: Field, key: Secret, data: Db, to: Field = "
          before: Field = "") -> RedirectResponse:  # fmt: skip
     """A drag let go: a device into a group before another device (or last), or a group
     before another group (or last)."""
-    db, site = _checked(key, tok, data)
+    require(key, tok, "groups")
+    db, site = data
     if what not in WHAT:
         raise HTTPException(422, "A plug or a group")
     try:
@@ -99,12 +103,6 @@ def drop(tok: Tok, what: Field, ref: Field, key: Secret, data: Db, to: Field = "
     except KeyError:
         raise HTTPException(404, "Not found") from None
     return _back(f"group-{ref}")
-
-
-def _checked(key: str, tok: str, data: Any) -> Any:
-    if not notify.valid(key, tok, "groups"):
-        raise HTTPException(403, "Not a form from this hub")
-    return data
 
 
 def _mac(db: Any, site: int, plug: str) -> str:

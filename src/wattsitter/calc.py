@@ -115,15 +115,6 @@ def tou_rate(tariff: TimeOfUse, at: datetime, *, tz: str) -> float:
     return max(started or tariff.periods, key=lambda p: p.start).rate
 
 
-def month_tou_lkr(counter: list[tuple[datetime, float]], tariff: TimeOfUse, *, tz: str) -> float:
-    """A month's bill under time-of-use: each rise in the meter priced at the rate when it began."""
-    used = (
-        max(b - a, 0.0) * tou_rate(tariff, t, tz=tz)
-        for (t, a), (_, b) in itertools.pairwise(counter)
-    )
-    return tariff.fixed + sum(used)
-
-
 def block_rate(month_kwh: float, tariff: tuple[Schedule, ...], *, levy: float = 0.0) -> float:
     """LKR for one more kWh in a month of month_kwh: the rate of the band it falls in, levy
     in. Not the fixed charges or the move to the next schedule: those would price one kWh

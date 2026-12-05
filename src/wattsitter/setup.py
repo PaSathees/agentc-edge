@@ -238,7 +238,7 @@ def save(db: Connection, cfg: Config, *, site_id: int, chat_id: int, now: dateti
     for h in d.habits:
         store.add_habit(db, site_id=site_id, mac=mac, habit=h, now=now)
     store.close_chat(db, chat_id=chat_id, status="saved")
-    plug = next(p for p, m in store.plug_macs(db, site_id=site_id).items() if m == mac)
+    plug = store.plug_of(db, site_id=site_id, mac=mac) or ""
     detail = {"set": "setup chat", "chat": str(chat_id)}
     store.add_audit(db, site_id=site_id, at=now, actor="owner", action="card_set",
                     ref=f"plug:{plug}", detail=detail)  # fmt: skip
