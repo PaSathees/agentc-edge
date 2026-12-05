@@ -4,7 +4,6 @@ an i button (Phase 6 UI fixes, T2)."""
 
 from datetime import date
 
-from tests.test_app import client  # noqa: F401 (the fixture)
 from tests.test_patterns_web import fill, flat, fresh, past  # noqa: F401 (fresh: autouse)
 from wattsitter.web import patterns as webpatterns
 
@@ -14,7 +13,7 @@ def card(page: str, title: str) -> str:
     return page[start : page.index("</article>", start)]
 
 
-def test_by_device_names_the_biggest_first_for_the_picked_day(client):  # noqa: F811
+def test_by_device_names_the_biggest_first_for_the_picked_day(client):
     c, _, _ = client
     fill()  # Desk 2 (Plug-1) 0.48 kWh a day, Plug-2 (not seen by the app: its plug name) 0.40
     got = card(flat(c.get("/patterns?day=2026-11-01").text), "By device")
@@ -30,7 +29,7 @@ def test_by_device_with_no_readings_says_so():
         assert got == {"bars": [], "said": f"No readings for {words}."}
 
 
-def test_energy_per_day_has_a_grid_and_labels_today(client):  # noqa: F811
+def test_energy_per_day_has_a_grid_and_labels_today(client):
     c, _, _ = client
     fill()
     got = card(flat(c.get("/patterns").text), "Energy per day")
@@ -39,7 +38,7 @@ def test_energy_per_day_has_a_grid_and_labels_today(client):  # noqa: F811
     assert '<span class="pt-val"' in got  # the biggest day has its number too
 
 
-def test_today_vs_usual_is_plainer(client):  # noqa: F811
+def test_today_vs_usual_is_plainer(client):
     c, _, _ = client
     fill()
     got = card(flat(c.get("/patterns").text), "Against a usual day")
@@ -47,7 +46,7 @@ def test_today_vs_usual_is_plainer(client):  # noqa: F811
     assert "percentile" not in got.split('<details class="pt-info">')[0]
 
 
-def test_explainers_sit_behind_an_i_button(client):  # noqa: F811
+def test_explainers_sit_behind_an_i_button(client):
     c, _, _ = client
     fill()
     page = flat(c.get("/patterns").text)

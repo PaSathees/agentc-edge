@@ -7,7 +7,7 @@ from datetime import UTC, date, timedelta
 
 import pytest
 
-from tests.test_jobs import CFG, MONDAY, app  # noqa: F401 (app is a fixture)
+from tests.test_jobs import CFG, MONDAY
 from wattsitter import jobs, notify, prefs, readings, store
 from wattsitter.owner import Choice, Decision
 from wattsitter.watcher import Event
@@ -35,7 +35,7 @@ def phone():
     return Phone()
 
 
-def sender(phone):  # noqa: F811
+def sender(phone):
     return jobs.Sender(phone, HUB, KEY)
 
 
@@ -45,13 +45,15 @@ def energy_at(tmp_path, watts):
             for m in range(24 * 60) for plug, w in watts.items()]  # fmt: skip
     path = tmp_path / f"energy{len(list(tmp_path.glob('energy*.db')))}.db"  # a fresh one each call
     with sqlite3.connect(path) as db:
-        db.execute("CREATE TABLE readings (ts_utc, plug, power_w, error)")
+        db.execute(
+            "CREATE TABLE readings (ts_utc, plug, power_w, error, PRIMARY KEY (ts_utc, plug))"
+        )
         db.executemany("INSERT INTO readings VALUES (?, ?, ?, ?)", rows)
     db.close()
     return readings.connect(path)
 
 
-def asked(app, mac="AA", due=MORNING, decision=ASK, n=1):  # noqa: F811
+def asked(app, mac="AA", due=MORNING, decision=ASK, n=1):
     e = Event("left_on", mac, MONDAY + timedelta(hours=1), {"minutes": 40, "peak_w": 5.0})
     store.add_event(app, site_id=1, event=e, dedupe=f"{mac}{n}")
     eid = app.execute("SELECT MAX(id) FROM events").fetchone()[0]
@@ -59,18 +61,18 @@ def asked(app, mac="AA", due=MORNING, decision=ASK, n=1):  # noqa: F811
                               send_at=due, now=MONDAY + timedelta(hours=1, minutes=40))  # fmt: skip
 
 
-def send(app, energy, phone, now=MORNING):  # noqa: F811
+def send(app, energy, phone, now=MORNING):
     return jobs.send_pass(app, energy, CFG, sender(phone), site_id=1, now=now)
 
 
-def audit(app):  # noqa: F811
+def audit(app):
     return [a for (a,) in app.execute("SELECT action FROM audit ORDER BY id")]
 
 
 # questions due now
 
 
-def test_the_nights_questions_go_as_one_message(app, tmp_path, phone):  # noqa: F811 (FM-07)
+def test_the_nights_questions_go_as_one_message(app, tmp_path, phone):
     asked(app, "AA")
     asked(app, "BB", n=2)
     (m,) = send(app, energy_at(tmp_path, {"Plug-6": 5.0, "Plug-2": 12.0}), phone)
@@ -80,20 +82,20 @@ def test_the_nights_questions_go_as_one_message(app, tmp_path, phone):  # noqa: 
     assert send(app, energy_at(tmp_path, {"Plug-6": 5.0}), phone) == []  # sent once
 
 
-def test_a_device_off_by_morning_is_not_asked_about(app, tmp_path, phone):  # noqa: F811
+def test_a_device_off_by_morning_is_not_asked_about(app, tmp_path, phone):
     asked(app, "AA")
     assert send(app, energy_at(tmp_path, {"Plug-6": 1.0}), phone) == []
     assert [q.status for q in store.questions(app, site_id=1)] == ["expired"]
     assert audit(app) == ["off_by_morning"]
 
 
-def test_one_night_question_goes_with_its_own_buttons(app, tmp_path, phone):  # noqa: F811
+def test_one_night_question_goes_with_its_own_buttons(app, tmp_path, phone):
     asked(app, "AA")
     (m,) = send(app, energy_at(tmp_path, {}), phone)  # no reading: kept, not dropped
     assert (m.title, [b.label for b in m.buttons]) == ("Plug-6", ["Off", "Normal"])
 
 
-def test_a_day_question_goes_on_its_own(app, tmp_path, phone):  # noqa: F811
+def test_a_day_question_goes_on_its_own(app, tmp_path, phone):
     noon = MONDAY + timedelta(hours=12)
     asked(app, "AA", due=noon)
     asked(app, "BB", due=noon, n=2)
@@ -101,12 +103,12 @@ def test_a_day_question_goes_on_its_own(app, tmp_path, phone):  # noqa: F811
         "Plug-6", "3D printer"]  # fmt: skip
 
 
-def test_a_question_not_due_yet_waits(app, tmp_path, phone):  # noqa: F811
+def test_a_question_not_due_yet_waits(app, tmp_path, phone):
     asked(app, "AA")
     assert send(app, energy_at(tmp_path, {"Plug-6": 5.0}), phone, now=MORNING - timedelta(1)) == []
 
 
-def test_if_ntfy_fails_the_question_goes_on_the_next_pass(app, tmp_path, phone):  # noqa: F811
+def test_if_ntfy_fails_the_question_goes_on_the_next_pass(app, tmp_path, phone):
     asked(app, "AA", due=MONDAY + timedelta(hours=12))
     db, noon = energy_at(tmp_path, {}), MONDAY + timedelta(hours=12)
     phone.down = True
@@ -115,7 +117,7 @@ def test_if_ntfy_fails_the_question_goes_on_the_next_pass(app, tmp_path, phone):
     assert len(send(app, db, phone, now=noon)) == 1
 
 
-def test_remind_later_sends_it_again(app, tmp_path, phone):  # noqa: F811
+def test_remind_later_sends_it_again(app, tmp_path, phone):
     qid, noon = asked(app, "AA", due=MONDAY + timedelta(hours=12)), MONDAY + timedelta(hours=12)
     db = energy_at(tmp_path, {})
     send(app, db, phone, now=noon)
@@ -127,17 +129,17 @@ def test_remind_later_sends_it_again(app, tmp_path, phone):  # noqa: F811
 # the evening summary
 
 
-def noted(app, text, at):  # noqa: F811
+def noted(app, text, at):
     store.add_audit(app, site_id=1, at=at, actor="agent", action="note", ref="event:1",
                     detail={"text": text, "why": "", "tools": ""})  # fmt: skip
 
 
-def due(app, energy, phone, now):  # noqa: F811
+def due(app, energy, phone, now):
     cfg = replace(CFG, plugs={})
     return jobs.run_due(app, energy, cfg, site_id=1, now=now, sender=sender(phone))[2]
 
 
-def test_the_days_notes_go_at_21_00_once(app, tmp_path, phone):  # noqa: F811
+def test_the_days_notes_go_at_21_00_once(app, tmp_path, phone):
     db = energy_at(tmp_path, {})
     prefs.set_push(app, site_id=1, kind="note", on=True)
     noted(app, "Desk 2 ran late.", MONDAY + timedelta(hours=10))
@@ -148,12 +150,12 @@ def test_the_days_notes_go_at_21_00_once(app, tmp_path, phone):  # noqa: F811
     assert due(app, db, phone, MONDAY + timedelta(hours=23)) == []
 
 
-def test_no_notes_no_summary(app, tmp_path, phone):  # noqa: F811
+def test_no_notes_no_summary(app, tmp_path, phone):
     assert due(app, energy_at(tmp_path, {}), phone, MONDAY + timedelta(hours=21)) == []
     assert store.last_run(app, site_id=1, job="summary") == MONDAY + timedelta(hours=21)
 
 
-def test_a_summary_ntfy_refused_goes_on_the_next_pass(app, tmp_path, phone):  # noqa: F811
+def test_a_summary_ntfy_refused_goes_on_the_next_pass(app, tmp_path, phone):
     db = energy_at(tmp_path, {})
     prefs.set_push(app, site_id=1, kind="note", on=True)
     noted(app, "Small.", MONDAY + timedelta(hours=10))
@@ -163,7 +165,7 @@ def test_a_summary_ntfy_refused_goes_on_the_next_pass(app, tmp_path, phone):  # 
     assert len(due(app, db, phone, MONDAY + timedelta(hours=21, minutes=5))) == 1
 
 
-def test_a_broken_send_pass_never_stops_the_jobs(app, tmp_path, phone, monkeypatch):  # noqa: F811
+def test_a_broken_send_pass_never_stops_the_jobs(app, tmp_path, phone, monkeypatch):
     def broken(*args, **kwargs):
         raise RuntimeError("a bug")
 
@@ -173,7 +175,7 @@ def test_a_broken_send_pass_never_stops_the_jobs(app, tmp_path, phone, monkeypat
     assert store.last_run(app, site_id=1, job="watch") == MONDAY + timedelta(hours=12)
 
 
-def test_questions_due_in_the_watch_pass_are_sent(app, tmp_path, phone):  # noqa: F811
+def test_questions_due_in_the_watch_pass_are_sent(app, tmp_path, phone):
     asked(app, "AA", due=MONDAY + timedelta(hours=12))
     assert [m.title for m in due(app, energy_at(tmp_path, {}), phone,
                                   MONDAY + timedelta(hours=12))] == ["Plug-6"]  # fmt: skip
@@ -182,18 +184,18 @@ def test_questions_due_in_the_watch_pass_are_sent(app, tmp_path, phone):  # noqa
 # one tap for the night
 
 
-def tap_night(app, does, night=date(2026, 11, 2)):  # noqa: F811
+def tap_night(app, does, night=date(2026, 11, 2)):
     return jobs.answer_night(app, CFG, site_id=1, night=night, does=does, now=MORNING)
 
 
-def test_all_normal_saves_a_habit_for_each_device(app):  # noqa: F811
+def test_all_normal_saves_a_habit_for_each_device(app):
     asked(app, "AA")
     asked(app, "BB", n=2)
     assert tap_night(app, "save_habit").count("Saved: ") == 2
     assert [q.status for q in store.questions(app, site_id=1)] == ["answered", "answered"]
 
 
-def test_a_night_tap_skips_questions_without_that_choice_and_other_nights(app):  # noqa: F811
+def test_a_night_tap_skips_questions_without_that_choice_and_other_nights(app):
     asked(app, "AA")
     asked(app, "BB", decision=Decision("ask", "Off?", (Choice("Later", "remind_later"),
                                                      Choice("No", "nothing"))), n=2)  # fmt: skip
@@ -202,7 +204,7 @@ def test_a_night_tap_skips_questions_without_that_choice_and_other_nights(app): 
     assert [q.status for q in store.questions(app, site_id=1)] == ["answered", "open", "open"]
 
 
-def test_a_question_answered_at_the_same_moment_does_not_stop_the_rest(app, monkeypatch):  # noqa: F811
+def test_a_question_answered_at_the_same_moment_does_not_stop_the_rest(app, monkeypatch):
     asked(app, "AA")
     asked(app, "BB", n=2)
     real = jobs.answer
@@ -216,12 +218,12 @@ def test_a_question_answered_at_the_same_moment_does_not_stop_the_rest(app, monk
     assert tap_night(app, "save_habit").count("Saved: ") == 1
 
 
-def test_a_night_tap_with_nothing_to_answer(app):  # noqa: F811
+def test_a_night_tap_with_nothing_to_answer(app):
     with pytest.raises(LookupError, match="No open questions from the night before 2026-11-02"):
         tap_night(app, "save_habit")
 
 
-def test_after_one_refusal_the_rest_wait_for_the_next_pass(app, tmp_path, phone):  # noqa: F811
+def test_after_one_refusal_the_rest_wait_for_the_next_pass(app, tmp_path, phone):
     noon = MONDAY + timedelta(hours=12)
     asked(app, "AA", due=noon)
     asked(app, "BB", due=noon, n=2)
@@ -237,7 +239,7 @@ def test_after_one_refusal_the_rest_wait_for_the_next_pass(app, tmp_path, phone)
     assert len(calls) == 1  # no second try in the same pass
 
 
-def test_a_question_is_answered_once_in_the_database(app):  # noqa: F811 (two taps at once)
+def test_a_question_is_answered_once_in_the_database(app):
     qid = asked(app, "AA")
     assert qid is not None
     assert store.answer_question(app, question_id=qid, answer=2, now=MORNING) is True

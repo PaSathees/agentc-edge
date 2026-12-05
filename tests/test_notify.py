@@ -68,14 +68,14 @@ def test_the_summary_is_quiet(notes, title):
 class Ntfy(BaseHTTPRequestHandler):
     got: list[dict] = []
 
-    def do_POST(self):  # noqa: N802 (the http.server name)
+    def do_POST(self):
         body = self.rfile.read(int(self.headers["Content-Length"]))
         Ntfy.got.append(json.loads(body))
         self.send_response(200)
         self.end_headers()
         self.wfile.write(b"{}")
 
-    def log_message(self, format, *args):  # noqa: A002 (the base name) quiet
+    def log_message(self, format, *args):
         pass
 
 

@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from tests.test_app import NOW, client  # noqa: F401 (a fixture)
+from tests.test_app import NOW
 from wattsitter import app as web
 from wattsitter import config, patterns, readings, store
 from wattsitter.web import patterns as webpatterns
@@ -51,7 +51,7 @@ def flat(text):
 # readings
 
 
-def test_plug_quarters_gives_each_plugs_mean_per_quarter_hour(client):  # noqa: F811
+def test_plug_quarters_gives_each_plugs_mean_per_quarter_hour(client):
     cfg = cfg_of()
     t0 = datetime(2026, 11, 1, 0, 0, tzinfo=UTC)
     db = sqlite3.connect(cfg.energy_db)
@@ -69,7 +69,7 @@ def test_plug_quarters_gives_each_plugs_mean_per_quarter_hour(client):  # noqa: 
 # the page
 
 
-def test_the_patterns_page_draws_six_charts_with_text_alternatives(client):  # noqa: F811
+def test_the_patterns_page_draws_six_charts_with_text_alternatives(client):
     c, _, _ = client
     fill()
     page = flat(c.get("/patterns").text)
@@ -85,7 +85,7 @@ def test_the_patterns_page_draws_six_charts_with_text_alternatives(client):  # n
     assert 'aria-current="page"' in page  # the shell, Home tab
 
 
-def test_today_above_the_band_is_marked_and_said(client):  # noqa: F811
+def test_today_above_the_band_is_marked_and_said(client):
     c, _, _ = client
     fill()
     page = flat(c.get("/patterns").text)
@@ -93,7 +93,7 @@ def test_today_above_the_band_is_marked_and_said(client):  # noqa: F811
     assert page.count('class="pt-out above"') == 1  # one marked hour
 
 
-def test_the_share_floor_and_days_say_what_they_mean(client):  # noqa: F811
+def test_the_share_floor_and_days_say_what_they_mean(client):
     c, _, _ = client
     fill()
     page = flat(c.get("/patterns").text)
@@ -110,7 +110,7 @@ def test_the_share_floor_and_days_say_what_they_mean(client):  # noqa: F811
     assert "No day stands out." in page
 
 
-def test_the_page_with_no_readings_says_what_it_needs(client):  # noqa: F811
+def test_the_page_with_no_readings_says_what_it_needs(client):
     c, _, _ = client
     page = flat(c.get("/patterns").text)
     assert "Needs 7 days of readings to know usual. 0 so far." in page
@@ -118,7 +118,7 @@ def test_the_page_with_no_readings_says_what_it_needs(client):  # noqa: F811
     assert "Needs a night of readings (02:00 to 05:00)." in page
 
 
-def test_a_short_history_has_no_band_and_no_flags(client):  # noqa: F811
+def test_a_short_history_has_no_band_and_no_flags(client):
     c, _, _ = client
     fill(days=3)
     page = flat(c.get("/patterns").text)
@@ -127,7 +127,7 @@ def test_a_short_history_has_no_band_and_no_flags(client):  # noqa: F811
     assert 'class="pt-out' not in page
 
 
-def test_no_energy_db_still_shows_the_page(client, tmp_path):  # noqa: F811
+def test_no_energy_db_still_shows_the_page(client, tmp_path):
     c, _, _ = client
     cfg = cfg_of()
     gone = config.Config(**{**cfg.__dict__, "energy_db": tmp_path / "none.db"})
@@ -138,7 +138,7 @@ def test_no_energy_db_still_shows_the_page(client, tmp_path):  # noqa: F811
 # speed on the hub
 
 
-def test_the_past_is_read_once_a_day_and_today_each_time(client, monkeypatch):  # noqa: F811
+def test_the_past_is_read_once_a_day_and_today_each_time(client, monkeypatch):
     fill()
     cfg, said = cfg_of(), []
     real = readings.connect
@@ -157,7 +157,7 @@ def test_the_past_is_read_once_a_day_and_today_each_time(client, monkeypatch):  
     assert len(said) == 5  # a new day: the past again
 
 
-def test_the_past_and_today_add_up(client):  # noqa: F811
+def test_the_past_and_today_add_up(client):
     fill(days=2)
     past, today = patterns.load(cfg_of().energy_db, COLOMBO, NOW)
     assert min(past.house) == MIDNIGHT - timedelta(days=2)
@@ -167,7 +167,7 @@ def test_the_past_and_today_add_up(client):  # noqa: F811
 # Home's new cards
 
 
-def test_home_lists_devices_on_now_with_most_watts_first(client):  # noqa: F811
+def test_home_lists_devices_on_now_with_most_watts_first(client):
     c, db, _ = client
     store.plug_seen(db, site_id=1, mac="BB", name="Plug-2", ip="192.0.2.12", timers_on=True,
                     now=NOW)  # fmt: skip
@@ -182,7 +182,7 @@ def test_home_lists_devices_on_now_with_most_watts_first(client):  # noqa: F811
     assert 'aria-label="All 2 devices"' in page
 
 
-def test_home_shows_ai_spend_against_the_limit(client):  # noqa: F811
+def test_home_shows_ai_spend_against_the_limit(client):
     c, db, _ = client
     db.execute("INSERT INTO llm_calls (site_id, run_id, agent, model, prompt_version, prompt,"
                " output, tokens_in, tokens_out, usd, latency_ms, ts_utc) VALUES"
@@ -194,7 +194,7 @@ def test_home_shows_ai_spend_against_the_limit(client):  # noqa: F811
     assert f'<b class="num">$0.31</b> of ${limit:.2f}' in page
 
 
-def test_webpatterns_hours_lists_at_most_4(client):  # noqa: F811
+def test_webpatterns_hours_lists_at_most_4(client):
     assert webpatterns.hours([1, 2, 3, 4, 5, 6]) == "01:00, 02:00, 03:00, 04:00 and 2 more"
     assert webpatterns.hours([3]) == "03:00"
 
@@ -231,7 +231,7 @@ def test_one_day_or_more_standing_out_is_said():
     assert two["bars"][-1]["day"] == "today so far"
 
 
-def test_a_usual_day_is_said_to_be_inside_the_range(client):  # noqa: F811
+def test_a_usual_day_is_said_to_be_inside_the_range(client):
     c, _, _ = client
     fill(today_3am=20.0)
     page = flat(c.get("/patterns").text)
@@ -247,7 +247,7 @@ def test_a_part_day_is_drawn_light_and_left_out_of_the_stats():
     assert got["said"] == "No day stands out."
 
 
-def test_tonights_low_waits_until_5(client):  # noqa: F811
+def test_tonights_low_waits_until_5(client):
     c, _, _ = client
     fill(today_3am=5.0)  # today's night has a low of 5 W
     row = '<th scope="row">2 Nov</th><td>5</td>'
@@ -257,7 +257,7 @@ def test_tonights_low_waits_until_5(client):  # noqa: F811
     assert row not in flat(c.get("/patterns").text)
 
 
-def test_the_open_quarter_is_not_read_yet(client):  # noqa: F811
+def test_the_open_quarter_is_not_read_yet(client):
     fill()
     _, today = patterns.load(cfg_of().energy_db, COLOMBO, NOW + timedelta(minutes=10))
     assert max(today.house) == NOW - timedelta(minutes=15)  # 06:45, not 07:00 to 07:10
@@ -305,7 +305,7 @@ def test_the_range_control_picks_a_span(r, start, end, want):
     assert (got.kind, got.first, got.last) == want
 
 
-def test_the_day_and_the_range_move_apart(client):  # noqa: F811
+def test_the_day_and_the_range_move_apart(client):
     c, _, _ = client
     fill()
     page = flat(c.get("/patterns").text)  # 2 Nov
@@ -324,7 +324,7 @@ def test_the_day_and_the_range_move_apart(client):  # noqa: F811
     assert "<span>30 Oct</span><span>1 Nov</span>" in custom  # energy per day, first and last
 
 
-def test_a_past_day_is_said_by_its_name(client):  # noqa: F811
+def test_a_past_day_is_said_by_its_name(client):
     c, _, _ = client
     fill(days=20)
     page = flat(c.get("/patterns?day=2026-10-28").text)
@@ -332,14 +332,14 @@ def test_a_past_day_is_said_by_its_name(client):  # noqa: F811
     assert "Wed 28 Oct stays inside the usual range." in page
 
 
-def test_each_insight_has_a_bulb(client):  # noqa: F811
+def test_each_insight_has_a_bulb(client):
     c, _, _ = client
     fill()
     page = flat(c.get("/patterns").text)
     assert page.count('<p class="pt-said"><svg class="i"') == 6
 
 
-def test_energy_shows_in_kwh_rupees_or_carbon(client):  # noqa: F811
+def test_energy_shows_in_kwh_rupees_or_carbon(client):
     c, _, _ = client
     fill()
     cfg = cfg_of()
@@ -358,7 +358,7 @@ def test_energy_shows_in_kwh_rupees_or_carbon(client):  # noqa: F811
     assert '<b class="num">55%</b>' in kg  # by device: its share of the day, 0.48 of 0.88
 
 
-def test_a_unit_without_a_rate_is_not_offered(client):  # noqa: F811
+def test_a_unit_without_a_rate_is_not_offered(client):
     cfg = cfg_of()
     assert [u.key for u in webpatterns.units(replace(cfg, tariff=None, factor=None))] == ["kwh"]
 
@@ -368,7 +368,7 @@ def test_rupees_drop_cents_from_10_up(v, want):
     assert webpatterns.Unit("lkr", "LKR", 1.0).num(v) == want
 
 
-def test_the_cache_keeps_a_few_spans_of_one_day(client):  # noqa: F811
+def test_the_cache_keeps_a_few_spans_of_one_day(client):
     fill()
     path = cfg_of().energy_db
     for n in range(patterns.KEEP + 2):
@@ -378,7 +378,7 @@ def test_the_cache_keeps_a_few_spans_of_one_day(client):  # noqa: F811
     assert len(patterns.CACHE) == 1
 
 
-def test_the_hourly_charts_follow_the_unit_per_hour(client):  # noqa: F811
+def test_the_hourly_charts_follow_the_unit_per_hour(client):
     c, _, _ = client
     fill()
     r = config.rates(cfg_of())

@@ -7,7 +7,7 @@ from datetime import timedelta
 
 import pytest
 
-from tests.test_app import KEY, NOW, client  # noqa: F401 (a fixture)
+from tests.test_app import KEY, NOW
 from wattsitter import app as web
 from wattsitter import notify, prefs, store
 from wattsitter.config import Owner
@@ -37,7 +37,7 @@ def with_phone():
     web.app.dependency_overrides[web.settings] = lambda: replace(cfg, owner=Owner("http://h"))
 
 
-def test_today_and_earlier_newest_first_with_the_new_count(client):  # noqa: F811
+def test_today_and_earlier_newest_first_with_the_new_count(client):
     c, db, _ = client
     plan_and_outage(db)
     page = flat(c.get("/notifications").text)
@@ -50,7 +50,7 @@ def test_today_and_earlier_newest_first_with_the_new_count(client):  # noqa: F81
     assert "Sat 07:00" in found[3]  # an earlier day says which day
 
 
-def test_each_row_has_its_dot_animal_link_and_where_it_went(client):  # noqa: F811
+def test_each_row_has_its_dot_animal_link_and_where_it_went(client):
     c, db, _ = client
     with_phone()
     prefs.set_push(db, site_id=1, kind="note", on=True)  # notes stay in the app until on
@@ -70,14 +70,14 @@ def test_each_row_has_its_dot_animal_link_and_where_it_went(client):  # noqa: F8
     assert "Desk 1 ran &lt;late&gt;." in note  # escaped
 
 
-def test_an_open_question_has_its_choices_as_buttons_in_the_list(client):  # noqa: F811
+def test_an_open_question_has_its_choices_as_buttons_in_the_list(client):
     c, _, _ = client
     question, _ = rows(flat(c.get("/notifications").text))
     assert f'action="/answer/1/1/{notify.token(KEY, 1, 1)}"' in question
     assert ">Switch off</span></button>" in question and ">Normal</span></button>" in question
 
 
-def test_an_answered_question_says_what_was_picked(client):  # noqa: F811
+def test_an_answered_question_says_what_was_picked(client):
     c, _, _ = client
     c.post(f"/answer/1/2/{notify.token(KEY, 1, 2)}")
     question = next(r for r in rows(flat(c.get("/notifications").text)) if "Desk 2 is" in r)
@@ -90,7 +90,7 @@ ALL = ["Desk 2 is", "AI out of", "Desk 1 ran", "This week"]
 
 @pytest.mark.parametrize(("show", "has"), [("ask", ["Desk 2 is"]), ("alert", ["AI out of"]),
                                            ("plan", ["This week"]), ("all", ALL)])  # fmt: skip
-def test_each_filter_keeps_only_its_kind(client, show, has):  # noqa: F811
+def test_each_filter_keeps_only_its_kind(client, show, has):
     c, db, _ = client
     plan_and_outage(db)
     page = flat(c.get(f"/notifications?show={show}").text)
@@ -98,13 +98,13 @@ def test_each_filter_keeps_only_its_kind(client, show, has):  # noqa: F811
     assert f'href="/notifications?show={show}" aria-current="true"' in page
 
 
-def test_an_unknown_filter_is_all_and_an_empty_one_says_so(client):  # noqa: F811
+def test_an_unknown_filter_is_all_and_an_empty_one_says_so(client):
     c, _, _ = client
     assert len(rows(flat(c.get("/notifications?show=junk").text))) == 2
     assert "Nothing here yet." in c.get("/notifications?show=plan").text
 
 
-def test_opening_the_list_reads_nothing_and_the_bell_matches_the_dots(client):  # noqa: F811
+def test_opening_the_list_reads_nothing_and_the_bell_matches_the_dots(client):
     c, db, _ = client
     plan_and_outage(db)
     page = flat(c.get("/notifications").text)
@@ -113,7 +113,7 @@ def test_opening_the_list_reads_nothing_and_the_bell_matches_the_dots(client):  
     assert 'aria-label="Notifications, 4 unread"' in c.get("/").text
 
 
-def test_mark_all_read_needs_its_token(client):  # noqa: F811
+def test_mark_all_read_needs_its_token(client):
     c, db, _ = client
     assert c.post("/notifications/read", data={"tok": "bad"}).status_code == 403
     r = c.post("/notifications/read", data={"tok": notify.token(KEY, "notices")},
@@ -125,7 +125,7 @@ def test_mark_all_read_needs_its_token(client):  # noqa: F811
     assert "Mark all read" not in page  # nothing left to read
 
 
-def test_the_read_link_marks_read_and_opens_the_item(client):  # noqa: F811
+def test_the_read_link_marks_read_and_opens_the_item(client):
     c, db, _ = client
     plan_and_outage(db)
     (nid,) = store.notice_ids(db, site_id=1, refs=["outage:ai-7"])
@@ -134,7 +134,7 @@ def test_the_read_link_marks_read_and_opens_the_item(client):  # noqa: F811
     assert store.unread_notices(db, site_id=1, now=NOW) == 3
 
 
-def test_a_question_or_several_open_the_list(client):  # noqa: F811
+def test_a_question_or_several_open_the_list(client):
     c, db, _ = client
     ids = ",".join(str(n.id) for n in store.notices(db, site_id=1, now=NOW))
     r = c.get(f"/n/{ids}/{notify.token(KEY, 'read', ids)}", follow_redirects=False)
@@ -146,7 +146,7 @@ def test_a_question_or_several_open_the_list(client):  # noqa: F811
 
 
 @pytest.mark.parametrize("path", ["/n/1/bad", "/n/1,x/{tok}", "/n/99/{tok}"])
-def test_a_wrong_or_unknown_read_link_is_refused(client, path):  # noqa: F811
+def test_a_wrong_or_unknown_read_link_is_refused(client, path):
     c, db, _ = client
     ids = path.split("/")[2]
     path = path.format(tok=notify.token(KEY, "read", ids))
@@ -154,7 +154,7 @@ def test_a_wrong_or_unknown_read_link_is_refused(client, path):  # noqa: F811
     assert store.unread_notices(db, site_id=1, now=NOW) == 2
 
 
-def test_the_read_link_needs_no_login(client, monkeypatch):  # noqa: F811
+def test_the_read_link_needs_no_login(client, monkeypatch):
     c, db, _ = client
     monkeypatch.setenv("WATTSITTER_PASSWORD", "pw")
     (q,) = store.notice_ids(db, site_id=1, refs=["question:1"])
@@ -163,7 +163,7 @@ def test_the_read_link_needs_no_login(client, monkeypatch):  # noqa: F811
     assert c.get("/notifications", follow_redirects=False).status_code == 303  # to the login
 
 
-def test_a_whole_home_notice_shows_its_animal_alone_and_a_plug_note_its_device(client):  # noqa: F811
+def test_a_whole_home_notice_shows_its_animal_alone_and_a_plug_note_its_device(client):
     c, db, _ = client
     store.add_audit(db, site_id=1, at=NOW, actor="code", action="note", ref="site",
                     detail={"text": "Heading over your goal."})  # fmt: skip
@@ -177,7 +177,7 @@ def test_a_whole_home_notice_shows_its_animal_alone_and_a_plug_note_its_device(c
     assert "<b>Desk 2</b>" in plug and 'class="agent-badge"' in plug
 
 
-def test_notes_off_says_in_app_only(client):  # noqa: F811
+def test_notes_off_says_in_app_only(client):
     c, db, _ = client
     with_phone()
     prefs.set_push(db, site_id=1, kind="note", on=False)
@@ -185,13 +185,13 @@ def test_notes_off_says_in_app_only(client):  # noqa: F811
     assert "in app only" in note
 
 
-def test_an_outage_event_has_no_notice_until_the_jobs_see_it(client):  # noqa: F811
+def test_an_outage_event_has_no_notice_until_the_jobs_see_it(client):
     c, db, _ = client
     store.add_event(db, site_id=1, event=Event("no_contact", None, NOW, {}), dedupe="x")
     assert len(rows(flat(c.get("/notifications").text))) == 2
 
 
-def test_without_a_phone_set_notes_say_in_app_only(client):  # noqa: F811
+def test_without_a_phone_set_notes_say_in_app_only(client):
     c, _, _ = client  # the example config has no [owner]
     note = next(r for r in rows(flat(c.get("/notifications").text)) if "Desk 1 ran" in r)
     assert "in app only" in note
@@ -201,7 +201,7 @@ def test_without_a_phone_set_notes_say_in_app_only(client):  # noqa: F811
 # time, and why a question closed before it went
 
 
-def test_the_title_has_manage_and_no_explainer(client):  # noqa: F811
+def test_the_title_has_manage_and_no_explainer(client):
     c, _, _ = client
     page = flat(c.get("/notifications").text)
     head = page[page.index("<h1>Notifications</h1>") :].split("</div>")[0]
@@ -209,7 +209,7 @@ def test_the_title_has_manage_and_no_explainer(client):  # noqa: F811
     assert "Every phone push also shows here" not in page
 
 
-def test_each_filter_chip_but_all_shows_its_agent(client):  # noqa: F811
+def test_each_filter_chip_but_all_shows_its_agent(client):
     c, _, _ = client
     page = flat(c.get("/notifications").text)
     chips = page[page.index('<nav class="filters"') :].split("</nav>")[0]
@@ -219,7 +219,7 @@ def test_each_filter_chip_but_all_shows_its_agent(client):  # noqa: F811
     assert "data-who" not in chips.split('href="/notifications?show=all"')[1].split("</a>")[0]
 
 
-def test_where_it_went_is_icons_beside_the_time(client):  # noqa: F811
+def test_where_it_went_is_icons_beside_the_time(client):
     c, db, _ = client
     with_phone()
     plan_and_outage(db)
@@ -231,7 +231,7 @@ def test_where_it_went_is_icons_beside_the_time(client):  # noqa: F811
     assert title.count("<svg") == 2  # phone and app, no words
 
 
-def test_a_question_closed_before_it_went_says_why(client):  # noqa: F811
+def test_a_question_closed_before_it_went_says_why(client):
     c, db, _ = client
     store.close_question(db, question_id=1)
     page = flat(c.get("/notifications").text)

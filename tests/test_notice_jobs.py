@@ -7,7 +7,7 @@ from datetime import date, time, timedelta
 import pytest
 
 from tests.test_activity import failed
-from tests.test_jobs import CFG, MONDAY, app  # noqa: F401 (app is a fixture)
+from tests.test_jobs import CFG, MONDAY
 from tests.test_send_pass import HUB, KEY, MORNING, asked, energy_at, noted, phone, send, sender  # noqa: F401
 from wattsitter import jobs, notify, prefs, store
 from wattsitter.house import Card
@@ -17,7 +17,7 @@ from wattsitter.watcher import Event
 NOON = MONDAY + timedelta(hours=12)
 
 
-def phone_of(app, ref):  # noqa: F811
+def phone_of(app, ref):
     return app.execute("SELECT phone FROM notices WHERE ref = ?", (ref,)).fetchone()[0]
 
 
@@ -111,7 +111,7 @@ def test_quiet_hours_off_send_a_night_question_at_once(app, tmp_path, phone):  #
 # deliver: one notice to the phone, as the owner set it
 
 
-def notice(app, kind="alert", at=NOON):  # noqa: F811
+def notice(app, kind="alert", at=NOON):
     return store.add_notice(app, site_id=1, at=at, kind=kind, agent="hub", ref=f"x:{kind}",
                             title="T", text="t", link="/activity")  # fmt: skip
 
@@ -209,7 +209,7 @@ def test_the_watch_pass_runs_the_outage_pass(app, tmp_path, phone):  # noqa: F81
 # watch-only mode ends on its date
 
 
-def test_watch_only_ends_on_its_date_with_a_login(app, monkeypatch):  # noqa: F811
+def test_watch_only_ends_on_its_date_with_a_login(app, monkeypatch):
     monkeypatch.setenv("WATTSITTER_PASSWORD", "pw")
     store.set_shadow(app, site_id=1, on=True, now=MONDAY)
     prefs.set_shadow_until(app, site_id=1, day=date(2026, 11, 3))
@@ -222,7 +222,7 @@ def test_watch_only_ends_on_its_date_with_a_login(app, monkeypatch):  # noqa: F8
     assert n.link == "/settings" and n.agent == "hub"
 
 
-def test_watch_only_stays_on_without_a_login_and_says_so(app, monkeypatch):  # noqa: F811
+def test_watch_only_stays_on_without_a_login_and_says_so(app, monkeypatch):
     monkeypatch.delenv("WATTSITTER_PASSWORD", raising=False)
     monkeypatch.delenv("WATTSITTER_TAILSCALE_USER", raising=False)
     store.set_shadow(app, site_id=1, on=True, now=MONDAY)
@@ -233,7 +233,7 @@ def test_watch_only_stays_on_without_a_login_and_says_so(app, monkeypatch):  # n
     assert n.text.startswith("Watch-only mode stays on: no login is set.")
 
 
-def test_an_end_date_when_the_mode_is_already_off_is_just_cleared(app):  # noqa: F811
+def test_an_end_date_when_the_mode_is_already_off_is_just_cleared(app):
     store.set_shadow(app, site_id=1, on=False, now=MONDAY)
     prefs.set_shadow_until(app, site_id=1, day=date(2026, 11, 2))
     jobs.shadow_pass(app, site_id=1, now=MONDAY, tz=CFG.tz)
@@ -241,7 +241,7 @@ def test_an_end_date_when_the_mode_is_already_off_is_just_cleared(app):  # noqa:
     assert store.notices(app, site_id=1, now=NOON) == []
 
 
-def test_no_end_date_changes_nothing(app):  # noqa: F811
+def test_no_end_date_changes_nothing(app):
     store.set_shadow(app, site_id=1, on=True, now=MONDAY)
     jobs.shadow_pass(app, site_id=1, now=MONDAY + timedelta(days=9), tz=CFG.tz)
     assert store.shadow(app, site_id=1) and store.notices(app, site_id=1, now=NOON) == []
@@ -250,7 +250,7 @@ def test_no_end_date_changes_nothing(app):  # noqa: F811
 # kept for trace_days
 
 
-def test_the_daily_prune_drops_old_notices(app):  # noqa: F811
+def test_the_daily_prune_drops_old_notices(app):
     noted(app, "old", MONDAY - timedelta(days=40))
     jobs.prune_pass(app, CFG, site_id=1, now=MONDAY)
     assert app.execute("SELECT COUNT(*) FROM notices").fetchone()[0] == 0
@@ -308,7 +308,7 @@ def test_a_new_plug_without_a_card_is_one_hub_notice_that_opens_its_setup(app, p
     assert (n.kind, n.link, n.phone) == ("alert", "/setup/Plug-12", "sent")
 
 
-def test_an_old_plug_or_one_with_a_card_asks_nothing(app):  # noqa: F811
+def test_an_old_plug_or_one_with_a_card_asks_nothing(app):
     store.plug_seen(app, site_id=1, mac="CC", name="Plug-12", ip="192.0.2.9", timers_on=True,
                     now=NOON - timedelta(minutes=10))  # fmt: skip
     store.save_card(app, site_id=1, mac="CC", card=Card("lamp"), now=NOON)

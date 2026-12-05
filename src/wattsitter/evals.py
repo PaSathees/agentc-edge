@@ -127,36 +127,50 @@ class Score:
 
 
 def run(send: StepSend | None, *, samples: int = 5, path: Path | None = None,
-        cases: Sequence[str] = ()) -> list[Score]:  # fmt: skip
+        cases: Sequence[str] = (), only: Sequence[str] = ()) -> list[Score]:  # fmt: skip
     """Live with `send`, saving the replies to `path`; with None, replay what `path` holds.
     cases: with `send`, ask the model only for these and replay the rest (the Planner's
-    cases cost more, so they are recorded on their own)."""
+    cases cost more, so they are recorded on their own). only: score just these cases and
+    skip the rest (the tests run the slow ones apart)."""
     path = path or RECORDED
     cfg = settings()
     saved = json.loads(path.read_text()) if path.exists() else {}
+
+    def wanted(eid: str) -> bool:
+        return not only or eid in only
 
     def live(eid: str) -> StepSend | None:
         return send if send and (not cases or eid in cases) else None
 
     scores = []
     try:
-        for ev in LIVE:
+        for ev in filter(lambda e: wanted(e.id), LIVE):
             signal, tools = case(ev, cfg)
             look = lambda s, ev=ev, signal=signal: _sample(ev, signal, s, cfg)  # noqa: E731
             scores.append(_score(ev.id, key(signal, ev, tools), saved, live(ev.id), samples, cfg,
                                  look))  # fmt: skip
-        scores.append(_score(SETUP_ID, setup_key(setup_case(cfg), cfg), saved, live(SETUP_ID),
-                             samples, cfg, lambda s: _setup_sample(s, cfg)))  # fmt: skip
-        for pe in PLANS:
+        if wanted(SETUP_ID):
+            scores.append(
+                _score(
+                    SETUP_ID,
+                    setup_key(setup_case(cfg), cfg),
+                    saved,
+                    live(SETUP_ID),
+                    samples,
+                    cfg,
+                    lambda s: _setup_sample(s, cfg),
+                )
+            )
+        for pe in filter(lambda e: wanted(e.id), PLANS):
             pcfg, tools = plan_case(pe, cfg)
             plan = lambda s, pe=pe: _plan_sample(pe, s, cfg)  # noqa: E731
             scores.append(_score(pe.id, plan_key(tools), saved, live(pe.id), samples, pcfg, plan,
                                  tier="mid"))  # fmt: skip
-        for ae in ASKS:
+        for ae in filter(lambda e: wanted(e.id), ASKS):
             _, t = review_case(cfg)
             ask = lambda s, ae=ae: _ask_sample(ae, s, cfg)  # noqa: E731
             scores.append(_score(ae.id, ask_key(t, ae), saved, live(ae.id), samples, cfg, ask))
-        for re_ in REVIEWS:
+        for re_ in filter(lambda e: wanted(e.id), REVIEWS):
             _, t = review_case(cfg)
             talk = lambda s, re_=re_: _review_sample(re_, s, cfg)  # noqa: E731
             scores.append(_score(re_.id, review_key(t, re_), saved, live(re_.id), samples, cfg,
@@ -287,7 +301,10 @@ def house_at(at: datetime, cfg: Config) -> tuple[Tools, dict[str, list[tuple[dat
     app = store.connect(":memory:")
     store.add_site(app, name="eval", tz=cfg.tz)
     energy = sqlite3.connect(":memory:")
-    energy.execute("CREATE TABLE readings (ts_utc TEXT, plug TEXT, power_w REAL, error TEXT)")
+    energy.execute(
+        "CREATE TABLE readings (ts_utc TEXT, plug TEXT, power_w REAL, error TEXT,"
+        " PRIMARY KEY (ts_utc, plug))"
+    )
     for plug, mac in (DESK, PRINTER, TV, BOX):
         store.plug_seen(app, site_id=1, mac=mac, name=plug, ip=cfg.plugs[plug], timers_on=True,
                         now=at)  # fmt: skip

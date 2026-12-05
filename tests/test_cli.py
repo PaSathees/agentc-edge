@@ -92,7 +92,10 @@ def write_energy_db(path, plug, days, watts=None, end=None):
         rows.append((ts.isoformat(), plug, w, n * 0.001, None))
     db = sqlite3.connect(path)
     with db:
-        db.execute("CREATE TABLE readings (ts_utc, plug, power_w, total_kwh, error)")
+        db.execute(
+            "CREATE TABLE readings (ts_utc, plug, power_w, total_kwh, error,"
+            " PRIMARY KEY (ts_utc, plug))"
+        )
         db.executemany("INSERT INTO readings VALUES (?, ?, ?, ?, ?)", rows)
     db.close()
 
@@ -241,7 +244,10 @@ def desk_till_yesterday(tmp_path):
     rows = [((at + shift).isoformat(), "Plug-1", w, 0.0, None) for at, w in desk(waste=(13,))]
     db = sqlite3.connect(tmp_path / "energy.db")
     with db:
-        db.execute("CREATE TABLE readings (ts_utc, plug, power_w, total_kwh, error)")
+        db.execute(
+            "CREATE TABLE readings (ts_utc, plug, power_w, total_kwh, error,"
+            " PRIMARY KEY (ts_utc, plug))"
+        )
         db.executemany("INSERT INTO readings VALUES (?, ?, ?, ?, ?)", rows)
     db.close()
     return night(13).start + shift

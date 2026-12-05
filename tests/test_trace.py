@@ -8,7 +8,7 @@ import pytest
 
 from tests.test_chats import use
 from tests.test_cli import EXAMPLE
-from tests.test_jobs import NOW, app  # noqa: F401 (a fixture)
+from tests.test_jobs import NOW
 from tests.test_look_pass import Decides, drift, look, signal, small
 from tests.test_planner_agent import Phone, Script, all_items, plan_pass, propose
 from wattsitter import config, jobs, store, trace
@@ -55,7 +55,7 @@ def ticking(monkeypatch):
 # the recorder
 
 
-def test_a_run_keeps_its_trigger_and_steps_in_order(app):  # noqa: F811
+def test_a_run_keeps_its_trigger_and_steps_in_order(app):
     with trace.run(app, site_id=1, run_id="x:1", agent="housemate", cause="left on",
                    signal="Desk 2 on at 02:10", now=AT) as t:  # fmt: skip
         with trace.step("tool", "device", {"device": "Desk 2"}) as s:
@@ -74,14 +74,14 @@ def test_a_run_keeps_its_trigger_and_steps_in_order(app):  # noqa: F811
     assert got.steps[2].output == "grounded: 18"
 
 
-def test_a_tool_error_is_an_error_step(app):  # noqa: F811
+def test_a_tool_error_is_an_error_step(app):
     with trace.run(app, site_id=1, run_id="x:1", agent="housemate", cause="c", now=AT):
         with trace.step("tool", "power") as s:
             s.done("Error: no device", error=True)
     assert only(app, "x:1").steps[1].status == "error"
 
 
-def test_with_no_run_open_nothing_is_kept(app):  # noqa: F811
+def test_with_no_run_open_nothing_is_kept(app):
     with trace.step("tool", "device") as s:
         s.done("fine")
     trace.note("skip", "skipped")
@@ -90,7 +90,7 @@ def test_with_no_run_open_nothing_is_kept(app):  # noqa: F811
     assert app.execute("SELECT COUNT(*) FROM traces").fetchone() == (0,)
 
 
-def test_a_step_inside_a_step_is_not_kept(app):  # noqa: F811
+def test_a_step_inside_a_step_is_not_kept(app):
     with trace.run(app, site_id=1, run_id="x:1", agent="planner", cause="c", now=AT):
         with trace.step("tool", "outer"), trace.step("tool", "inner"):
             pass
@@ -99,7 +99,7 @@ def test_a_step_inside_a_step_is_not_kept(app):  # noqa: F811
 
 @pytest.mark.parametrize(("err", "outcome"), [
     (Unreachable("down"), "waiting for the AI"), (ValueError("bug"), "failed")])  # fmt: skip
-def test_a_run_stopped_by_an_error_keeps_its_steps(app, err, outcome):  # noqa: F811
+def test_a_run_stopped_by_an_error_keeps_its_steps(app, err, outcome):
     with pytest.raises(type(err)), trace.run(app, site_id=1, run_id="x:1", agent="housemate",
                                              cause="c", now=AT):  # fmt: skip
         with trace.step("tool", "device") as s:
@@ -109,7 +109,7 @@ def test_a_run_stopped_by_an_error_keeps_its_steps(app, err, outcome):  # noqa: 
     assert got.outcome == outcome and [s.kind for s in got.steps] == ["trigger", "tool"]
 
 
-def test_an_error_inside_a_step_marks_it_and_goes_on_up(app):  # noqa: F811
+def test_an_error_inside_a_step_marks_it_and_goes_on_up(app):
     with pytest.raises(KeyError), trace.run(app, site_id=1, run_id="x:1", agent="a", cause="c",
                                             now=AT), trace.step("tool", "device"):  # fmt: skip
         raise KeyError("Desk 9")
@@ -117,7 +117,7 @@ def test_an_error_inside_a_step_marks_it_and_goes_on_up(app):  # noqa: F811
     assert (step.status, step.output) == ("error", "KeyError: 'Desk 9'")
 
 
-def test_a_failing_step_write_never_breaks_the_run(app, tmp_path, monkeypatch, caplog):  # noqa: F811
+def test_a_failing_step_write_never_breaks_the_run(app, tmp_path, monkeypatch, caplog):
     def broken(*_, **__):
         raise sqlite3.OperationalError("disk I/O error")
 
@@ -151,7 +151,7 @@ def test_content_blocks_read_as_text():
     assert trace.text_of("plain") == "plain" and trace.text_of({"a": 1}) == '{"a": 1}'
 
 
-def test_the_steps_fit_inside_the_run_time(app, tmp_path, ticking):  # noqa: F811
+def test_the_steps_fit_inside_the_run_time(app, tmp_path, ticking):
     signal(app)
     look(app, small(tmp_path), Looks())
     got = only(app, "event:1")
@@ -165,7 +165,7 @@ def test_the_steps_fit_inside_the_run_time(app, tmp_path, ticking):  # noqa: F81
 # each agent records the step kinds it should
 
 
-def test_the_housemate_records_trigger_model_tool_check_and_send(app, tmp_path):  # noqa: F811
+def test_the_housemate_records_trigger_model_tool_check_and_send(app, tmp_path):
     signal(app)
     look(app, small(tmp_path), Looks())
     got = only(app, "event:1")
@@ -179,14 +179,14 @@ def test_the_housemate_records_trigger_model_tool_check_and_send(app, tmp_path):
     assert got.steps[-1].output == "reaches you at Mon 07:00"
 
 
-def test_a_note_records_no_question(app, tmp_path):  # noqa: F811
+def test_a_note_records_no_question(app, tmp_path):
     signal(app)
     look(app, small(tmp_path), Decides("note"))
     got = only(app, "event:1")
     assert got.outcome == "noted" and got.steps[-1].name == "note"
 
 
-def test_a_skipped_run_shows_the_step_that_stopped_it_and_the_run_it_repeats(app, tmp_path):  # noqa: F811
+def test_a_skipped_run_shows_the_step_that_stopped_it_and_the_run_it_repeats(app, tmp_path):
     db = small(tmp_path)
     for day in (-3, -2, -1):
         drift(app, day)
@@ -200,7 +200,7 @@ def test_a_skipped_run_shows_the_step_that_stopped_it_and_the_run_it_repeats(app
     assert only(app, "event:1").repeats == ""  # waiting: nothing to repeat
 
 
-def test_a_run_stopped_by_an_outage_waits_with_its_failed_model_step(app, tmp_path):  # noqa: F811
+def test_a_run_stopped_by_an_outage_waits_with_its_failed_model_step(app, tmp_path):
     signal(app)
     look(app, small(tmp_path), Decides(error=Unreachable("down")))
     got = only(app, "event:1")
@@ -239,7 +239,7 @@ def add(db, run_id, at, **kw):
                            steps=[step])  # fmt: skip
 
 
-def test_old_steps_go_after_trace_days(app):  # noqa: F811
+def test_old_steps_go_after_trace_days(app):
     add(app, "event:1", NOW - timedelta(days=31))
     add(app, "event:2", NOW - timedelta(days=29))
     jobs.prune_pass(app, config.load(EXAMPLE), site_id=1, now=NOW)
@@ -268,7 +268,7 @@ def test_an_app_db_at_schema_18_gains_the_trace_tables(tmp_path):
     assert add(db, "event:1", NOW) == 1
 
 
-def test_runs_from_before_s6_have_no_trace(app):  # noqa: F811
+def test_runs_from_before_s6_have_no_trace(app):
     assert store.run_traces(app, site_id=1, run_id="event:1") == []
 
 
@@ -279,14 +279,14 @@ def test_secrets_in_json_input_are_hidden():
     assert '"day": "Mo"' in said
 
 
-def test_a_value_that_is_not_json_never_breaks_the_step(app):  # noqa: F811
+def test_a_value_that_is_not_json_never_breaks_the_step(app):
     with trace.run(app, site_id=1, run_id="x:1", agent="a", cause="c", now=AT):
         with trace.step("tool", "t", given={"at": AT}) as s:
             s.done("fine")
     assert str(AT.year) in only(app, "x:1").steps[1].given
 
 
-def test_a_step_that_cannot_be_kept_is_logged_and_the_run_goes_on(app, monkeypatch, caplog):  # noqa: F811
+def test_a_step_that_cannot_be_kept_is_logged_and_the_run_goes_on(app, monkeypatch, caplog):
     def broken(_):
         raise RuntimeError("odd value")
 

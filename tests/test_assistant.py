@@ -153,7 +153,7 @@ def test_a_saved_habit_is_kept_for_the_device(house_):
 
 
 def test_a_plug_never_seen_is_left_out_of_the_brief(house_):
-    from dataclasses import replace  # noqa: PLC0415
+    from dataclasses import replace
 
     _, t = house_
     cfg = replace(t.base.cfg, plugs={**t.base.cfg.plugs, "Plug-99": "192.0.2.99"})
@@ -162,7 +162,7 @@ def test_a_plug_never_seen_is_left_out_of_the_brief(house_):
 
 
 def test_a_long_chat_sends_only_its_latest_messages():
-    from wattsitter import talk  # noqa: PLC0415
+    from wattsitter import talk
 
     turns = [("agent", "Hello.")] + [(("owner", "agent")[n % 2], f"m{n}") for n in range(45)]
     sent = talk._messages(turns, "Brief.", ())  # pyright: ignore[reportPrivateUsage]

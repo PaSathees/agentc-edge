@@ -5,7 +5,6 @@ import hashlib
 import json
 import re
 
-from tests.test_app import client  # noqa: F401 (a fixture)
 from wattsitter.web import deps, tokens
 
 STATIC = deps.WEB / "static"
@@ -27,7 +26,7 @@ def test_a_font_in_the_tokens_becomes_a_font_face():
     assert "font-display: swap;" in face and "font-style: normal;" in face
 
 
-def test_every_family_has_its_font_and_the_hub_serves_it(client):  # noqa: F811
+def test_every_family_has_its_font_and_the_hub_serves_it(client):
     c, _, _ = client
     css = (STATIC / "tokens.css").read_text()
     files = {f["family"]: f["file"] for f in DESIGN["type"]["fonts"]}
@@ -61,7 +60,7 @@ def test_no_template_style_or_script_names_another_server():
         assert not found, f"{f.name}: {found}"
 
 
-def test_no_page_names_another_server(client):  # noqa: F811
+def test_no_page_names_another_server(client):
     c, _, _ = client
     for path in ("/", "/login", "/setup", "/activity", "/plan", "/ask", "/settings"):
         page = c.get(path).text
@@ -69,7 +68,7 @@ def test_no_page_names_another_server(client):  # noqa: F811
         assert "googleapis" not in page and "gstatic" not in page, path
 
 
-def test_pages_preload_the_body_font(client):  # noqa: F811
+def test_pages_preload_the_body_font(client):
     c, _, _ = client
     for path in ("/", "/login"):
         page = c.get(path).text

@@ -21,7 +21,10 @@ def energy_db(tmp_path):
     """A small energy.db shaped like the logger's."""
     path = tmp_path / "energy.db"
     with sqlite3.connect(path) as db:
-        columns = "ts_utc TEXT, plug TEXT, power_w REAL, total_kwh REAL, error TEXT"
+        columns = (
+            "ts_utc TEXT, plug TEXT, power_w REAL, total_kwh REAL, error TEXT,"
+            " PRIMARY KEY (ts_utc, plug)"
+        )
         db.execute(f"CREATE TABLE readings ({columns})")
         db.executemany("INSERT INTO readings VALUES (?, ?, ?, ?, ?)", ROWS)
     return path

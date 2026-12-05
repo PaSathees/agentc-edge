@@ -5,8 +5,8 @@ from dataclasses import replace
 
 import pytest
 
-from tests.test_actions_web import TAP, live  # noqa: F401 (a fixture)
-from tests.test_app import KEY, NOW, client  # noqa: F401 (a fixture)
+from tests.test_actions_web import TAP
+from tests.test_app import KEY, NOW
 from wattsitter import app as web
 from wattsitter import config, jobs, limits, notify, store
 from wattsitter.config import Device
@@ -26,7 +26,7 @@ def raw_cfg():
         ("write", None, "write"),
     ],  # fmt: skip
 )
-def test_the_app_limit_lowers_access_and_never_raises_it(client, ceiling, limit, got):  # noqa: F811
+def test_the_app_limit_lowers_access_and_never_raises_it(client, ceiling, limit, got):
     _, db, _ = client
     cfg = replace(raw_cfg(), devices={"Plug-1": Device("Desk 2", access=ceiling)})
     store.set_access_limit(db, site_id=1, mac="AA", level=limit, now=NOW)
@@ -34,7 +34,7 @@ def test_the_app_limit_lowers_access_and_never_raises_it(client, ceiling, limit,
     assert config.device(cfg, "Plug-1").access == ceiling  # config itself is not changed
 
 
-def test_a_plug_not_in_config_can_be_limited_too(client):  # noqa: F811
+def test_a_plug_not_in_config_can_be_limited_too(client):
     _, db, _ = client
     cfg = replace(raw_cfg(), devices={})
     store.set_access_limit(db, site_id=1, mac="AA", level="none", now=NOW)
@@ -42,7 +42,7 @@ def test_a_plug_not_in_config_can_be_limited_too(client):  # noqa: F811
     assert (device.name, device.access) == ("Plug-1", "none")
 
 
-def test_setting_a_limit_is_audited_and_none_clears_it(client):  # noqa: F811
+def test_setting_a_limit_is_audited_and_none_clears_it(client):
     _, db, _ = client
     store.set_access_limit(db, site_id=1, mac="AA", level="advice", now=NOW)
     assert store.access_limits(db, site_id=1) == {"AA": "advice"}
@@ -52,14 +52,14 @@ def test_setting_a_limit_is_audited_and_none_clears_it(client):  # noqa: F811
     assert [r[0] for r in rows] == ["owner", "owner"] and '"level": "config"' in rows[1][1]
 
 
-def test_a_device_limited_in_the_app_is_not_switched_by_a_tap(live):  # noqa: F811
+def test_a_device_limited_in_the_app_is_not_switched_by_a_tap(live):
     c, db, _, plug = live
     store.set_access_limit(db, site_id=1, mac="AA", level="advice", now=NOW)
     c.post(TAP)
     assert plug.relay_on  # the tap is recorded, nothing is written
 
 
-def test_each_jobs_run_reads_the_limits_afresh(client, monkeypatch):  # noqa: F811
+def test_each_jobs_run_reads_the_limits_afresh(client, monkeypatch, quiet_jobs):
     _, db, _ = client
     seen = []
     monkeypatch.setattr(jobs, "watch_pass", lambda app, energy, cfg, **_: seen.append(cfg) or [])
@@ -72,7 +72,7 @@ def test_each_jobs_run_reads_the_limits_afresh(client, monkeypatch):  # noqa: F8
 # the device page
 
 
-def test_the_device_page_lets_the_owner_lower_access_up_to_the_config(live):  # noqa: F811
+def test_the_device_page_lets_the_owner_lower_access_up_to_the_config(live):
     c, db, _, _ = live
     page = " ".join(c.get("/devices/Plug-1").text.split())
     assert 'action="/devices/Plug-1/access"' in page and 'value="write" aria-pressed' in page
@@ -86,7 +86,7 @@ def test_the_device_page_lets_the_owner_lower_access_up_to_the_config(live):  # 
     assert store.access_limits(db, site_id=1) == {}
 
 
-def test_the_app_cannot_raise_access_above_the_config(client):  # noqa: F811
+def test_the_app_cannot_raise_access_above_the_config(client):
     c, db, _ = client
     tok = notify.token(KEY, "access", "Plug-1")
     page = c.get("/devices/Plug-1").text  # Plug-1 is advice in the example config

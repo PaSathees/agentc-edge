@@ -5,7 +5,7 @@ import json
 from datetime import timedelta
 
 from tests.test_activity import call, failed, flat
-from tests.test_app import KEY, NOW, client  # noqa: F401 (a fixture)
+from tests.test_app import NOW
 from wattsitter import store
 
 S = store.StepRow
@@ -35,7 +35,7 @@ def housemate_run(db, run="event:1"):
     return cid
 
 
-def test_a_traced_run_shows_its_chips_stats_and_step_bars(client):  # noqa: F811
+def test_a_traced_run_shows_its_chips_stats_and_step_bars(client):
     c, db, _ = client
     housemate_run(db)
     page = flat(c.get("/activity/runs/event:1").text)
@@ -51,7 +51,7 @@ def test_a_traced_run_shows_its_chips_stats_and_step_bars(client):  # noqa: F811
     assert "alert or message" in page and 'class="key check"' in page  # the legend
 
 
-def test_the_first_ai_step_is_chosen_with_its_call(client):  # noqa: F811
+def test_the_first_ai_step_is_chosen_with_its_call(client):
     c, db, _ = client
     housemate_run(db)
     page = flat(c.get("/activity/runs/event:1").text)
@@ -63,7 +63,7 @@ def test_the_first_ai_step_is_chosen_with_its_call(client):  # noqa: F811
     assert "Whole prompt" in page
 
 
-def test_another_step_can_be_chosen(client):  # noqa: F811
+def test_another_step_can_be_chosen(client):
     c, db, _ = client
     housemate_run(db)
     page = flat(c.get("/activity/runs/event:1?step=4").text)
@@ -72,7 +72,7 @@ def test_another_step_can_be_chosen(client):  # noqa: F811
     assert flat(c.get("/activity/runs/event:1?step=99").text).count("AI step 1") >= 1
 
 
-def test_a_step_shows_its_json_laid_out_and_coloured(client):  # noqa: F811
+def test_a_step_shows_its_json_laid_out_and_coloured(client):
     """L6: every step, not only AI steps; plain words stay words."""
     c, db, _ = client
     housemate_run(db)
@@ -82,7 +82,7 @@ def test_a_step_shows_its_json_laid_out_and_coloured(client):  # noqa: F811
     assert '<pre class="code prose">Desk 2: lamp</pre>' in page
 
 
-def test_every_step_has_its_card_and_the_chosen_one_is_marked(client):  # noqa: F811
+def test_every_step_has_its_card_and_the_chosen_one_is_marked(client):
     """A desktop scrolls through them all beside the steps (steps.js); a phone shows the
     chosen one. Each step link still opens ?step=N, so it works with no script too."""
     c, db, _ = client
@@ -96,7 +96,7 @@ def test_every_step_has_its_card_and_the_chosen_one_is_marked(client):  # noqa: 
     assert "Nothing kept for this step." not in page  # each of these steps kept something
 
 
-def test_a_run_from_before_s6_shows_its_ai_steps_as_before(client):  # noqa: F811
+def test_a_run_from_before_s6_shows_its_ai_steps_as_before(client):
     c, db, _ = client
     call(db, NOW - timedelta(minutes=5), "ask:1:0", agent="assistant")
     page = flat(c.get("/activity/runs/ask:1:0").text)
@@ -114,7 +114,7 @@ def skipped(db):
                     steps=steps)  # fmt: skip
 
 
-def test_a_skipped_run_is_listed_and_says_why_it_stopped(client):  # noqa: F811
+def test_a_skipped_run_is_listed_and_says_why_it_stopped(client):
     c, db, _ = client
     skipped(db)
     listing = flat(c.get("/activity").text)
@@ -130,7 +130,7 @@ def test_a_skipped_run_is_listed_and_says_why_it_stopped(client):  # noqa: F811
     assert '<b class="num">0</b>' in page and "Save as test case" not in page
 
 
-def test_a_run_with_only_a_trace_still_counts_on_activity(client):  # noqa: F811
+def test_a_run_with_only_a_trace_still_counts_on_activity(client):
     c, db, _ = client
     skipped(db)
     assert store.traces_since(db, site_id=1, since=NOW - timedelta(days=1))[0].run_id == "event:3"
@@ -138,7 +138,7 @@ def test_a_run_with_only_a_trace_still_counts_on_activity(client):  # noqa: F811
     assert "event%3A4" not in page
 
 
-def test_a_run_page_has_no_save_as_test_case(client):  # noqa: F811
+def test_a_run_page_has_no_save_as_test_case(client):
     """F6: a saved run could not be replayed (it needs the hub's data at that moment), so the
     button that wrote saved_cases.json is gone."""
     c, db, _ = client
@@ -147,7 +147,7 @@ def test_a_run_page_has_no_save_as_test_case(client):  # noqa: F811
     assert c.post("/activity/runs/event:1/save", data={"tok": "x"}).status_code in (404, 405)
 
 
-def test_the_ai_outage_page_lists_each_alert_that_waited(client):  # noqa: F811
+def test_the_ai_outage_page_lists_each_alert_that_waited(client):
     c, db, _ = client
     first = failed(db, NOW - timedelta(hours=3), "event:1")
     failed(db, NOW - timedelta(hours=2), "event:1")
@@ -159,7 +159,7 @@ def test_the_ai_outage_page_lists_each_alert_that_waited(client):  # noqa: F811
     assert "Alert waited" in page and page.count('href="/activity/runs/event%3A1"') >= 2
 
 
-def test_a_trace_with_no_steps_still_shows_its_calls(client):  # noqa: F811
+def test_a_trace_with_no_steps_still_shows_its_calls(client):
     c, db, _ = client
     call(db, NOW - timedelta(minutes=5), "event:5")
     store.add_trace(db, site_id=1, run_id="event:5", agent="housemate", cause="left_on",
@@ -169,7 +169,7 @@ def test_a_trace_with_no_steps_still_shows_its_calls(client):  # noqa: F811
     assert "AI step 1" in page and "step-row" not in page
 
 
-def test_the_run_that_started_an_outage_shows_it_waited(client):  # noqa: F811
+def test_the_run_that_started_an_outage_shows_it_waited(client):
     c, db, _ = client
     start = NOW - timedelta(hours=3)
     first = failed(db, start + timedelta(seconds=2), "event:1")

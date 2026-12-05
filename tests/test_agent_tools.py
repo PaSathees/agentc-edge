@@ -43,7 +43,9 @@ def tools(tmp_path):
     rows += [(t.isoformat(), "Plug-2", 0.0, None) for t, _ in minutes(at(2), 10, 0.0)]
     path = tmp_path / "energy.db"
     with sqlite3.connect(path) as db:
-        db.execute("CREATE TABLE readings (ts_utc, plug, power_w, error)")
+        db.execute(
+            "CREATE TABLE readings (ts_utc, plug, power_w, error, PRIMARY KEY (ts_utc, plug))"
+        )
         db.executemany("INSERT INTO readings VALUES (?, ?, ?, ?)", rows)
     db.close()
     return Tools(app, readings.connect(path), CFG, site_id=1, now=NOW)

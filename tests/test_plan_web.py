@@ -4,8 +4,7 @@ from dataclasses import replace
 
 import pytest
 
-from tests.test_actions_web import live  # noqa: F401 (the fixture)
-from tests.test_app import KEY, NOW, client  # noqa: F401 (the fixture)
+from tests.test_app import KEY, NOW
 from wattsitter import app as web
 from wattsitter import config, notify, planner, planner_agent, store
 from wattsitter import goal as goal_
@@ -39,7 +38,7 @@ RATE = 50 / 0.975  # the example tariff's last unit at 150 kWh a month, with the
 
 
 @pytest.fixture
-def home(live):  # noqa: F811 (the fixture)
+def home(live):
     """Desk 2 with the owner's own timer 2 (on at 06:00), as on the plug and as stored; a
     plan with a ready move, an action and one to talk over."""
     c, db, said, plug = live
@@ -370,7 +369,7 @@ def test_an_undo_after_a_change_by_hand_puts_nothing_back(home):
     assert plug.timers[2]["Time"] == "08:00"
 
 
-def test_before_the_first_plan_and_for_an_empty_one(client):  # noqa: F811 (the fixture)
+def test_before_the_first_plan_and_for_an_empty_one(client):
     c, db, _ = client
     p = page(c)
     assert "<b>No plan yet</b>" in p and "The first one comes on Sunday at 18:00" in p

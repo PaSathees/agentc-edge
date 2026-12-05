@@ -5,18 +5,15 @@ import re
 from pathlib import Path
 
 from tests import test_plan_web as plan_t
-from tests.test_actions_web import live  # noqa: F401 (the fixture)
 from tests.test_activity import flat
-from tests.test_app import client  # noqa: F401 (the fixture)
 from tests.test_patterns_web import fill
-from tests.test_plan_web import home  # noqa: F401 (the fixture)
 from wattsitter.web import deps, icons
 
 WEB = Path(deps.__file__).parent
 CSS = (WEB / "static" / "app.css").read_text()
 
 
-def test_logs_have_a_log_icon_not_a_pulse(client):  # noqa: F811
+def test_logs_have_a_log_icon_not_a_pulse(client):
     c, _, _ = client
     page = flat(c.get("/").text)
     top = page.split('<a class="logs"')[1].split("</a>")[0]
@@ -35,7 +32,7 @@ def test_a_rows_text_keeps_a_minimum_width_and_its_buttons_wrap_below():
     assert "flex-wrap: wrap" in wrap and ".done-row" in wrap and ".rows .row" in wrap
 
 
-def test_each_chart_head_keeps_its_i_button_beside_the_title(client):  # noqa: F811
+def test_each_chart_head_keeps_its_i_button_beside_the_title(client):
     c, _, _ = client
     fill()
     page = flat(c.get("/patterns").text)
@@ -54,7 +51,7 @@ def test_every_back_link_looks_the_same():
     assert len(rules) == 1, rules  # one rule styles every Back link
 
 
-def test_a_done_timer_move_says_what_and_when_on_their_own_lines(home):  # noqa: F811
+def test_a_done_timer_move_says_what_and_when_on_their_own_lines(home):
     c, *_ = home
     plan_t.tap(c, 1, "do")
     p = flat(plan_t.page(c))

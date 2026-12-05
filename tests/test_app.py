@@ -31,7 +31,9 @@ def client(tmp_path, monkeypatch):
     """The app on a fresh app.db, with one question due now and one note."""
     cfg = config.load(EXAMPLE)
     energy = tmp_path / "energy.db"  # empty: never the repo's own readings
-    sqlite3.connect(energy).execute("CREATE TABLE readings (ts_utc, plug, power_w, error)")
+    sqlite3.connect(energy).execute(
+        "CREATE TABLE readings (ts_utc, plug, power_w, error, PRIMARY KEY (ts_utc, plug))"
+    )
     cfg = config.Config(**{**cfg.__dict__, "app_db": tmp_path / "app.db", "energy_db": energy})
     db = store.connect(cfg.app_db)
     store.add_site(db, name=cfg.site, tz=cfg.tz)
@@ -469,8 +471,8 @@ def test_the_vendored_scripts_match_their_recorded_hashes():
 
 
 def test_the_inbox_shows_the_goal_only_while_it_is_this_months_and_this_goal(client):
-    from wattsitter import goal  # noqa: PLC0415
-    from wattsitter.config import Goal  # noqa: PLC0415
+    from wattsitter import goal
+    from wattsitter.config import Goal
 
     c, db, _ = client
     cfg = web.app.dependency_overrides[web.settings]()

@@ -6,10 +6,9 @@ is now How it works, and last."""
 from datetime import timedelta
 from pathlib import Path
 
-from tests.test_actions_web import live  # noqa: F401 (the fixture)
 from tests.test_activity import call, flat
-from tests.test_app import NOW, client  # noqa: F401 (the fixtures)
-from tests.test_plan_web import ACTION, TALK, heading, home, plan, tap  # noqa: F401 (the fixtures)
+from tests.test_app import NOW
+from tests.test_plan_web import ACTION, TALK, heading, plan, tap
 from wattsitter import app as web
 from wattsitter import goal, store
 from wattsitter.web import story
@@ -28,7 +27,7 @@ def test_the_gap_line_says_over_or_under_by_the_months_last_day():
     assert story.gap_line(status(60.001)) == "About on the goal by 30 Nov at this pace."
 
 
-def test_home_reads_the_gap_out_but_shows_it_on_the_bar(home):  # noqa: F811
+def test_home_reads_the_gap_out_but_shows_it_on_the_bar(home):
     c, db, _, _ = home
     heading(db)
     p = flat(c.get("/").text)
@@ -37,7 +36,7 @@ def test_home_reads_the_gap_out_but_shows_it_on_the_bar(home):  # noqa: F811
     assert "Plan: " not in p  # the old count is gone: Next step says it
 
 
-def test_what_wattsitter_saved_before_anything_is_done(home):  # noqa: F811
+def test_what_wattsitter_saved_before_anything_is_done(home):
     c, db, _, _ = home
     call(db, NOW - timedelta(minutes=5), "event:1")  # an AI run is not a saving
     did = flat(c.get("/").text).split('aria-label="What Wattsitter did"')[1].split("</section>")[0]
@@ -45,7 +44,7 @@ def test_what_wattsitter_saved_before_anything_is_done(home):  # noqa: F811
     assert "AI check" not in did and "<a " not in did  # H3: statistics, no links
 
 
-def test_what_wattsitter_saved_adds_up_the_fixes_from_every_plan(home):  # noqa: F811
+def test_what_wattsitter_saved_adds_up_the_fixes_from_every_plan(home):
     c, db, _, _ = home
     tap(c, 2, "done")  # 950 Wh a month
     store.decide_item(db, item_id=1, status="done", now=NOW)  # 80 Wh a month
@@ -63,7 +62,7 @@ def test_what_wattsitter_saved_adds_up_the_fixes_from_every_plan(home):  # noqa:
     assert 'aria-label="Planner"' in did  # the animal names the agent
 
 
-def test_the_next_step_is_the_open_fix_that_saves_the_most(home):  # noqa: F811
+def test_the_next_step_is_the_open_fix_that_saves_the_most(home):
     c, db, _, _ = home
     heading(db)
     p = flat(c.get("/").text)
@@ -74,7 +73,7 @@ def test_the_next_step_is_the_open_fix_that_saves_the_most(home):  # noqa: F811
     assert 'href="/plan/talk/all">Talk about the gap' in nxt
 
 
-def test_one_fix_left_says_this_fix_and_opens_the_plan(home):  # noqa: F811
+def test_one_fix_left_says_this_fix_and_opens_the_plan(home):
     c, db, _, _ = home
     heading(db)
     tap(c, 2, "done")
@@ -84,7 +83,7 @@ def test_one_fix_left_says_this_fix_and_opens_the_plan(home):  # noqa: F811
     assert "This fix closes 0.03 kg of the 3.63 kg gap." in nxt
 
 
-def test_no_gap_line_when_on_track_and_no_next_step_without_open_fixes(home):  # noqa: F811
+def test_no_gap_line_when_on_track_and_no_next_step_without_open_fixes(home):
     c, db, _, _ = home
     heading(db, goal=70.0)  # 63.6 kg against 70: under the goal
     assert "kg gap" not in c.get("/").text
@@ -93,12 +92,12 @@ def test_no_gap_line_when_on_track_and_no_next_step_without_open_fixes(home):  #
     assert 'aria-label="Next step"' not in c.get("/").text
 
 
-def test_no_next_step_before_the_first_plan(client):  # noqa: F811
+def test_no_next_step_before_the_first_plan(client):
     c, _, _ = client
     assert 'aria-label="Next step"' not in c.get("/").text
 
 
-def test_the_story_comes_first_then_the_housemate(client):  # noqa: F811
+def test_the_story_comes_first_then_the_housemate(client):
     c, db, _ = client
     for status in ("open", "answered"):  # the same order, with or without a question
         db.execute("UPDATE questions SET status = ?", (status,))
@@ -112,7 +111,7 @@ def with_wh(item, wh):
     return (*item[:7], wh, item[8])
 
 
-def test_a_fix_with_no_number_is_not_counted_as_saved(home):  # noqa: F811
+def test_a_fix_with_no_number_is_not_counted_as_saved(home):
     c, db, _, _ = home
     plan(db, with_wh(ACTION, None), week="2026-11-09")
     store.decide_item(db, item_id=4, status="done", now=NOW)
@@ -120,14 +119,14 @@ def test_a_fix_with_no_number_is_not_counted_as_saved(home):  # noqa: F811
     assert "Nothing yet." in c.get("/").text
 
 
-def test_a_fix_you_can_do_comes_before_a_bigger_one_to_talk_over(home):  # noqa: F811
+def test_a_fix_you_can_do_comes_before_a_bigger_one_to_talk_over(home):
     c, db, _, _ = home
     plan(db, with_wh(TALK, 5000), with_wh(ACTION, 100), week="2026-11-09")
     nxt = flat(c.get("/").text).split('aria-label="Next step"')[1].split("</section>")[0]
     assert 'action="/plan/5/done"' in nxt and "Talk it over first" not in nxt
 
 
-def test_only_fixes_to_talk_over_link_to_their_chat(home):  # noqa: F811
+def test_only_fixes_to_talk_over_link_to_their_chat(home):
     c, db, _, _ = home
     plan(db, TALK, week="2026-11-09")
     nxt = flat(c.get("/").text).split('aria-label="Next step"')[1].split("</section>")[0]
@@ -136,7 +135,7 @@ def test_only_fixes_to_talk_over_link_to_their_chat(home):  # noqa: F811
     assert 'class="btn btn-primary"' not in nxt
 
 
-def test_a_fix_that_costs_says_so_and_closes_none_of_the_gap(home):  # noqa: F811
+def test_a_fix_that_costs_says_so_and_closes_none_of_the_gap(home):
     c, db, _, _ = home
     heading(db)
     plan(db, with_wh(ACTION, -200), week="2026-11-09")

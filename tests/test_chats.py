@@ -4,9 +4,7 @@ typing dots, Why? from Home, and the device an Ask chat is about."""
 import json
 import re
 
-from tests.test_actions_web import live  # noqa: F401 (the fixture)
-from tests.test_app import KEY, NOW, client, events, speaks  # noqa: F401 (the fixtures)
-from tests.test_plan_web import home  # noqa: F401 (the fixture)
+from tests.test_app import KEY, NOW, events, speaks
 from wattsitter import app as web
 from wattsitter import notify, store
 
@@ -34,7 +32,7 @@ def flat(html):
     return " ".join(html.split())
 
 
-def test_an_answer_says_who_checked_what_and_keeps_it_after_a_reload(home):  # noqa: F811
+def test_an_answer_says_who_checked_what_and_keeps_it_after_a_reload(home):
     c, db, _, _ = home
     done = flat(ask(c, [use("power", 1, device="Desk 2", hours=6),
                         use("power", 2, device="Desk 2", hours=24)],
@@ -49,14 +47,14 @@ def test_an_answer_says_who_checked_what_and_keeps_it_after_a_reload(home):  # n
     assert "checked 3 things" in page and "its power ×2" in page and "Desk 2 is on." in page
 
 
-def test_one_thing_checked_and_none_checked(home):  # noqa: F811
+def test_one_thing_checked_and_none_checked(home):
     c, _, _, _ = home
     assert "checked 1 thing<" in flat(ask(c, [use("usual", 1, device="Desk 2")], said("Ok.")))
     plain = flat(ask(c, said("Hello."), text="Hi"))
     assert "<b>Assistant</b>" in plain and "checked" not in plain
 
 
-def test_no_run_links_for_a_run_with_no_calls(home):  # noqa: F811
+def test_no_run_links_for_a_run_with_no_calls(home):
     c, db, _, _ = home
     c.get("/ask")
     store.add_turn(db, chat_id=1, site_id=1, role="owner", text="x", now=NOW)
@@ -66,7 +64,7 @@ def test_no_run_links_for_a_run_with_no_calls(home):  # noqa: F811
     assert "usual week" in page and "/activity/runs/" not in page and "steps ·" not in page
 
 
-def test_the_planner_joins_ask_only_for_the_plan(home):  # noqa: F811
+def test_the_planner_joins_ask_only_for_the_plan(home):
     c, _, _, _ = home
     joined = flat(ask(c, [use("month", 1)], said("You are over the goal.")))
     assert "joined to check this week" in joined
@@ -75,7 +73,7 @@ def test_the_planner_joins_ask_only_for_the_plan(home):  # noqa: F811
     assert "Planner joined" not in plain
 
 
-def test_each_chat_shows_its_own_agent(home):  # noqa: F811
+def test_each_chat_shows_its_own_agent(home):
     c, _, _, _ = home
     ask_page = flat(c.get("/ask").text)
     assert ask_page.count('aria-label="Assistant"') >= 2  # the header and the greeting
@@ -85,7 +83,7 @@ def test_each_chat_shows_its_own_agent(home):  # noqa: F811
     assert "<b>Assistant</b>" in teach
 
 
-def test_the_typing_dots_name_the_agent(home):  # noqa: F811
+def test_the_typing_dots_name_the_agent(home):
     c, _, _, _ = home
     c.get("/ask")
     r = flat(c.post("/ask/say", data={"text": "Hi", "tok": TOK}).text)
@@ -96,7 +94,7 @@ def test_the_typing_dots_name_the_agent(home):  # noqa: F811
     assert "Planner is typing" in r
 
 
-def test_the_plan_and_teach_chats_keep_their_steps_and_runs(home):  # noqa: F811
+def test_the_plan_and_teach_chats_keep_their_steps_and_runs(home):
     c, db, _, _ = home
     c.get("/plan/talk/1")
     c.post("/plan/talk/1/say", data={"text": "Why?", "tok": PLAN})
@@ -121,7 +119,7 @@ def why(c, question=1, tok=TOK):
     return c.post(f"/ask/why/{question}", data={"tok": tok}, follow_redirects=False)
 
 
-def test_why_shows_the_housemates_own_reason_once(home):  # noqa: F811
+def test_why_shows_the_housemates_own_reason_once(home):
     c, db, _, _ = home
     page = c.get("/").text
     assert 'action="/ask/why/1"' in page and f'value="{TOK}"' in page
@@ -139,7 +137,7 @@ def test_why_shows_the_housemates_own_reason_once(home):  # noqa: F811
     assert len(store.chat_log(db, chat_id=1)) == 3  # a second tap writes nothing
 
 
-def test_why_links_the_housemates_run_when_it_has_one(home):  # noqa: F811
+def test_why_links_the_housemates_run_when_it_has_one(home):
     c, db, _, _ = home
     store.add_llm_call(db, site_id=1, at=NOW, run_id="event:1", agent="housemate", model="m",
                        prompt_version="v", prompt="{}", output="{}", tokens_in=1,
@@ -148,7 +146,7 @@ def test_why_links_the_housemates_run_when_it_has_one(home):  # noqa: F811
     assert 'href="/activity/runs/event:1"' in c.get("/ask").text
 
 
-def test_why_needs_the_token_a_known_question_and_no_reply_due(home):  # noqa: F811
+def test_why_needs_the_token_a_known_question_and_no_reply_due(home):
     c, db, _, _ = home
     assert why(c, tok="forged").status_code == 403
     assert why(c, question=99).status_code == 404
@@ -159,7 +157,7 @@ def test_why_needs_the_token_a_known_question_and_no_reply_due(home):  # noqa: F
     assert store.chat(db, chat_id=1).plug_mac == ""  # pyright: ignore[reportOptionalMemberAccess]
 
 
-def test_an_ask_chat_about_one_device(home):  # noqa: F811
+def test_an_ask_chat_about_one_device(home):
     c, db, _, _ = home
     assert 'href="/ask?plug=Plug-1"' in c.get("/devices/Plug-1").text
     page = flat(c.get("/ask?plug=Plug-1").text)
@@ -168,7 +166,7 @@ def test_an_ask_chat_about_one_device(home):  # noqa: F811
     c.post("/ask/say", data={"text": "Is it on?", "tok": TOK})
     seen = []
 
-    def send(*, tier, system, messages, tools, on_text=None):  # noqa: ARG001
+    def send(*, tier, system, messages, tools, on_text=None):
         seen.append(json.dumps(messages))
         return said("Yes."), "end_turn", 10, 10
 
@@ -181,7 +179,7 @@ def test_an_ask_chat_about_one_device(home):  # noqa: F811
     assert c.get("/ask?plug=Plug-99").status_code == 404
 
 
-def test_each_message_bar_has_its_hint_the_mic_and_its_own_class(home):  # noqa: F811
+def test_each_message_bar_has_its_hint_the_mic_and_its_own_class(home):
     c, _, _, _ = home
     for url, hint in [("/ask", "Ask about any device"), ("/plan/talk/1", "Ask about the plan"),
                       ("/setup/Plug-1", "Tell it about this device")]:  # fmt: skip

@@ -6,7 +6,7 @@ from datetime import timedelta
 
 import pytest
 
-from tests.test_app import KEY, NOW, client  # noqa: F401 (the fixture)
+from tests.test_app import KEY, NOW
 from wattsitter import app as web
 from wattsitter import config, notify, store
 from wattsitter.config import Device
@@ -19,7 +19,7 @@ TAP = f"/answer/1/1/{notify.token(KEY, 1, 1)}"  # "Switch off" on Desk 2's quest
 
 
 @pytest.fixture
-def live(client, plug, monkeypatch):  # noqa: F811 (the fixture)
+def live(client, plug, monkeypatch):
     """Desk 2 (Plug-1) on the fake plug, set to write; shadow mode off; a login set; a phone
     to echo to."""
     monkeypatch.setenv("WATTSITTER_PASSWORD", "pw")
@@ -68,7 +68,7 @@ def test_an_undo_needs_its_own_token(live):
     assert c.post("/undo/1/forged").status_code == 403
 
 
-def test_in_shadow_mode_a_tap_offers_no_undo(client):  # noqa: F811
+def test_in_shadow_mode_a_tap_offers_no_undo(client):
     c, _, said = client
     r = c.post(TAP)
     assert "Recorded" in r.text and "back on" not in r.text and said[0].buttons == ()
@@ -77,7 +77,7 @@ def test_in_shadow_mode_a_tap_offers_no_undo(client):  # noqa: F811
 # the watch-only (shadow mode) switch, on Settings (S3b-2)
 
 
-def test_settings_says_watch_only_is_on_and_how_to_turn_it_off(client):  # noqa: F811
+def test_settings_says_watch_only_is_on_and_how_to_turn_it_off(client):
     c, _, _ = client
     page = c.get("/settings").text
     assert '<span class="main">Watch-only mode<span class="caption">' in page
@@ -101,14 +101,14 @@ def test_with_a_login_the_owner_turns_watch_only_off_and_on(live):
     assert store.shadow(db, site_id=1)
 
 
-def test_shadow_mode_stays_on_without_a_login(client):  # noqa: F811
+def test_shadow_mode_stays_on_without_a_login(client):
     c, db, _ = client
     r = c.post("/shadow", data={"on": "off", "tok": notify.token(KEY, "shadow")})
     assert r.status_code == 409 and store.shadow(db, site_id=1)
 
 
 @pytest.mark.parametrize(("on", "tok", "code"), [("off", "forged", 403), ("maybe", None, 422)])
-def test_the_shadow_form_needs_its_token_and_on_or_off(client, on, tok, code):  # noqa: F811
+def test_the_shadow_form_needs_its_token_and_on_or_off(client, on, tok, code):
     c, _, _ = client
     data = {"on": on, "tok": tok or notify.token(KEY, "shadow")}
     assert c.post("/shadow", data=data).status_code == code
@@ -185,7 +185,7 @@ def test_the_saved_card_lists_the_plugs_timers(live):
     assert "Timers on the plug:<br>Timer 2: Off at 01:00, every day (night off)" in page
 
 
-def test_before_the_logger_starts_the_devices_page_shows_no_reading(client, tmp_path):  # noqa: F811
+def test_before_the_logger_starts_the_devices_page_shows_no_reading(client, tmp_path):
     c, _, _ = client
     cfg = web.app.dependency_overrides[web.settings]()
     cfg = replace(cfg, energy_db=tmp_path / "none.db")

@@ -356,7 +356,7 @@ def test_ntfy_sends_the_icon_and_the_click_and_goes_without_a_missing_icon(monke
         def read(self):
             return b"{}"
 
-    def urlopen(req, timeout):  # noqa: ARG001
+    def urlopen(req, timeout):
         sent.append(json.loads(req.data))
         return Done()
 
@@ -385,7 +385,7 @@ def test_on_an_iphone_the_animal_is_an_emoji_and_on_android_the_picture(monkeypa
         def read(self):
             return b"{}"
 
-    def urlopen(req, timeout):  # noqa: ARG001
+    def urlopen(req, timeout):
         sent.append(json.loads(req.data))
         return Done()
 

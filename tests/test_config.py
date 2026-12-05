@@ -243,7 +243,7 @@ def test_the_secret_file_is_made_once_and_only_the_owner_can_read_it(tmp_path, m
 
 
 def test_rates_per_kwh_come_from_the_tariff_and_the_carbon_factor():
-    from dataclasses import replace  # noqa: PLC0415
+    from dataclasses import replace
 
     cfg = config.load(EXAMPLE)
     r = config.rates(cfg)  # 150 kWh a month: the last unit is in the 50 LKR band, levy 2.5%

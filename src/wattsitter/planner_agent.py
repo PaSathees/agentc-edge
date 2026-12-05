@@ -125,6 +125,7 @@ class PlanTools:
     base: Tools
     week: datetime  # the week's first moment (local Monday 00:00)
     facts: list[str] = field(default_factory=list)  # every tool result, for the checks
+    seen: dict[str, planner.History] = field(default_factory=dict)  # by plug, read once
 
     def run(self, name: str, args: dict[str, Any]) -> str:
         own = {"week_notes": self.week_notes}
@@ -268,8 +269,9 @@ class PlanTools:
     def result(self, plug: str, mac: str, c: planner.Change) -> planner.WhatIf:
         b = self.base
         device = config.device(b.cfg, plug, store.learned(b.app, mac=mac))
-        timers = store.load_timers(b.app, mac=mac)
-        return planner.what_if(b.energy, b.cfg, device, plug, timers, c, end=b.now)
+        if plug not in self.seen:
+            self.seen[plug] = planner.history(b.energy, b.cfg, device, plug, end=b.now)
+        return planner.what_if(self.seen[plug], b.cfg, store.load_timers(b.app, mac=mac), c)
 
 
 def _shift(hhmm: str, minutes: int) -> str:

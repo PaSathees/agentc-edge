@@ -5,7 +5,7 @@ from datetime import timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.test_app import KEY, NOW, client  # noqa: F401 (the fixture)
+from tests.test_app import KEY, NOW
 from wattsitter import app as web
 from wattsitter import notify
 from wattsitter.web import login
@@ -15,7 +15,7 @@ ME = "me@example.com"
 
 
 @pytest.fixture
-def locked(client, monkeypatch):  # noqa: F811 (the fixture)
+def locked(client, monkeypatch):
     """The app with a password and a Tailscale user set; sleeps skipped."""
     c, db, said = client
     monkeypatch.setattr(login, "LAST_WRONG", [0.0])  # no wrong guess from an earlier test
@@ -23,11 +23,11 @@ def locked(client, monkeypatch):  # noqa: F811 (the fixture)
     return c, db, said
 
 
-def sign_in(c, password=PASSWORD, next="/"):  # noqa: A002
+def sign_in(c, password=PASSWORD, next="/"):
     return c.post("/login", data={"password": password, "next": next}, follow_redirects=False)
 
 
-def test_with_no_login_set_the_pages_stay_open(client):  # noqa: F811
+def test_with_no_login_set_the_pages_stay_open(client):
     c, _, _ = client
     assert c.get("/").status_code == 200 and c.get("/setup/Plug-1").status_code == 200
 
@@ -94,7 +94,7 @@ def test_a_made_up_or_old_cookie_does_not_sign_in(locked, cookie):
 
 
 @pytest.mark.parametrize("next", ["//evil.example", "https://evil.example", "/\\evil", "setup"])
-def test_after_signing_in_it_goes_back_only_to_a_page_on_the_hub(locked, next):  # noqa: A002
+def test_after_signing_in_it_goes_back_only_to_a_page_on_the_hub(locked, next):
     c, _, _ = locked
     assert sign_in(c, next=next).headers["location"] == "/"
 

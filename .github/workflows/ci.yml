@@ -5,6 +5,13 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read  # CI only reads the code
+
+concurrency:  # a new push cancels the run it replaces
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 # Two jobs side by side: the code checks and tests, and the image with its Compose start-up.
 jobs:
   check:
@@ -12,6 +19,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           enable-cache: true
@@ -24,16 +33,28 @@ jobs:
       - name: Types
         run: uv run basedpyright
       - name: Tests
-        # one worker per core; a worker that finishes takes tests from a busy one
-        run: uv run pytest -n auto --dist worksteal
+        # workers and coverage are set in pyproject.toml; the slowest tests are listed
+        run: uv run pytest --durations=15
 
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Image
-        run: docker build -t wattsitter:ci . && docker run --rm wattsitter:ci --help > /dev/null
+        # layers are cached between runs, so a code-only change skips the dependency layer
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          tags: wattsitter:ci
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Image runs
+        run: docker run --rm wattsitter:ci --help > /dev/null
       - name: Compose file
         run: touch config.toml && docker compose config -q
       - name: Compose start-up

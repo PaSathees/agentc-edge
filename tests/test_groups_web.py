@@ -3,7 +3,7 @@ token; drag and the up and down buttons save the same way."""
 
 import pytest
 
-from tests.test_app import KEY, NOW, client  # noqa: F401 (a fixture)
+from tests.test_app import KEY, NOW
 from wattsitter import notify, store
 from wattsitter.house import Card
 
@@ -11,7 +11,7 @@ TOK = notify.token(KEY, "groups")
 
 
 @pytest.fixture
-def two(client):  # noqa: F811 (the fixture)
+def two(client):
     """Plug-1 (AA) in the living room and Plug-2 (BB) with no room, as groups."""
     c, db, said = client
     store.plug_seen(db, site_id=1, mac="BB", name="Plug-2", ip="192.0.2.12", timers_on=True,
@@ -113,7 +113,7 @@ def test_every_group_change_needs_its_token_and_known_things(two, path, data, co
     assert c.post(path, data=data).status_code == code
 
 
-def test_settings_shows_what_config_sets_with_a_lock(client):  # noqa: F811
+def test_settings_shows_what_config_sets_with_a_lock(client):
     c, _, _ = client
     page = " ".join(c.get("/settings").text.split())
     assert "<title>Settings · Wattsitter</title>" in page and 'href="/setup"' in page

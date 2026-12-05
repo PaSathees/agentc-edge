@@ -99,7 +99,7 @@ def test_out_of_reach_says_the_shortfall():
 
 def test_the_gap_left_this_month_becomes_a_months_rate(monkeypatch):
     seen = []
-    monkeypatch.setattr(planner, "choose", lambda c, gap_wh: seen.append(gap_wh) or [])  # noqa: ARG005
+    monkeypatch.setattr(planner, "choose", lambda c, gap_wh: seen.append(gap_wh) or [])
     _, tools = evals.plan_case(SHORT, evals.settings())
     choice = REAL_DECIDE(planner_agent.PlanTools(
         tools, planner_agent.week_start(evals.SUNDAY, tz=evals.TZ)))  # fmt: skip
@@ -271,7 +271,7 @@ def test_a_write_device_with_no_timer_change_gets_the_wall_switch(monkeypatch):
         timers_on=False,
         now=evals.SUNDAY,
     )  # its timers do not fire: no change
-    monkeypatch.setattr(planner, "idle", lambda *a, **k: planner.Idle(5000, 14, ""))  # noqa: ARG005
+    monkeypatch.setattr(planner, "idle", lambda *a, **k: planner.Idle(5000, 14, ""))
     t = planner_agent.PlanTools(tools, planner_agent.week_start(evals.SUNDAY, tz=evals.TZ))
     tv = [c.change for c in t.candidates() if c.device == "LG TV"]
     assert tv == [None]  # an action, for the owner
@@ -297,7 +297,7 @@ def test_an_action_said_not_now_to_or_seen_too_short_is_not_offered(monkeypatch)
                            True, "", "", 0, "")])  # fmt: skip
     store.decide_item(tools.app, item_id=1, status="not_now", now=evals.SUNDAY)
     assert t._action(evals.PRINTER[0], mac) is None  # pyright: ignore[reportPrivateUsage]
-    monkeypatch.setattr(planner, "idle", lambda *a, **k: planner.Idle(5000, 6, ""))  # noqa: ARG005
+    monkeypatch.setattr(planner, "idle", lambda *a, **k: planner.Idle(5000, 6, ""))
     assert t._action(evals.DESK[0], evals.DESK[1]) is None  # pyright: ignore[reportPrivateUsage]
 
 
@@ -368,7 +368,8 @@ def home(tmp_path):
     path = tmp_path / "config.toml"
     path.write_text(EXAMPLE.read_text())
     sqlite3.connect(tmp_path / "energy.db").execute(
-        "CREATE TABLE readings (ts_utc, plug, power_w, total_kwh, error)"
+        "CREATE TABLE readings (ts_utc, plug, power_w, total_kwh, error,"
+        " PRIMARY KEY (ts_utc, plug))"
     )
     return path
 
@@ -517,10 +518,10 @@ def test_one_plan_a_week_and_at_most_3_runs_for_it():
     assert due(later + 2 * jobs.PLAN_RETRY + timedelta(hours=7)) is False  # 3 runs: it stops
 
 
-def test_the_jobs_run_the_planner_only_with_a_model(monkeypatch, quiet_jobs):  # noqa: ARG001
+def test_the_jobs_run_the_planner_only_with_a_model(monkeypatch, quiet_jobs):
     cfg, tools = evals.plan_case(REACH, evals.settings())
     ran = []
-    monkeypatch.setattr(jobs, "plan_pass", lambda *a, **k: ran.append(k["now"]) or "sent")  # noqa: ARG005
+    monkeypatch.setattr(jobs, "plan_pass", lambda *a, **k: ran.append(k["now"]) or "sent")
     jobs.run_due(tools.app, tools.energy, cfg, site_id=1, now=EVENING)
     assert ran == []  # no key, no model: the plan waits
     _, _, sent = jobs.run_due(tools.app, tools.energy, cfg, site_id=1, now=EVENING, llm="brain")  # pyright: ignore[reportArgumentType]

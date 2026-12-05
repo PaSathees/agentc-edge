@@ -19,7 +19,7 @@ from fastapi.routing import APIRoute
 
 from tests.test_actuator import NOW as A_NOW
 from tests.test_actuator import home  # noqa: F401 (the fixture)
-from tests.test_app import KEY, client  # noqa: F401 (the fixture)
+from tests.test_app import KEY
 from tests.test_login import PASSWORD, locked, sign_in  # noqa: F401 (the fixture)
 from wattsitter import actuator, notify, store
 from wattsitter import app as web
@@ -53,7 +53,7 @@ def params(route: APIRoute) -> dict[str, str]:
 
 
 @pytest.mark.parametrize("path", ["/health", "/login", "/", "/static/app.css", "/nothing-here"])
-def test_every_answer_carries_the_security_headers(client, path):  # noqa: F811
+def test_every_answer_carries_the_security_headers(client, path):
     c, _, _ = client
     r = c.get(path)
     assert r.headers["x-frame-options"] == "DENY"  # no page inside another site's frame
@@ -66,7 +66,7 @@ def test_every_answer_carries_the_security_headers(client, path):  # noqa: F811
     assert "unsafe-eval" not in policy and "script-src 'self' 'unsafe-inline'" not in policy
 
 
-def test_even_a_refused_host_gets_the_headers(client):  # noqa: F811
+def test_even_a_refused_host_gets_the_headers(client):
     c, _, _ = client
     r = c.get("/", headers={"host": "evil.example"})
     assert r.status_code == 400 and r.headers["x-frame-options"] == "DENY"
@@ -114,7 +114,7 @@ def test_a_wrong_token_changes_nothing(locked):  # noqa: F811
     setting is written."""
     c, db, _ = locked
     sign_in(c)
-    before = [db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]  # noqa: S608 (fixed names)
+    before = [db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
               for t in ("audit", "settings", "groups")]  # fmt: skip
     for route in ROUTES:
         if "POST" not in (route.methods or set()) or route.path == "/login":
@@ -124,12 +124,12 @@ def test_a_wrong_token_changes_nothing(locked):  # noqa: F811
             path = path.rsplit("/", 1)[0] + "/wrong"
         r = c.post(path, data=form, follow_redirects=False)
         assert r.status_code == 403, (route.path, r.status_code)
-    after = [db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]  # noqa: S608 (fixed names)
+    after = [db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
              for t in ("audit", "settings", "groups")]  # fmt: skip
     assert after == before
 
 
-def test_a_token_for_one_purpose_opens_no_other(client):  # noqa: F811
+def test_a_token_for_one_purpose_opens_no_other(client):
     """A guard: every token names its purpose, so an undo token is no answer."""
     c, _, _ = client
     assert c.post(f"/answer/1/1/{notify.token(KEY, 'undo', 1)}").status_code == 403
@@ -160,7 +160,7 @@ def test_a_plug_timer_joined_with_line_breaks_stays_text():
     assert shown == "&lt;script&gt;x()&lt;/script&gt;<br>08:00"
 
 
-def test_a_device_name_with_a_script_shows_as_text(client):  # noqa: F811
+def test_a_device_name_with_a_script_shows_as_text(client):
     """A guard: device names come from config.toml and the setup chat (the model)."""
     c, _, _ = client
     cfg = web.app.dependency_overrides[web.settings]()

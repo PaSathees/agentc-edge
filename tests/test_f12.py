@@ -5,7 +5,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from tests.test_actuator import home, off  # noqa: F401 (the fixture)
-from tests.test_app import NOW, client  # noqa: F401 (the fixture)
+from tests.test_app import NOW
 from wattsitter import actuator, store
 from wattsitter.web import deps
 

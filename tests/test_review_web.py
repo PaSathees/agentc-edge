@@ -2,9 +2,7 @@
 
 import pytest
 
-from tests.test_actions_web import live  # noqa: F401 (the fixture)
-from tests.test_app import KEY, NOW, client, events, speaks  # noqa: F401 (the fixtures)
-from tests.test_plan_web import home  # noqa: F401 (the fixture)
+from tests.test_app import KEY, NOW, events, speaks
 from wattsitter import app as web
 from wattsitter import notify, planner, planner_agent, review, store
 from wattsitter.llm import OverBudget, Unreachable
@@ -25,14 +23,14 @@ def draft(db, scope, d):
 MOVE = planner.Change("move_timer", slot=2, time="07:30", from_time="06:00")
 
 
-def test_the_plan_tab_links_each_item_and_the_whole_plan_chat(home):  # noqa: F811
+def test_the_plan_tab_links_each_item_and_the_whole_plan_chat(home):
     c, _, _, _ = home
     page = c.get("/plan").text
     assert page.count('href="/plan/talk/') == 4 and 'href="/plan/talk/3"' in page
     assert 'href="/plan/talk/all"' in page and "<span>Talk about the plan</span>" in page
 
 
-def test_a_chat_opens_greeted_by_code_once(home):  # noqa: F811
+def test_a_chat_opens_greeted_by_code_once(home):
     c, db, _, _ = home
     page = c.get("/plan/talk/3").text
     assert "Let&#39;s talk over Desk 2: No timer to Off at 23:00, on at 07:00, every day." in page
@@ -52,17 +50,17 @@ def test_a_chat_opens_greeted_by_code_once(home):  # noqa: F811
 
 
 @pytest.mark.parametrize("scope", ["9", "x"])
-def test_an_unknown_item_is_not_found(home, scope):  # noqa: F811
+def test_an_unknown_item_is_not_found(home, scope):
     c, _, _, _ = home
     assert c.get(f"/plan/talk/{scope}").status_code == 404
 
 
-def test_no_chat_before_the_first_plan(client):  # noqa: F811
+def test_no_chat_before_the_first_plan(client):
     c, _, _ = client
     assert c.get("/plan/talk/all").status_code == 404
 
 
-def test_a_message_and_its_streamed_reply(home):  # noqa: F811
+def test_a_message_and_its_streamed_reply(home):
     c, db, _, _ = home
     c.get("/plan/talk/1")
     r = c.post("/plan/talk/1/say", data={"text": "Why 07:30?", "tok": tok("1")})
@@ -86,7 +84,7 @@ def test_a_message_and_its_streamed_reply(home):  # noqa: F811
      (lambda: _raises(OverBudget("run cap reached")), "hit its cost cap"),
      (lambda: _raises(RuntimeError("bug")), "Something went wrong: bug")],
 )  # fmt: skip
-def test_a_reply_that_cannot_run_says_why(home, brain, said):  # noqa: F811
+def test_a_reply_that_cannot_run_says_why(home, brain, said):
     c, db, _, _ = home
     c.post("/plan/talk/all/say", data={"text": "Hello", "tok": tok("all")})
     web.app.dependency_overrides[web.stepper] = brain
@@ -101,14 +99,14 @@ def _raises(err):
     return send
 
 
-def test_forms_need_their_token_and_words(home):  # noqa: F811
+def test_forms_need_their_token_and_words(home):
     c, _, _, _ = home
     assert c.post("/plan/talk/1/say", data={"text": "x", "tok": "forged"}).status_code == 403
     assert c.post("/plan/talk/1/say", data={"text": " ", "tok": tok("1")}).status_code == 422
     assert c.post("/plan/talk/1/act", data={"tok": tok("2")}).status_code == 403
 
 
-def test_a_drafted_change_is_done_only_on_the_tap(home):  # noqa: F811
+def test_a_drafted_change_is_done_only_on_the_tap(home):
     c, db, _, plug = home
     d = review.Draft("change", 1, "Plug-1", "Desk 2", MOVE, "On at 06:00 to On at 07:30",
                      "Saves about 0.1 kWh. In use then on 0 of 14 days.", wh=400,
@@ -132,7 +130,7 @@ def test_a_drafted_change_is_done_only_on_the_tap(home):  # noqa: F811
     assert store.plan_item(db, site_id=1, item_id=1).status == "open"  # pyright: ignore[reportOptionalMemberAccess]
 
 
-def test_do_it_anyway_shows_its_warning(home):  # noqa: F811
+def test_do_it_anyway_shows_its_warning(home):
     c, db, _, _ = home
     d = review.Draft("anyway", 3, "Plug-1", "Desk 2", planner.Change(
         "add_pair", off="23:00", on="07:00", days="every_day"), "No timer to Off at 23:00",
@@ -144,7 +142,7 @@ def test_do_it_anyway_shows_its_warning(home):  # noqa: F811
     assert "now switches off at 23:00" in c.post("/plan/talk/3/act", data={"tok": tok("3")}).text
 
 
-def test_keep_it_closes_the_item_with_the_owners_reason_for_next_week(home):  # noqa: F811
+def test_keep_it_closes_the_item_with_the_owners_reason_for_next_week(home):
     c, db, _, _ = home
     d = review.Draft("keep", 3, "Plug-1", "Desk 2", None, "No timer to Off at 23:00", "",
                      "We game late on Fridays.")  # fmt: skip
@@ -163,7 +161,7 @@ def test_keep_it_closes_the_item_with_the_owners_reason_for_next_week(home):  # 
     assert store.reasons(db, mac="AA", since=NOW) == [(item.change, "We game late on Fridays.")]
 
 
-def test_a_closed_item_or_a_gone_plug_changes_nothing(home):  # noqa: F811
+def test_a_closed_item_or_a_gone_plug_changes_nothing(home):
     c, db, _, plug = home
     d = review.Draft("change", 1, "Plug-1", "Desk 2", MOVE, "x", "on 0 of 14 days")
     draft(db, "1", d)
@@ -180,7 +178,7 @@ def replace_plug(d):
     return review.Draft("anyway", 3, "Plug-99", d.device, d.change, d.what, d.saving)
 
 
-def test_start_again_closes_the_chat(home):  # noqa: F811
+def test_start_again_closes_the_chat(home):
     c, db, _, _ = home
     c.get("/plan/talk/1")
     r = c.post("/plan/talk/1/restart", data={"tok": tok("1")}, follow_redirects=False)
@@ -189,21 +187,21 @@ def test_start_again_closes_the_chat(home):  # noqa: F811
     assert store.open_review(db, site_id=1, plan_id=1, item_id=1, now=NOW) == 2
 
 
-def test_week_notes_carry_the_reason_to_the_next_plan(home):  # noqa: F811
+def test_week_notes_carry_the_reason_to_the_next_plan(home):
     _, db, _, _ = home
     store.decide_item(db, item_id=1, status="not_now", now=NOW, reason="I wake at 6.")
-    from wattsitter import config  # noqa: PLC0415
+    from wattsitter import config
 
     cfg = web.app.dependency_overrides[web.settings]()
-    from wattsitter.agent_tools import Tools  # noqa: PLC0415
+    from wattsitter.agent_tools import Tools
 
     t = planner_agent.PlanTools(Tools(db, None, cfg, 1, NOW), NOW)  # pyright: ignore[reportArgumentType]
     assert f"Not now: Desk 2: {MOVE.to_json()} (you said: I wake at 6.)" in t.week_notes()
     assert config.device(cfg, "Plug-1").name == "Desk 2"
 
 
-def test_a_third_reply_at_once_is_told_to_wait(home):  # noqa: F811
-    from wattsitter.web import chat  # noqa: PLC0415
+def test_a_third_reply_at_once_is_told_to_wait(home):
+    from wattsitter.web import chat
 
     c, _, _, _ = home
     c.post("/plan/talk/1/say", data={"text": "Hello", "tok": tok("1")})
@@ -217,8 +215,8 @@ def test_a_third_reply_at_once_is_told_to_wait(home):  # noqa: F811
     assert "Busy with another reply" in said
 
 
-def test_a_tap_waits_for_a_reply_in_progress(home):  # noqa: F811
-    from wattsitter.web import chat  # noqa: PLC0415
+def test_a_tap_waits_for_a_reply_in_progress(home):
+    from wattsitter.web import chat
 
     c, db, _, _ = home
     d = review.Draft("change", 1, "Plug-1", "Desk 2", MOVE, "x", "s")
@@ -230,7 +228,7 @@ def test_a_tap_waits_for_a_reply_in_progress(home):  # noqa: F811
         del chat.RUNS[chat_id]
 
 
-def test_a_streamed_draft_shows_its_own_button(home):  # noqa: F811
+def test_a_streamed_draft_shows_its_own_button(home):
     c, _, _, _ = home
     c.get("/plan/talk/3")
     c.post("/plan/talk/3/say", data={"text": "Leave it, I game late.", "tok": tok("3")})
@@ -244,7 +242,7 @@ def test_a_streamed_draft_shows_its_own_button(home):  # noqa: F811
     assert 'class="by"' in done and 'aria-label="Planner"' in done
 
 
-def test_keep_the_old_one_drops_the_card_and_changes_nothing(home):  # noqa: F811
+def test_keep_the_old_one_drops_the_card_and_changes_nothing(home):
     c, db, _, plug = home
     d = review.Draft("change", 1, "Plug-1", "Desk 2", MOVE, "On at 06:00 to On at 07:30", "")
     chat = draft(db, "1", d)
@@ -258,8 +256,8 @@ def test_keep_the_old_one_drops_the_card_and_changes_nothing(home):  # noqa: F81
     assert c.post("/plan/talk/1/drop", data={"tok": tok("1")}).status_code == 409  # no card
 
 
-def test_keep_the_old_one_waits_for_a_reply_in_progress(home):  # noqa: F811
-    from wattsitter.web import chat  # noqa: PLC0415
+def test_keep_the_old_one_waits_for_a_reply_in_progress(home):
+    from wattsitter.web import chat
 
     c, db, _, _ = home
     chat_id = draft(db, "1", review.Draft("change", 1, "Plug-1", "Desk 2", MOVE, "x", ""))

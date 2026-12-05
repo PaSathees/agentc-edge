@@ -138,9 +138,21 @@ def relay(timers: Sequence[Timer], day: date) -> list[bool | None]:
     return out
 
 
-def what_if(energy: Connection, cfg: Config, device: Device, plug: str,
-            timers: Sequence[Timer], change: Change, *, end: datetime) -> WhatIf:  # fmt: skip
-    """Replay the DAYS local days before `end` with and without the change."""
+@dataclass(frozen=True)
+class History:
+    """One plug's DAYS local days of readings before `end`: read once, then shared by every
+    change the Planner weighs on that plug."""
+
+    zone: ZoneInfo
+    first: date  # the first day replayed
+    last: date  # the day of `end`, not replayed
+    watts: dict[date, dict[int, float]]  # day, then minute of the day: watts
+    standby: float  # 0.0 when the readings show no levels
+    in_use: float  # at or above this, someone was using it
+
+
+def history(energy: Connection, cfg: Config, device: Device, plug: str, *,
+            end: datetime) -> History:  # fmt: skip
     zone = ZoneInfo(cfg.tz)
     last = end.astimezone(zone).date()
     first = last - timedelta(days=DAYS)
@@ -153,6 +165,14 @@ def what_if(energy: Connection, cfg: Config, device: Device, plug: str,
     lv = learn.levels([w for _, w in rows])
     standby = lv.standby if lv else 0.0
     in_use = (standby if lv else device.policy.on_w) + device.policy.use_w
+    return History(zone, first, last, dict(watts), standby, in_use)
+
+
+def what_if(h: History, cfg: Config, timers: Sequence[Timer], change: Change) -> WhatIf:
+    """Replay the history's days with and without the change."""
+    zone, first, last, watts = h.zone, h.first, h.last, h.watts
+    start = datetime.combine(first, datetime.min.time(), zone)
+    standby, in_use = h.standby, h.in_use
     after = change.apply(timers)
     saved = added = off_w = 0.0
     off_n = 0  # minutes in the new off time with a reading

@@ -2,7 +2,7 @@
 
 import pytest
 
-from tests.test_agent_tools import CFG, NOW, tools  # noqa: F401 (tools is a fixture)
+from tests.test_agent_tools import CFG, NOW
 from wattsitter import agent
 from wattsitter.agent import Choice, Decision, check_decision
 from wattsitter.config import Budget, Device
@@ -36,13 +36,13 @@ def model(db, script, run_usd=0.05):
     return Llm(db, 1, CFG.tz, CFG.tiers, Budget(3.0, run_usd), script, clock=lambda: NOW)
 
 
-def look(tools, script, **kw):  # noqa: F811
+def look(tools, script, **kw):
     signal = "Desk 2: left on since Mon 02 Nov 01:37, 33 min so far, about 30 W"
     m = model(tools.app, script, **kw)
     return agent.look(signal, "Plug-1", tools=tools, llm=m, run_id="event:1")
 
 
-def test_the_agent_looks_then_decides(tools):  # noqa: F811
+def test_the_agent_looks_then_decides(tools):
     script = Script([use("power", {"device": "Desk 2", "hours": 1})], [use("decide", ASK, 2)])
     run = look(tools, script)
     assert run.decision == Decision(
@@ -55,7 +55,7 @@ def test_the_agent_looks_then_decides(tools):  # noqa: F811
     assert result["type"] == "tool_result" and "about 5 W" in result["content"]
 
 
-def test_the_brief_holds_the_signal_and_the_card(tools):  # noqa: F811
+def test_the_brief_holds_the_signal_and_the_card(tools):
     script = Script([use("decide", {"action": "ignore", "text": "Normal.", "choices": []})])
     look(tools, script)
     brief = script.seen[0]["messages"][0]["content"]
@@ -63,26 +63,26 @@ def test_the_brief_holds_the_signal_and_the_card(tools):  # noqa: F811
     assert "Now: Mon 02 Nov 02:10" in brief
 
 
-def test_a_tool_error_goes_back_to_the_model_and_the_loop_goes_on(tools):  # noqa: F811
+def test_a_tool_error_goes_back_to_the_model_and_the_loop_goes_on(tools):
     script = Script([use("power", {"device": "Toaster", "hours": 1})], [use("decide", PLAIN, 2)])
     run = look(tools, script)
     result = script.seen[1]["messages"][-1]["content"][0]
     assert result["is_error"] is True and run.decision is not None
 
 
-def test_text_with_no_tool_call_gets_one_nudge(tools):  # noqa: F811
+def test_text_with_no_tool_call_gets_one_nudge(tools):
     script = Script([{"type": "text", "text": "Thinking..."}], [use("decide", PLAIN)])
     assert look(tools, script).decision is not None
     assert "call decide" in script.seen[1]["messages"][-1]["content"]
 
 
-def test_no_decision_after_the_nudge_is_dropped(tools):  # noqa: F811
+def test_no_decision_after_the_nudge_is_dropped(tools):
     script = Script([{"type": "text", "text": "Hmm."}], [{"type": "text", "text": "Still hmm."}])
     run = look(tools, script)
     assert (run.decision, run.blocked) == (None, "format: no decision")
 
 
-def test_at_the_step_limit_only_decide_is_offered(tools):  # noqa: F811
+def test_at_the_step_limit_only_decide_is_offered(tools):
     turns = [[use("house_now", {}, n)] for n in range(agent.MAX_STEPS - 1)]
     script = Script(*turns, [use("decide", PLAIN, 99)])
     run = look(tools, script)
@@ -90,17 +90,17 @@ def test_at_the_step_limit_only_decide_is_offered(tools):  # noqa: F811
     assert len(script.seen) == agent.MAX_STEPS
 
 
-def test_numbers_from_a_tool_are_grounded(tools):  # noqa: F811
+def test_numbers_from_a_tool_are_grounded(tools):
     script = Script([use("power", {"device": "Desk 2", "hours": 1})], [use("decide", ASK, 2)])
     assert look(tools, script).blocked is None
 
 
-def test_numbers_no_tool_gave_are_blocked(tools):  # noqa: F811 (5 W and 01:51 never looked up)
+def test_numbers_no_tool_gave_are_blocked(tools):
     script = Script([use("decide", ASK)], [use("decide", ASK, 2)])
     assert look(tools, script).blocked == "grounded: not in the facts: 5, 01:51"
 
 
-def test_a_blocked_decision_gets_one_retry_with_the_reason(tools):  # noqa: F811
+def test_a_blocked_decision_gets_one_retry_with_the_reason(tools):
     made_up = {**ASK, "text": "Desk 2 has used 42 W all night. Switch it off?"}
     script = Script([use("decide", made_up)], [use("decide", PLAIN, 2)])
     run = look(tools, script)
@@ -110,13 +110,13 @@ def test_a_blocked_decision_gets_one_retry_with_the_reason(tools):  # noqa: F811
     )
 
 
-def test_a_decision_blocked_twice_is_dropped(tools):  # noqa: F811
+def test_a_decision_blocked_twice_is_dropped(tools):
     made_up = {**ASK, "text": "It used 42 W. Off?"}
     run = look(tools, Script([use("decide", made_up)], [use("decide", made_up, 2)]))
     assert run.decision is None and (run.blocked or "").startswith("grounded")
 
 
-def test_a_model_out_of_reach_stops_the_look(tools):  # noqa: F811
+def test_a_model_out_of_reach_stops_the_look(tools):
     def gone(**_):
         raise Unreachable("no internet")
 
@@ -124,7 +124,7 @@ def test_a_model_out_of_reach_stops_the_look(tools):  # noqa: F811
         look(tools, gone)
 
 
-def test_the_run_cap_stops_the_look(tools):  # noqa: F811
+def test_the_run_cap_stops_the_look(tools):
     script = Script(*[[use("house_now", {}, n)] for n in range(9)])
     with pytest.raises(OverBudget):
         look(tools, script, run_usd=0.0002)
@@ -173,7 +173,7 @@ def test_check_decision(d, device, card, why):
     assert check_decision(d, device=device, card=card, facts=FACTS) == why
 
 
-def test_the_housemate_cannot_propose_or_offer_a_timer(tools):  # noqa: F811 (Planner's job)
+def test_the_housemate_cannot_propose_or_offer_a_timer(tools):
     for raw in ({"action": "propose", "text": "Timer?", "choices": []},
                 {"action": "ask", "text": "x", "choices": [{"label": "Timer",
                                                              "does": "set_timer"}]}):  # fmt: skip
@@ -181,7 +181,7 @@ def test_the_housemate_cannot_propose_or_offer_a_timer(tools):  # noqa: F811 (Pl
         assert run.decision is None and (run.blocked or "").startswith("format:")
 
 
-def test_a_model_that_ignores_the_last_offer_ends_with_no_decision(tools):  # noqa: F811
+def test_a_model_that_ignores_the_last_offer_ends_with_no_decision(tools):
     script = Script(*[[use("house_now", {}, n)] for n in range(agent.MAX_STEPS)])
     run = look(tools, script)
     assert (run.decision, run.blocked) == (None, "format: no decision")
@@ -196,7 +196,7 @@ def test_a_model_that_ignores_the_last_offer_ends_with_no_decision(tools):  # no
         ({"action": "ask", "text": "x"}, "format: 'choices'"),
     ],
 )  # fmt: skip
-def test_a_malformed_decision_is_blocked(tools, raw, why):  # noqa: F811
+def test_a_malformed_decision_is_blocked(tools, raw, why):
     run = look(tools, Script([use("decide", raw)], [use("decide", raw, 2)]))
     assert run.decision is None and (run.blocked or "").startswith(why)
 

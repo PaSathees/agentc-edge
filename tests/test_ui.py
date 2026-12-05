@@ -2,7 +2,6 @@
 
 import json
 
-from tests.test_app import client  # noqa: F401 (a fixture)
 from wattsitter.web import tokens
 
 SMALL = {
@@ -47,7 +46,7 @@ def test_main_writes_the_file(tmp_path):
     assert out.read_text() == tokens.css(SMALL)
 
 
-def test_every_page_loads_the_tokens_the_components_and_the_icon(client):  # noqa: F811
+def test_every_page_loads_the_tokens_the_components_and_the_icon(client):
     c, _, _ = client
     page = c.get("/").text
     for f in ("tokens.css", "components.css", "app.css", "favicon.svg", "logo.svg"):
@@ -56,15 +55,15 @@ def test_every_page_loads_the_tokens_the_components_and_the_icon(client):  # noq
     assert "<title>Home · Wattsitter</title>" in page
 
 
-def test_the_sign_in_page_has_no_tabs(client):  # noqa: F811
+def test_the_sign_in_page_has_no_tabs(client):
     c, _, _ = client
     page = c.get("/login").text
     assert 'class="tabbar"' not in page and 'class="side"' not in page
     assert "Wattsitter" in page
 
 
-def test_css_links_carry_a_stamp_that_changes_with_the_files(client, tmp_path):  # noqa: F811
-    from wattsitter.web import deps  # noqa: PLC0415
+def test_css_links_carry_a_stamp_that_changes_with_the_files(client, tmp_path):
+    from wattsitter.web import deps
 
     c, _, _ = client
     assert f"/static/app.css?v={deps.asset_stamp(deps.WEB / 'static')}" in c.get("/").text
@@ -74,8 +73,8 @@ def test_css_links_carry_a_stamp_that_changes_with_the_files(client, tmp_path): 
     assert deps.asset_stamp(tmp_path) != before and len(before) == 10
 
 
-def test_the_chat_script_carries_the_stamp_and_scripts_change_it(client, tmp_path):  # noqa: F811
-    from wattsitter.web import deps  # noqa: PLC0415
+def test_the_chat_script_carries_the_stamp_and_scripts_change_it(client, tmp_path):
+    from wattsitter.web import deps
 
     c, _, _ = client
     stamp = deps.asset_stamp(deps.WEB / "static")

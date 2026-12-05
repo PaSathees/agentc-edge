@@ -3,7 +3,6 @@ The prompt asks for under 20 words; code blocks a note over NOTE_WORDS, and the 
 one more try. Home shows at most 2 lines of a note; Activity has it in full."""
 
 from tests.test_agent import CARD, DESK, FACTS
-from tests.test_app import client  # noqa: F401 (the fixture)
 from wattsitter import agent
 from wattsitter.agent import Decision, check_decision
 
@@ -29,6 +28,6 @@ def test_the_prompt_asks_for_a_short_note():
     assert agent.VERSION == "housemate-v7"
 
 
-def test_home_cuts_a_note_to_two_lines(client):  # noqa: F811
+def test_home_cuts_a_note_to_two_lines(client):
     c, _, _ = client
     assert '<span class="main clamp1">' in c.get("/").text  # F10: a tap opens it all
