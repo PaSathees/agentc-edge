@@ -121,6 +121,22 @@ def test_a_fresh_chat_and_a_tap_during_a_reply(home):
     assert store.open_assistant(db, site_id=1, now=NOW) == 2
 
 
+def test_a_link_from_another_site_changes_nothing_on_ask(home):
+    """S22: /ask/new and /ask?plug= change the open chat, so only from the hub's own pages
+    (or a typed address). From another site they just open Ask."""
+    c, db, _, _ = home
+    c.get("/ask")
+    store.add_turn(db, chat_id=1, site_id=1, role="owner", text="On?", now=NOW)
+    store.add_turn(db, chat_id=1, site_id=1, role="agent", text="Yes.", now=NOW)
+    away = {"Sec-Fetch-Site": "cross-site"}
+    assert c.get("/ask/new", headers=away).status_code == 200
+    assert c.get("/ask?plug=Plug-1", headers=away).status_code == 200
+    chat = store.chat(db, chat_id=1)
+    assert chat is not None and chat.status == "open" and chat.plug_mac == ""
+    c.get("/ask/new", headers={"Sec-Fetch-Site": "same-origin"})
+    assert store.open_assistant(db, site_id=1, now=NOW) == 2
+
+
 def test_a_tap_waits_while_the_owners_message_has_no_reply_and_reads_are_cleared(home):
     c, db, _, _ = home
     chat = draft(db, assistant.Draft("habit", "Plug-1", "Desk 2", "x", habit=HABIT))

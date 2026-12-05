@@ -239,10 +239,11 @@ def watch_pass(
     for name, mac in macs.items():
         usual = watcher.usual_week(store.load_profile(app, mac=mac))  # no profile: never unusual
         rows = readings.power(energy, plug=name, start=now - LOOKBACK, end=now)
-        policy = config.device(cfg, name, store.learned(app, mac=mac)).policy
+        dev = config.device(cfg, name, store.learned(app, mac=mac))
+        policy = dev.policy
         found += watcher.automation_events(mac, store.load_timers(app, mac=mac), rows, usual,
                                            now=now, tz=cfg.tz, policy=policy)  # fmt: skip
-        if house.runs_always(store.load_card(app, mac=mac)):
+        if house.runs_always(store.load_card(app, mac=mac), dev.must_run):
             continue  # a fridge's or router's cycles are normal (FM-04)
         runs = watcher.unusual_runs(rows, usual, tz=cfg.tz, policy=policy)
         found += [watcher.run_event(mac, run) for run in runs]

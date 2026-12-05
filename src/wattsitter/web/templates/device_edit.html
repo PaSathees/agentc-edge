@@ -14,7 +14,7 @@
   <div class="fld"><label for="what">What is plugged in</label><textarea id="what" name="what" class="in" rows="3" maxlength="200">{{ card.what }}</textarea></div>
   <div class="fld"><label for="notes">Notes</label><textarea id="notes" name="notes" class="in" rows="3" maxlength="200">{{ card.notes }}</textarea></div>
   <fieldset class="fld"><legend>Must stay on</legend>
-    <div class="seg pick">{% for v, word, on in [("auto", "From its type", card.must_run is none), ("yes", "Yes", card.must_run == true), ("no", "No", card.must_run == false)] %}<label><input type="radio" name="must_run" value="{{ v }}"{% if on %} checked{% endif %}>{{ word }}</label>{% endfor %}</div>
+    {% if locked %}<p class="v">Yes, set in config.toml</p>{% else %}<div class="seg pick">{% for v, word, on in [("auto", "From its type", card.must_run is none), ("yes", "Yes", card.must_run == true), ("no", "No", card.must_run == false)] %}<label><input type="radio" name="must_run" value="{{ v }}"{% if on %} checked{% endif %}>{{ word }}</label>{% endfor %}</div>{% endif %}
     <span class="caption">Yes: Wattsitter never switches it off.</span></fieldset>
 </form>
 <section class="card list about">

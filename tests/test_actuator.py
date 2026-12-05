@@ -100,6 +100,16 @@ def test_never_sent_to_access_none_or_a_must_run_device(home, device, card, why)
     assert plug.commands == [] and rows(app, "write_refused")[0][1]["reason"] == why
 
 
+def test_config_toml_must_run_holds_whatever_the_card_says(home):
+    """S20: a stolen login can set the card to "no", but config.toml's must_run stays."""
+    app, cfg, plug = home
+    store.save_card(app, site_id=1, mac="AA", card=Card("fridge", must_run=False), now=NOW)
+    must = Device("Fridge", access="write", must_run=True)
+    assert off(app, replace(cfg, devices={"Plug-6": must})) == (
+        "Not sent: Fridge must always run, so it is never switched off.")  # fmt: skip
+    assert plug.commands == []
+
+
 def test_a_must_run_device_can_still_be_switched_on(home):
     app, cfg, plug = home
     store.save_card(app, site_id=1, mac="AA", card=Card("fridge"), now=NOW)

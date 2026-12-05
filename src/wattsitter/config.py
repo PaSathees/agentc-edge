@@ -125,6 +125,7 @@ class Device:
     policy: Policy = DEFAULT  # the defaults, then learned, then the site's, then its own
     own: frozenset[str] = frozenset()  # policy names set in this device's own section
     learned: dict[str, str] = field(default_factory=dict)  # names learned, with why
+    must_run: bool = False  # never switched off, whatever the app says (S20)
 
 
 @dataclass(frozen=True)
@@ -236,13 +237,21 @@ def secret(cfg: Config) -> str:
     if s := os.environ.get("WATTSITTER_SECRET", ""):
         return s
     path = cfg.app_db.parent / "secret"
-    try:  # made in one step, readable by the owner only; a second process just reads it
-        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    except FileExistsError:
+    if path.exists():
         return path.read_text().strip()
+    # written in full under a temporary name, then put in place in one step: another service
+    # never reads it empty (S18). If one got there first, its key is the key.
+    tmp = path.with_name(f".secret-{os.getpid()}")
+    fd = os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)  # the owner reads it only
     with os.fdopen(fd, "w") as f:
-        f.write(key := secrets.token_hex(32))
-    return key
+        f.write(secrets.token_hex(32))
+    try:
+        os.link(tmp, path)
+    except FileExistsError:
+        pass
+    finally:
+        tmp.unlink()
+    return path.read_text().strip()
 
 
 def _device(plug: str, d: dict[str, Any], site: Policy) -> Device:
@@ -252,9 +261,11 @@ def _device(plug: str, d: dict[str, Any], site: Policy) -> Device:
     if len(set(slots)) != len(slots) or not all(isinstance(s, int) and 1 <= s <= 16 for s in slots):
         raise ValueError(f'[devices."{plug}"] slots must be different numbers from 1 to 16')
     rules = tuple(Rule(**r) for r in d.get("rules", []))
+    if not isinstance(must := d.get("must_run", False), bool):
+        raise ValueError(f'[devices."{plug}"] must_run is true or false')
     own = d.get("policy", {})
     policy = override(site, own, where=f'[devices."{plug}".policy]')
-    return Device(d["name"], access, slots, rules, policy, frozenset(own))
+    return Device(d["name"], access, slots, rules, policy, frozenset(own), must_run=must)
 
 
 def device(

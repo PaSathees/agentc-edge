@@ -300,7 +300,7 @@ def _rules(device: Device, card: house.Card, *, off: bool,
     name = device.name
     if device.access == "none":
         return f"Not sent: {name} is never changed (its access is none)."
-    if off and house.runs_always(card):
+    if off and house.runs_always(card, device.must_run):
         return f"Not sent: {name} must always run, so it is never switched off."
     if timer is None:
         return ""

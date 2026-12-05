@@ -4,19 +4,20 @@ Each reading is the plug's energy (Tasmota `Status 8`), then its relay (`Power`)
 second call: a relay that cannot be read never costs the reading. An energy.db from before
 the relay column gains it in place on start (no copy of the rows).
 
-Standard library only and apart from the rest of the app, so it keeps recording when
-anything else breaks. The app only ever reads energy.db (ADR-006).
+Standard library only, and apart from the rest of the app but for the plugs' fetch, so it
+keeps recording when anything else breaks. The app only ever reads energy.db (ADR-006).
 """
 
 import http.client
 import json
 import sqlite3
 import time
-import urllib.request
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
+
+from wattsitter.devices.base import fetch
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS readings (
@@ -64,7 +65,7 @@ def read_plug(name: str, ip: str, ts_utc: str, *, timeout_s: float = TIMEOUT_S) 
     """One plug's energy readings (Tasmota `Status 8`). A failed read is a row with an error."""
     url = f"http://{ip}/cm?cmnd=Status%208"
     try:
-        with urllib.request.urlopen(url, timeout=timeout_s) as resp:
+        with fetch(url, timeout_s=timeout_s) as resp:
             sns = json.load(resp)["StatusSNS"]
         e = sns["ENERGY"]
         energy = (ts_utc, name, sns["Time"], *(e[k] for k in ENERGY), None)
@@ -77,7 +78,7 @@ def read_plug(name: str, ip: str, ts_utc: str, *, timeout_s: float = TIMEOUT_S) 
 def read_relay(ip: str, *, timeout_s: float = TIMEOUT_S) -> int | None:
     """The relay (Tasmota `Power`): 1 on, 0 off, None if it did not answer or said neither."""
     try:
-        with urllib.request.urlopen(f"http://{ip}/cm?cmnd=Power", timeout=timeout_s) as resp:
+        with fetch(f"http://{ip}/cm?cmnd=Power", timeout_s=timeout_s) as resp:
             got = json.load(resp)
         return {"ON": 1, "OFF": 0}.get(got.get("POWER", got.get("POWER1")))
     except READ_ERRORS:

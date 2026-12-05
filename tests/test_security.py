@@ -285,6 +285,29 @@ def test_containers_get_no_extra_linux_powers(block):
     assert "cap_drop: [ALL]" in text and "no-new-privileges:true" in text
 
 
+def test_ntfy_is_on_its_own_network():
+    """S17: on the hub's network, ntfy could send the Tailscale header from 127.0.0.1."""
+    ntfy = _service("ntfy")
+    assert "network_mode" not in ntfy and 'ports: ["8090:8090"]' in ntfy
+
+
+@pytest.mark.parametrize("block", ["x-wattsitter", "ntfy"])
+def test_containers_are_read_only_with_limits(block):
+    text = COMPOSE.split("services:")[0] if block == "x-wattsitter" else _service("ntfy")
+    assert "read_only: true" in text and "mem_limit:" in text and "pids_limit:" in text
+
+
+def test_the_web_app_keeps_no_access_log():
+    """S13: the phone's button links carry tokens; an access log would keep them."""
+    assert '"--no-access-log"' in _service("web")
+
+
+def test_every_image_is_pinned_by_digest():
+    images = re.findall(r"(?:FROM|--from=|image:)\s*(\S+)", (ROOT / "Dockerfile").read_text())
+    images += re.findall(r"image: (\S+)", _service("ntfy"))
+    assert len(images) == 3 and all("@sha256:" in i for i in images)
+
+
 def test_ntfy_has_the_code_injection_fix():
     """CVE-2026-39087 (critical, ntfy before 2.22.0); the scan found it in v2.11.0."""
     found = re.search(r"binwiederhier/ntfy:v(\d+)\.(\d+)\.(\d+)", _service("ntfy"))

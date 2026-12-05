@@ -227,7 +227,7 @@ def check_item(change: Change, *, device: Device, card: Card, timers: Sequence[T
     if device.access != "write":
         return (f"access: {name} is set to {device.access}. A plan item needs write, set by"
                 " the owner in config.toml")  # fmt: skip
-    if runs_always(card):
+    if runs_always(card, device.must_run):
         return f"must run: {name} must always run, so its timers are left alone"
     if change.kind not in KINDS:
         return f"format: a change is one of {', '.join(KINDS)}"

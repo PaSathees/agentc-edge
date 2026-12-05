@@ -134,12 +134,13 @@ def device_page(request: Request, plug: str, cfg: Cfg, raw: Raw, key: Secret, no
         "habits": [habit_row(hid, h) for hid, h in store.habits(db, mac=mac)],
         "habit_tok": notify.token(key, "habit", plug),
         "access": device.access, "ceiling": ceiling, "words": ACCESS_WORDS,
-        "means": (STAYS_ON if device.access == "write" and house.runs_always(card)
+        "means": (STAYS_ON if device.access == "write" and house.runs_always(card, device.must_run)
                   else ACCESS_MEANS[device.access]).format(slots=slots),
-        "stays_on": stays_on(card),
+        "stays_on": stays_on(card, device.must_run),
         "limited": mac in store.access_limits(db, site_id=site),
         "access_tok": notify.token(key, "access", plug),
-        "about": about(card), "shadow": store.shadow(db, site_id=site)})  # fmt: skip
+        "about": about(card, device.must_run),
+        "shadow": store.shadow(db, site_id=site)})  # fmt: skip
 
 
 @router.get("/devices/{plug}/edit", response_class=HTMLResponse, dependencies=[Shell])
@@ -150,7 +151,7 @@ def edit_page(request: Request, plug: str, cfg: Cfg, data: Db, key: Secret) -> H
     return pages.TemplateResponse(request, "device_edit.html", {
         "title": f"Edit {config.device(cfg, plug).name}", "page": "setup", "plug": plug,
         "name": config.device(cfg, plug).name, "ip": cfg.plugs[plug],
-        "card": store.load_card(db, mac=mac),
+        "card": store.load_card(db, mac=mac), "locked": config.device(cfg, plug).must_run,
         "kinds": [(k, home.KIND_ICON.get(k, "plug"), home.LOOK.get(k, "")) for k in house.KINDS],
         "card_tok": notify.token(key, "card", plug)})  # fmt: skip
 
@@ -297,22 +298,25 @@ def habit_row(hid: int, h: house.Habit) -> dict[str, Any]:
             "source": SOURCE[h.source], "matched": h.matched}  # fmt: skip
 
 
-def stays_on(card: house.Card) -> str | None:
+def stays_on(card: house.Card, floor: bool = False) -> str | None:
     """The line under the access control when the device must stay on: Wattsitter never
     switches it off, whatever its access. None when it may be switched off."""
-    if not house.runs_always(card):
+    if not house.runs_always(card, floor):
         return None
-    why = f"from its type: {card.kind}" if card.must_run is None else "you set this"
+    why = ("set in config.toml" if floor else
+           f"from its type: {card.kind}" if card.must_run is None else "you set this")  # fmt: skip
     return f"Never switched off: it must stay on ({why})."
 
 
-def about(card: house.Card) -> list[tuple[str, str]]:
+def about(card: house.Card, floor: bool = False) -> list[tuple[str, str]]:
     """What the device is, as label and words. Must stay on says when it comes from the
-    type, not the owner, and what it does."""
-    run = "yes" if house.runs_always(card) else "no"
-    if card.must_run is None:
+    type or config.toml, not the owner, and what it does."""
+    run = "yes" if house.runs_always(card, floor) else "no"
+    if floor:
+        run += " (set in config.toml)"
+    elif card.must_run is None:
         run += " (from its type)"
-    if house.runs_always(card):
+    if house.runs_always(card, floor):
         run += "\nNever switched off, and no unusual-use alerts."
     return [("Type", card.kind), ("Room", card.room or "Not set"),
             ("Plugged in", card.what or "Not set yet"), ("Notes", card.notes or "None"),

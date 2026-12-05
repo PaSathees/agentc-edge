@@ -186,7 +186,7 @@ class PlanTools:
             if (mac := store.plug_mac(b.app, name=plug)) is None:
                 continue
             dev = config.device(b.cfg, plug, store.learned(b.app, mac=mac))
-            if runs_always(store.load_card(b.app, mac=mac)):
+            if runs_always(store.load_card(b.app, mac=mac), dev.must_run):
                 continue
             changes = (
                 self._moves(plug, mac) + self._pair(plug, mac) if dev.access == "write" else []

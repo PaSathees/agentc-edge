@@ -60,6 +60,7 @@ rules = [
 [devices."Plug-2"]
 name = "3D printer"
 access = "none"  # it also powers the printer's controller
+# must_run = true  # never switched off, whatever is set in the app (for a fridge or router)
 
 # Thresholds (decisions about the home). Optional: `wattsitter policy` lists them all, with
 # why. Change one for the whole site here, or for one device under its own name, e.g.

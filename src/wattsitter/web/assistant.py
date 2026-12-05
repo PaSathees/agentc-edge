@@ -21,7 +21,7 @@ from wattsitter import actuator, assistant, config, notify, store, words
 from wattsitter.config import Config
 from wattsitter.llm import StepSend
 from wattsitter.web import chat, plan
-from wattsitter.web.deps import Cfg, Connect, Db, Model, Now, Secret, Shell, Tok, pages
+from wattsitter.web.deps import Cfg, Connect, Db, Model, Now, Secret, Shell, Tok, from_here, pages
 from wattsitter.web.login import Owner
 
 router = APIRouter(dependencies=[Owner])
@@ -35,7 +35,7 @@ def ask_page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db,
     about that device; ?plug= about any device again."""
     db, site = data
     chat_id, _ = _open(db, site, now)
-    if plug is not None:
+    if plug is not None and from_here(request):
         mac = store.plug_macs(db, site_id=site).get(plug) if plug else None
         if plug and (plug not in cfg.plugs or mac is None):
             raise HTTPException(404, f"No plug {plug} seen yet")
@@ -54,11 +54,13 @@ def ask_page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db,
 
 
 @router.get("/ask/new", dependencies=[Shell])
-def new(now: Now, data: Db) -> RedirectResponse:
+def new(request: Request, now: Now, data: Db) -> RedirectResponse:
     """The Ask tab: a fresh chat. The open one is closed and listed under Recent if the
     owner asked something in it. It is kept while a reply runs, or is about to start: the
     owner's message came in the last REPLY_DUE (its page opens the reply just after)."""
     db, site = data
+    if not from_here(request):
+        return RedirectResponse(BASE, status_code=303)
     chat_id, _ = _open(db, site, now)
     with chat.RUNS_LOCK:
         asked = any(r == "owner" for _, r, _ in store.turns(db, chat_id=chat_id))

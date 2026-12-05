@@ -110,6 +110,13 @@ def database(cfg: Annotated[Config, Depends(settings)]) -> Iterator[tuple[Connec
         db.close()
 
 
+def from_here(request: Request) -> bool:
+    """Did this GET come from the hub's own pages, or a typed address? The browser says so in
+    Sec-Fetch-Site. A link on another site says "cross-site": a GET that writes then changes
+    nothing (S22). An old browser sends no header, so it counts as here."""
+    return request.headers.get("sec-fetch-site", "none") in ("same-origin", "none")
+
+
 def clock() -> datetime:
     return datetime.now(UTC)
 

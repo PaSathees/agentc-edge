@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import pytest
@@ -199,6 +200,15 @@ def test_the_owner_beats_what_was_learned(tmp_path):
 MINIMAL = '[site]\nname = "home"\ntz = "Asia/Colombo"\n\n[plugs]\n"Plug-1" = "192.0.2.11"\n'
 
 
+def test_must_run_in_config_is_yes_or_no(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(MINIMAL + '\n[devices."Plug-1"]\nname = "Fridge"\nmust_run = true\n')
+    assert config.device(config.load(path), "Plug-1").must_run
+    path.write_text(MINIMAL + '\n[devices."Plug-1"]\nname = "Fridge"\nmust_run = "yes"\n')
+    with pytest.raises(ValueError, match="must_run is true or false"):
+        config.load(path)
+
+
 def test_site_and_plugs_are_enough(tmp_path):
     path = tmp_path / "config.toml"
     path.write_text(MINIMAL)
@@ -240,6 +250,25 @@ def test_the_secret_file_is_made_once_and_only_the_owner_can_read_it(tmp_path, m
     first = config.secret(c)
     assert len(first) == 64 and config.secret(c) == first
     assert oct((tmp_path / "secret").stat().st_mode)[-3:] == "600"
+
+
+def test_the_secret_file_appears_whole_and_a_race_takes_the_first_key(tmp_path, monkeypatch):
+    """S18: the file is written first, then put in place in one step, so another service
+    never reads it empty. If one got there first, its key is the key."""
+    monkeypatch.delenv("WATTSITTER_SECRET", raising=False)
+    path = tmp_path / "config.toml"
+    path.write_text(MINIMAL)
+    c = config.load(path)
+    link = os.link
+
+    def first_there(src, dst):
+        assert len(Path(src).read_text()) == 64  # whole before it shows
+        Path(dst).write_text("theirs")
+        link(src, dst)
+
+    monkeypatch.setattr(config.os, "link", first_there)
+    assert config.secret(c) == "theirs"
+    assert [p.name for p in tmp_path.iterdir()] == ["config.toml", "secret"]  # no temp left
 
 
 def test_rates_per_kwh_come_from_the_tariff_and_the_carbon_factor():

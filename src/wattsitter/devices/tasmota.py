@@ -4,14 +4,22 @@ import http.client
 import ipaddress
 import json
 import socket
-import urllib.request
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import quote
 
-from wattsitter.devices.base import Automations, Clock, Info, PlugError, PlugRule, Timer, TimerSet
+from wattsitter.devices.base import (
+    Automations,
+    Clock,
+    Info,
+    PlugError,
+    PlugRule,
+    Timer,
+    TimerSet,
+    fetch,
+)
 
 
 class TasmotaPlug:
@@ -85,7 +93,7 @@ class TasmotaPlug:
     def _cmd(self, cmnd: str) -> dict[str, Any]:
         url = f"http://{self.ip}/cm?cmnd={quote(cmnd)}"
         try:
-            with urllib.request.urlopen(url, timeout=self.timeout_s) as resp:
+            with fetch(url, timeout_s=self.timeout_s) as resp:
                 return json.load(resp)
         except (OSError, ValueError, http.client.HTTPException) as err:
             raise PlugError(f"{self.ip}: {cmnd!r} failed: {err!r}") from err

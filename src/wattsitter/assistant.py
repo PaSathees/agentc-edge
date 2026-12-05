@@ -137,7 +137,11 @@ def brief(t: PlanTools, device: str = "") -> str:
             continue
         dev = config.device(b.cfg, plug, store.learned(b.app, mac=mac))
         can = "you can let me change it" if dev.access == "write" else "advice only"
-        must = "; must always run" if house.runs_always(store.load_card(b.app, mac=mac)) else ""
+        must = (
+            "; must always run"
+            if house.runs_always(store.load_card(b.app, mac=mac), dev.must_run)
+            else ""
+        )
         timers = [f"timer {x.slot}: {describe(x)}" for x in store.load_timers(b.app, mac=mac)
                   if x.enable] or ["no timers"]  # fmt: skip
         lines.append(f"- {dev.name} ({can}{must}): {'; '.join(timers)}")
@@ -187,7 +191,7 @@ def parse(raw: dict[str, Any], t: PlanTools) -> Draft:
     if dev.access != "write":
         raise ValueError(f"{name} is advice only: the owner can allow changes in the settings")
     if action == "switch_off":
-        if house.runs_always(store.load_card(t.base.app, mac=mac)):
+        if house.runs_always(store.load_card(t.base.app, mac=mac), dev.must_run):
             raise ValueError(f"{name} must always run, so it is never switched off")
         return Draft("switch_off", plug, name, f"Switch {name} off now")
     _, _, change = review.build_change(raw, t)

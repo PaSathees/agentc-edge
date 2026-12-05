@@ -226,7 +226,7 @@ def check_decision(d: Decision, *, device: Device, card: Card, facts: str) -> st
         return "format: a question needs 2 or 3 choices"
     if len(does := [c.does for c in d.choices]) > len(set(does)):
         return "format: two choices do the same"
-    if any(c.does == "switch_off_now" for c in d.choices) and runs_always(card):
+    if any(c.does == "switch_off_now" for c in d.choices) and runs_always(card, device.must_run):
         return f"must run: {device.name} is never switched off"
     known = f"{facts} {device.name} {PROMPT_TIMES}"  # "Desk 2" holds a 2
     if missing := made_up(" ".join([d.text, *(c.label for c in d.choices)]), known):

@@ -345,6 +345,18 @@ def test_a_device_that_must_stay_on_says_so_by_its_access(live):
     assert "Never switched off" not in page and "can turn this plug off when you tap OK" in page
 
 
+def test_must_run_set_in_config_toml_is_locked_on_the_page(live):
+    c, db, _, _ = live
+    cfg = web.app.dependency_overrides[web.settings]()
+    must = Device("Desk 2", access="write", must_run=True)
+    web.app.dependency_overrides[web.settings] = lambda: replace(cfg, devices={"Plug-1": must})
+    store.save_card(db, site_id=1, mac="AA", now=NOW, card=Card("lamp", must_run=False))
+    page = page_of(c)
+    assert "Never switched off: it must stay on (set in config.toml)." in page
+    edit = " ".join(c.get("/devices/Plug-1/edit").text.split())
+    assert 'name="must_run"' not in edit and "Yes, set in config.toml" in edit
+
+
 def test_stays_on_says_who_set_it():
     assert devices.stays_on(Card("router")) == (
         "Never switched off: it must stay on (from its type: router)."

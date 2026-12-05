@@ -76,6 +76,18 @@ def test_a_new_password_signs_everyone_out(locked):
     assert c.get("/", follow_redirects=False).status_code == 303
 
 
+def test_sign_out_ends_every_copy_of_the_login(locked):
+    """S19: a cookie copied from this browser, or a second browser, is signed out too. A
+    login made after the sign-out still works."""
+    c, _, _ = locked
+    sign_in(c)
+    copy = TestClient(web.app, cookies={login.COOKIE: c.cookies[login.COOKIE]})
+    assert copy.get("/", follow_redirects=False).status_code == 200
+    c.post("/logout", data={"tok": notify.token(KEY, "logout")})
+    assert copy.get("/", follow_redirects=False).status_code == 303
+    assert sign_in(c).status_code == 303 and c.get("/", follow_redirects=False).status_code == 200
+
+
 def test_a_login_ends_after_30_days(locked):
     c, _, _ = locked
     sign_in(c)

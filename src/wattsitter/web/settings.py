@@ -46,7 +46,8 @@ def settings_page(request: Request, cfg: Cfg, raw: Raw, key: Secret, ways: Ways,
         "phone": bool(cfg.owner), "phones": prefs.PHONES,
         "phone_kind": prefs.phone(db, site_id=site), "said": SAID.get(said, ""),
         "goal": cfg.goal, "carbon": bool(raw.factor), "lkr": rates.lkr, "kg": rates.kg,
-        "month_usd": raw.budget.month_usd, "who": who(signed_in(request, ways, key, now), ways.set),
+        "month_usd": raw.budget.month_usd,
+        "who": who(signed_in(request, ways, key, now, data), ways.set),
         "version": __version__, "up": up_words((now - STARTED).total_seconds())})  # fmt: skip
 
 
