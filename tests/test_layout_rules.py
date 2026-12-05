@@ -67,3 +67,13 @@ def test_needs_you_centres_its_button_on_a_phone():
     phone = CSS.split("/* F13 centre")[1].split("\n}\n")[0]
     assert "@media (max-width: 560px)" in phone and ".needs-you .rows .row" in phone
     assert "flex-basis: 100%" in phone and "justify-content: center" in phone
+
+
+def test_the_home_name_never_breaks_inside_the_word():
+    """A 320 px iPhone (Display Zoom) has 88 px beside the logo and the top icons: there the
+    name and logo shrink so "Wattsitter" fits on one line, and it never breaks mid-word."""
+    rule = CSS.split(".brandline {")[1].split("}")[0]
+    assert "white-space: nowrap" in rule and "overflow-wrap: normal" in rule
+    narrow = CSS.split("@media (max-width: 359px)")[1].split("\n}")[0]
+    assert re.search(r"\.brandline \{[^}]*font-size: 20px", narrow)
+    assert re.search(r"\.brandline img \{[^}]*width: 28px; height: 28px", narrow)

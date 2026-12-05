@@ -124,8 +124,13 @@ footer.msgbar textarea::placeholder { white-space: nowrap; overflow: hidden; tex
 .home h1, .home h2 { margin: 0; }
 .home .card { display: flex; margin: 0; border-radius: 20px; }
 .brandline { display: flex; align-items: center; gap: 10px; min-height: var(--touch);
-  padding-right: var(--top-icons); font: 700 24px/30px var(--font-display); letter-spacing: -0.5px; }
+  padding-right: var(--top-icons); font: 700 24px/30px var(--font-display); letter-spacing: -0.5px;
+  white-space: nowrap; overflow-wrap: normal; }  /* the name never breaks inside the word */
 .brandline img { border-radius: 9px; }
+@media (max-width: 359px) {  /* a 320 px iPhone: 88 px beside the logo and the top icons */
+  .brandline { font-size: 20px; gap: 8px; }
+  .brandline img { width: 28px; height: 28px; border-radius: 8px; }
+}
 .grp { margin: 6px 0 0 !important; font: 600 13px/18px var(--font-sans) !important;
   color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.5px; }
 .devices .grp, .device-page .grp, .activity .grp, .notify .grp { margin: 4px 0 0 !important; }
