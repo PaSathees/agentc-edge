@@ -54,7 +54,7 @@ def test_what_config_sets_is_read_only_with_a_lock(client):
         row = rates[rates.index(words) :]
         row = row[: row.index("</div>")]
         assert 'aria-label="set in config.toml"' in row and "<input" not in row, words
-    assert "LKR 51.28" in rates and "0.4242" in rates and "$3.00" in rates
+    assert "LKR 51</b>" in rates and "0.4242" in rates and "$3.00" in rates  # whole LKR, as on Plan
     agents = section(page, "Agents")
     assert "Most Wattsitter may do" in agents and 'aria-label="set in config.toml"' in agents
     assert '<a class="row set link" href="/setup">' in agents  # S3: to the device pages
@@ -361,3 +361,10 @@ def test_settings_is_at_the_desktop_sidebars_foot_and_no_tab_is_lit(client):
     assert 'href="/settings"' not in tabs and 'aria-current="page"' not in tabs
     home = flat(c.get("/").text)
     assert '<a class="nav nav-foot" href="/settings">' in home
+
+
+def test_a_locked_value_and_its_lock_wrap_together(client):
+    """A wide value ("LKR 103") never leaves its lock alone on the next line."""
+    c, _, _ = client
+    page = " ".join(c.get("/settings").text.split())
+    assert page.count('<span class="end"><b class="num">') == 3  # price, carbon, AI limit

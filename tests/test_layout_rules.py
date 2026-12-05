@@ -77,3 +77,13 @@ def test_the_home_name_never_breaks_inside_the_word():
     narrow = CSS.split("@media (max-width: 359px)")[1].split("\n}")[0]
     assert re.search(r"\.brandline \{[^}]*font-size: 20px", narrow)
     assert re.search(r"\.brandline img \{[^}]*width: 28px; height: 28px", narrow)
+
+
+def test_phone_rows_keep_their_right_side_in_one_piece():
+    """At 320 px: a device row keeps one line for the name (watts over the switch), a
+    setting's value keeps its lock, and a choice's label never breaks."""
+    assert re.search(r"\.devlist \.row \{[^}]*flex-wrap: nowrap", CSS)
+    assert re.search(r"\.devlist \.row > \.end \{[^}]*flex-direction: column", CSS)
+    assert re.search(r"\.row > \.end \{[^}]*display: flex", CSS)
+    pick = CSS.split(".seg.pick label {")[1].split("}")[0]
+    assert "white-space: nowrap" in pick and "padding: 0 8px" in pick

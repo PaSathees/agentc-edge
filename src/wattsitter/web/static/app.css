@@ -231,7 +231,9 @@ footer.msgbar textarea::placeholder { white-space: nowrap; overflow: hidden; tex
 .setrow.edit { flex: none; gap: 6px; color: var(--green); font-size: 14px; font-weight: 600; }
 .setrow.edit .i { color: var(--green); }
 .devlist { border-radius: 20px; padding: 0 16px; margin: 0; list-style: none; }
-.devlist .row { min-height: 60px; padding: 6px 0; gap: 12px; }
+.devlist .row { min-height: 60px; padding: 6px 0; gap: 10px; flex-wrap: nowrap; }  /* one line at 320 px */
+.devlist .row > .main { flex: 1; min-width: 0; }
+.devlist .row > .end { flex-direction: column; align-items: flex-end; gap: 2px; }  /* watts over the switch */
 .devlist .row .ic { width: auto; height: auto; background: none; border-radius: 0; }
 .devlist .main { display: flex; flex-direction: column; gap: 2px; color: var(--ink);
   text-decoration: none; }
@@ -242,7 +244,7 @@ footer.msgbar textarea::placeholder { white-space: nowrap; overflow: hidden; tex
 .st.standby { color: var(--warn-ink); }  /* relay on, under 1 W */
 .devlist .st.standby { color: var(--warn-ink); }
 .plug-id { font: 400 12px/1 var(--font-mono); color: var(--ink-muted); margin-left: 6px; }
-.devlist .more { display: inline-block; white-space: nowrap; margin-left: 6px; padding: 0 6px; border-radius: var(--radius-pill);
+.devlist .more { display: inline-block; white-space: nowrap; margin-left: 4px; padding: 0 6px; border-radius: var(--radius-pill);
   background: var(--surface-sunk); color: var(--ink); font-weight: 600; }
 .devlist .w { font: 700 15px/20px var(--font-display); font-variant-numeric: tabular-nums; }
 .devlist .w.idle { color: var(--ink-muted); }
@@ -381,7 +383,7 @@ fieldset.fld { border: 0; margin: 0; padding: 0; min-width: 0; }
   background: var(--kind-tint, var(--surface-sunk)); }
 .kind:has(input:focus-visible), .seg.pick label:has(input:focus-visible) { outline: 2px solid var(--green); outline-offset: 2px; }
 .seg.pick label { flex: 1; min-height: var(--touch); border-radius: 11px; display: flex; align-items: center;
-  justify-content: center; color: var(--ink-muted); font: 600 14px/20px var(--font-sans); cursor: pointer; }
+  justify-content: center; padding: 0 8px; white-space: nowrap; color: var(--ink-muted); font: 600 14px/20px var(--font-sans); cursor: pointer; }
 .seg.pick label:has(input:checked) { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-pop); }
 .device-page .fields { gap: 16px !important; padding: 16px !important; }
 .fld { display: flex; flex-direction: column; gap: 6px; }
@@ -866,6 +868,7 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 .rows .row > .main + *, .done-row > .main + *, .rows .row > .main ~ :last-child,
 .done-row > .main ~ :last-child { margin-left: auto; }
 .done-row .end { display: flex; align-items: center; gap: 12px; }
+.row > .end { display: flex; align-items: center; gap: 8px; flex: none; }  /* a value keeps its lock */
 .done-row .save { text-align: right; display: flex; flex-direction: column; white-space: nowrap; }
 
 /* Back: one look on every page, a small green link top left */
@@ -942,8 +945,6 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
    shows Set up where its switch would be. */
 .devices .edit-groups { align-self: flex-end; margin: -4px 4px 0 0; display: inline-flex; align-items: center; gap: 4px;
   min-height: 32px; color: var(--green); font: 600 14px/20px var(--font-sans); text-decoration: none; }
-.devlist .row:has(.setup-btn) { flex-wrap: nowrap; }
-.devlist .row:has(.setup-btn) .main { flex: 1; min-width: 0; }
 .devlist .setup-btn { min-height: 36px; padding: 0 4px 0 8px; font-size: 13px; flex: none; }
 
 /* Devices on a wide screen: groups side by side. The device page reads in rows, in the

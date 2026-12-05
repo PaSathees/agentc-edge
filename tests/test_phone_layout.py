@@ -38,4 +38,5 @@ def test_a_row_says_next_and_more(client):
     store.save_timers(db, site_id=1, mac="AA", now=NOW, timers=[ON730, OFF1])
     reading(0.2)
     page = flat(c.get("/setup").text)
-    assert "Next: " in page and '<span class="more">+1 more</span>' in page
+    assert "Next: " in page
+    assert '<span class="more">+1<span class="sr"> more timer</span></span>' in page  # fits 320 px

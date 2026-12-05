@@ -399,7 +399,7 @@ def test_the_run_page_shows_each_call(client):
     assert (
         '<a class="back" href="/activity" data-back>' in page and 'aria-label="Housemate"' in page
     )
-    assert "Housemate · 06:55 · run event:1" in page
+    assert "Housemate · 06:55</span>" in page and "run event:1" not in page  # no raw id
     assert '<span class="chip bad">failed</span>' in page
     assert '<span class="chip">claude-haiku-5-5</span>' in page
     assert '<span class="caption">AI calls</span><b class="num">2</b>' in page

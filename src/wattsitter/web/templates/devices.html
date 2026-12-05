@@ -26,15 +26,15 @@
       {%- set l = t.line %}
       {% if l.kind == "warn" %}<span class="caption warn">{{ l.text }}</span>
       {% elif l.kind == "countdown" %}<span class="caption sch countdown">{{ icon("clock", "i i-xs") }}{{ l.text }}</span>
-      {% elif l.kind == "timer" %}<span class="caption sch">Next: {{ icon("power" if l.on else "power-off", "i i-xs " ~ ("on" if l.on else "off"), "on at" if l.on else "off at") }}{{ l.time }} {{ l.days }}{% if l.more %}<span class="more">+{{ l.more }} more</span>{% endif %}</span>
+      {% elif l.kind == "timer" %}<span class="caption sch">Next: {{ icon("power" if l.on else "power-off", "i i-xs " ~ ("on" if l.on else "off"), "on at" if l.on else "off at") }}{{ l.time }} {{ l.days }}{% if l.more %}<span class="more">+{{ l.more }}<span class="sr"> more timer{{ "s" if l.more > 1 }}</span></span>{% endif %}</span>
       {% else %}<span class="caption">{{ l.text }}</span>{% endif %}
     </a>
     {% if t.setup %}<a class="btn btn-quiet setup-btn" href="/setup/{{ t.plug }}">{{ icon("settings") }}Set up</a>
-    {% else %}<span class="num w{% if not t.watts %} idle{% endif %}">{% if t.watts is none %}–{% else %}{{ "%.0f" | format(t.watts) }} W{% endif %}</span>{% endif %}
+    {% else %}<span class="end"><span class="num w{% if not t.watts %} idle{% endif %}">{% if t.watts is none %}–{% else %}{{ "%.0f" | format(t.watts) }} W{% endif %}</span>{% endif %}
     {% if t.write and t.on is not none %}
     {{ plug_switch(t.plug, t, watch_only) }}
     {% elif t.state %}{{ icon("power-off" if t.state == "off" else "power", "i st " ~ t.state, t.state) }}
-    {% else %}<span class="st" aria-hidden="true"></span>{% endif %}
+    {% else %}<span class="st" aria-hidden="true"></span>{% endif %}{% if not t.setup %}</span>{% endif %}
   </div>
   {% endfor %}
 </div>
