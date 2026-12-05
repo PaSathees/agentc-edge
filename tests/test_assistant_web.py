@@ -2,7 +2,8 @@
 
 from tests.test_app import KEY, NOW, events, speaks
 from wattsitter import app as web
-from wattsitter import assistant, house, notify, planner, store
+from wattsitter import house, notify, planner, store
+from wattsitter.agents import assistant
 
 TOK = notify.token(KEY, "ask")
 

@@ -9,7 +9,7 @@
 <div class="title-row"><h1>Devices</h1></div>
 {{ toast(said) }}
 
-{% if shadow %}<div class="setrows">
+{% if watch_only %}<div class="setrows">
   <a class="setrow" href="/settings">{{ icon("eye") }}<span>Watch-only mode</span><span class="caption">on <span aria-hidden="true">›</span></span></a>
 </div>{% endif %}
 <a class="edit-groups" href="/groups">{{ icon("pencil", "i i-sm") }}Edit groups</a>
@@ -32,7 +32,7 @@
     {% if t.setup %}<a class="btn btn-quiet setup-btn" href="/setup/{{ t.plug }}">{{ icon("settings") }}Set up</a>
     {% else %}<span class="num w{% if not t.watts %} idle{% endif %}">{% if t.watts is none %}–{% else %}{{ "%.0f" | format(t.watts) }} W{% endif %}</span>{% endif %}
     {% if t.write and t.on is not none %}
-    {{ plug_switch(t.plug, t, shadow) }}
+    {{ plug_switch(t.plug, t, watch_only) }}
     {% elif t.state %}{{ icon("power-off" if t.state == "off" else "power", "i st " ~ t.state, t.state) }}
     {% else %}<span class="st" aria-hidden="true"></span>{% endif %}
   </div>

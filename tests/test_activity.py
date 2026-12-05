@@ -11,7 +11,7 @@ import pytest
 from tests.test_app import NOW
 from wattsitter import app as web
 from wattsitter import store
-from wattsitter.watcher import Event
+from wattsitter.signals import Event
 from wattsitter.web import activity
 
 ZONE = ZoneInfo("Asia/Colombo")  # NOW is 07:00 on Mon 2 Nov there; midnight = 18:30 UTC

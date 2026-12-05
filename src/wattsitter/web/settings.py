@@ -49,11 +49,11 @@ def settings_page(request: Request, cfg: Cfg, raw: Raw, key: Secret, ways: Ways,
     db, site = data
     rates = config.rates(raw)
     return pages.TemplateResponse(request, "settings.html", {
-        "title": "Settings", "page": "settings", "shadow": store.shadow(db, site_id=site),
-        "until": prefs.shadow_until(db, site_id=site),
+        "title": "Settings", "page": "settings", "watch_only": store.watch_only(db, site_id=site),
+        "until": prefs.watch_only_until(db, site_id=site),
         "tomorrow": _today(cfg, now) + timedelta(days=1),
         "login": ways.set, "short": 0 < len(ways.password) < LONG_ENOUGH,
-        "tok": notify.token(key, "shadow"),
+        "tok": notify.token(key, "watch_only"),
         "set_tok": notify.token(key, "settings"), "out_tok": notify.token(key, "logout"),
         "quiet": prefs.quiet_hours(db, site_id=site), "pushes": prefs.pushes(db, site_id=site),
         "ntfy": prefs.ntfy(db, site_id=site), "labels": prefs.PUSHES, "senders": prefs.SENDER,
@@ -189,25 +189,27 @@ def set_goal(kg: Field, tok: Tok, key: Secret, raw: Raw, now: Now, data: Db) -> 
     return _back()
 
 
-@router.post("/shadow")
-def shadow(on: OnOff, tok: Tok, key: Secret, now: Now, ways: Ways, data: Db) -> RedirectResponse:
+@router.post("/watch-only")
+def watch_only(
+    on: OnOff, tok: Tok, key: Secret, now: Now, ways: Ways, data: Db
+) -> RedirectResponse:
     """Watch-only mode on or off. Off needs a login first: else anyone who can open the page
     could switch plugs."""
-    require(key, tok, "shadow")
+    require(key, tok, "watch_only")
     if on == "off" and not ways.set:
         raise HTTPException(409, NEEDS_LOGIN)
     db, site = data
-    store.set_shadow(db, site_id=site, on=on == "on", now=now)
-    prefs.set_shadow_until(db, site_id=site, day=None)  # an end date belongs to one stretch
+    store.set_watch_only(db, site_id=site, on=on == "on", now=now)
+    prefs.set_watch_only_until(db, site_id=site, day=None)  # an end date belongs to one stretch
     return _back()
 
 
-@router.post("/shadow/until")
-def shadow_until(tok: Tok, key: Secret, cfg: Cfg, now: Now, ways: Ways, data: Db,
-                 until: Annotated[str, Form()] = "") -> RedirectResponse:  # fmt: skip
+@router.post("/watch-only/until")
+def watch_only_until(tok: Tok, key: Secret, cfg: Cfg, now: Now, ways: Ways, data: Db,
+               until: Annotated[str, Form()] = "") -> RedirectResponse:  # fmt: skip
     """The day watch-only mode ends ("" clears it). Ending it lets taps switch devices, so it
     needs a login, as turning it off does."""
-    require(key, tok, "shadow")
+    require(key, tok, "watch_only")
     if not ways.set:
         raise HTTPException(409, NEEDS_LOGIN)
     day = None
@@ -220,7 +222,7 @@ def shadow_until(tok: Tok, key: Secret, cfg: Cfg, now: Now, ways: Ways, data: Db
         if not today < day <= today + YEAR:
             raise HTTPException(422, "A day after today, within a year")
     db, site = data
-    prefs.set_shadow_until(db, site_id=site, day=day)
+    prefs.set_watch_only_until(db, site_id=site, day=day)
     return _back()
 
 

@@ -5,7 +5,7 @@ import pytest
 from wattsitter import store
 from wattsitter.devices.base import Automations, PlugRule
 from wattsitter.house import Card, Habit
-from wattsitter.watcher import Event
+from wattsitter.signals import Event
 
 NOW = datetime(2026, 11, 21, 7, 0, tzinfo=UTC)
 LATE = Habit("Desk 2 runs late on Mondays", "0100000", "23:00", "02:00", "tap")
@@ -93,5 +93,5 @@ def test_an_older_app_db_gets_the_habit_count_at_zero(tmp_path):
     db.execute("PRAGMA user_version = 15")
     db.close()
     db = store.connect(tmp_path / "app.db")
-    assert db.execute("PRAGMA user_version").fetchone()[0] == store.SCHEMA_VERSION == 21
+    assert db.execute("PRAGMA user_version").fetchone()[0] == store.SCHEMA_VERSION == 22
     assert store.habits(db, mac="AA")[0][1].matched == 0

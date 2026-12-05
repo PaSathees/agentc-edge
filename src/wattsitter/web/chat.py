@@ -22,8 +22,9 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 
-from wattsitter import config, llm, notify, readings, setup, store, trace
-from wattsitter.agent_tools import Tools
+from wattsitter import config, llm, notify, readings, store, trace
+from wattsitter.agents import setup
+from wattsitter.agents.tools import Tools
 from wattsitter.config import Config
 from wattsitter.devices.base import describe
 from wattsitter.llm import OverBudget, StepSend, Unreachable
@@ -363,7 +364,7 @@ def answer_with(cfg: Config, site: int, chat_id: int, now: datetime, model: Step
 
 def planner_tools(base: Tools) -> Any:  # noqa: ANN401
     """The Planner's tools for this week, which both chats read with."""
-    from wattsitter import review  # noqa: PLC0415 (review imports the planner: only when needed)
+    from wattsitter.agents import review
 
     return review.tools_for(base)
 

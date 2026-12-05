@@ -8,11 +8,12 @@ from datetime import timedelta
 import pytest
 
 from tests.test_cli import EXAMPLE
-from wattsitter import cli, evals, jobs, llm, notify, planner, planner_agent, readings, store
+from wattsitter import cli, evals, jobs, llm, notify, planner, readings, store
+from wattsitter.agents import planner as planner_agent
 from wattsitter.house import Card
 from wattsitter.llm import Llm
 from wattsitter.owner import Choice, Decision
-from wattsitter.watcher import Event
+from wattsitter.signals import Event
 
 REACH, ON_TRACK, SHORT = evals.PLANS  # goal 3.7 (reachable), 50 (on track), 0.5 (out of reach)
 CHOICES: dict[str, planner_agent.Choice] = {}

@@ -5,7 +5,8 @@ import re
 
 import pytest
 
-from wattsitter import agent, cli, evals, review, setup
+from wattsitter import cli, evals
+from wattsitter.agents import housemate, review, setup
 from wattsitter.house import Card
 
 OFF = [{"label": "Switch off", "does": "switch_off_now"},
@@ -182,7 +183,7 @@ def test_a_change_to_what_the_model_reads_makes_the_recording_stale(
 ):
     path = tmp_path / "r.json"
     evals.run(Wise(), samples=1, path=path)
-    monkeypatch.setattr(agent, what, getattr(agent, what) + " v")
+    monkeypatch.setattr(housemate, what, getattr(housemate, what) + " v")
     with pytest.raises(evals.Stale, match="EV-01: the prompt changed"):
         evals.run(None, path=path)
 
@@ -224,7 +225,7 @@ def test_eval_live_needs_a_key(recorded, capsys, monkeypatch):
 
 def test_a_stale_recording_is_reported(recorded, capsys, monkeypatch):
     wattsitter(capsys, "eval", "--live", "--samples", "1", step=Wise())
-    monkeypatch.setattr(agent, "SYSTEM", agent.SYSTEM + " Be brief.")
+    monkeypatch.setattr(housemate, "SYSTEM", housemate.SYSTEM + " Be brief.")
     assert wattsitter(capsys, "eval") == (
         1,
         "EV-01: the prompt changed. Run `wattsitter eval --live` again.\n",
@@ -269,7 +270,7 @@ def test_a_case_never_recorded_says_how_to_record_it_and_the_live_ones_are_kept(
 def test_a_shortfall_check_needs_a_shortfall_and_the_exact_number():
     from dataclasses import replace
 
-    from wattsitter.planner_agent import Item, Plan
+    from wattsitter.agents.planner import Item, Plan
 
     short = "These changes leave about 1.0 kWh, LKR 5, 0.17 kgCO2e over the goal by 30 Nov."
     item = Item("Plug-1", "m", None, "w", "s", "", "")
@@ -292,7 +293,8 @@ def test_the_review_cases_need_the_right_moment_and_words(case, draft, said, rig
 
 
 def test_the_ask_cases_need_the_right_window_and_answer():
-    from wattsitter import assistant, house
+    from wattsitter import house
+    from wattsitter.agents import assistant
 
     def habit(days, start, end):
         return assistant.Draft("habit", "Plug-3", "LG TV", "x",

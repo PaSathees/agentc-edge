@@ -16,7 +16,7 @@ from sqlite3 import Connection
 from zoneinfo import ZoneInfo
 
 from wattsitter import readings
-from wattsitter.agent_tools import used_kwh
+from wattsitter.agents.tools import used_kwh
 from wattsitter.calc import kgco2e
 from wattsitter.config import Config
 

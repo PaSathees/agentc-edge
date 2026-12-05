@@ -3,6 +3,7 @@ request, the clock and the model. Tests swap them with `app.dependency_overrides
 
 import hashlib
 import os
+import threading
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -21,6 +22,10 @@ from wattsitter.devices.tasmota import TasmotaPlug
 from wattsitter.llm import StepSend
 from wattsitter.notify import Publish
 from wattsitter.web import icons
+
+# One tap's read-and-act at a time across the app (Do it, the chats' drafts): a double tap
+# must not send a change twice
+ONE_TAP = threading.Lock()
 
 WEB = Path(__file__).parent
 STARTED = datetime.now(UTC)  # when this web app started: Settings shows how long it is up

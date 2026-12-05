@@ -71,16 +71,18 @@ def set_push(db: Connection, *, site_id: int, kind: str, on: bool) -> None:
     store.set_setting(db, site_id=site_id, key=f"push:{kind}", value="on" if on else "off")
 
 
-def shadow_until(db: Connection, *, site_id: int) -> date | None:
+def watch_only_until(db: Connection, *, site_id: int) -> date | None:
     """The day watch-only mode ends (at local midnight); None: no end set."""
     try:
-        return date.fromisoformat(store.setting(db, site_id=site_id, key="shadow_until") or "")
+        return date.fromisoformat(store.setting(db, site_id=site_id, key="watch_only_until") or "")
     except ValueError:
         return None
 
 
-def set_shadow_until(db: Connection, *, site_id: int, day: date | None) -> None:
-    store.set_setting(db, site_id=site_id, key="shadow_until", value=day.isoformat() if day else "")
+def set_watch_only_until(db: Connection, *, site_id: int, day: date | None) -> None:
+    store.set_setting(
+        db, site_id=site_id, key="watch_only_until", value=day.isoformat() if day else ""
+    )
 
 
 def goal_kg(db: Connection, *, site_id: int) -> float | None:

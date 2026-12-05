@@ -134,7 +134,7 @@ footer.msgbar textarea::placeholder { white-space: nowrap; overflow: hidden; tex
 .home .banner { align-items: flex-start; padding: 12px 14px; border-radius: 16px; box-shadow: none; }
 .home .banner > a { color: inherit; font-weight: 600; text-decoration: none; min-height: 0; }
 .home .banner.offline { background: var(--warn-tint); color: var(--warn-ink); }
-.home .banner.shadow { background: var(--surface-sunk); }
+.home .banner.watch-only { background: var(--surface-sunk); }
 .home .banner.stale { background: var(--surface); color: var(--ink); }
 .home .banner.stale .i { color: var(--warn-strong); }
 .summary { gap: 10px !important; color: var(--ink); text-decoration: none; }

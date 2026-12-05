@@ -142,14 +142,14 @@ def test_the_header_is_the_title_alone_and_one_edit_groups_link_sits_below_it(cl
     assert '<div class="title-row"><h1>Devices</h1></div>' in page  # D1: no watts or count
     assert page.count('href="/settings"') == 3  # watch-only row, sidebar, gear: no Settings row
     assert page.count("Edit groups") == 1 and '<a class="edit-groups" href="/groups">' in page
-    assert 'action="/shadow"' not in page  # the switch itself lives on Settings now
+    assert 'action="/watch-only"' not in page  # the switch itself lives on Settings now
 
 
 def test_the_watch_only_row_shows_only_when_watch_only_is_on(client):
     c, db, _ = client
-    store.set_shadow(db, site_id=1, on=False, now=NOW)
+    store.set_watch_only(db, site_id=1, on=False, now=NOW)
     assert "Watch-only mode" not in c.get("/setup").text
-    store.set_shadow(db, site_id=1, on=True, now=NOW)
+    store.set_watch_only(db, site_id=1, on=True, now=NOW)
     page = " ".join(c.get("/setup").text.split())
     assert "Watch-only mode" in page and page.count('href="/settings"') == 3
 
@@ -182,8 +182,8 @@ def test_a_write_device_has_a_real_switch_and_watch_only_dashes_it(live):
     tok = notify.token(KEY, "switch", "Plug-1")
     assert 'class="switch"' in page and 'role="switch" aria-checked="true"' in page
     assert f'value="{tok}"' in page and 'action="/switch/Plug-1"' in page
-    store.set_shadow(db, site_id=1, on=True, now=NOW)
-    assert 'class="switch shadow"' in c.get("/setup").text
+    store.set_watch_only(db, site_id=1, on=True, now=NOW)
+    assert 'class="switch watch-only"' in c.get("/setup").text
 
 
 def test_a_switch_on_with_auto_off_shows_the_countdown(live):

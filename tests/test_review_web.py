@@ -4,7 +4,9 @@ import pytest
 
 from tests.test_app import KEY, NOW, events, speaks
 from wattsitter import app as web
-from wattsitter import notify, planner, planner_agent, review, store
+from wattsitter import notify, planner, store
+from wattsitter.agents import planner as planner_agent
+from wattsitter.agents import review
 from wattsitter.llm import OverBudget, Unreachable
 
 
@@ -193,7 +195,7 @@ def test_week_notes_carry_the_reason_to_the_next_plan(home):
     from wattsitter import config
 
     cfg = web.app.dependency_overrides[web.settings]()
-    from wattsitter.agent_tools import Tools
+    from wattsitter.agents.tools import Tools
 
     t = planner_agent.PlanTools(Tools(db, None, cfg, 1, NOW), NOW)  # pyright: ignore[reportArgumentType]
     assert f"Not now: Desk 2: {MOVE.to_json()} (you said: I wake at 6.)" in t.week_notes()

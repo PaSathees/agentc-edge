@@ -6,10 +6,12 @@ import pytest
 
 from tests.test_app import KEY, NOW
 from wattsitter import app as web
-from wattsitter import config, notify, planner, planner_agent, store
+from wattsitter import config, notify, planner, store
 from wattsitter import goal as goal_
+from wattsitter.agents import planner as planner_agent
 from wattsitter.config import Goal
 from wattsitter.devices.tasmota import TasmotaPlug
+from wattsitter.web import fmt
 from wattsitter.web import plan as plan_web
 
 MOVE = planner.Change("move_timer", slot=2, time="07:30", from_time="06:00")
@@ -109,7 +111,7 @@ def test_the_gap_share_words():
     assert plan_web.gap_share(None, status) == "" and plan_web.gap_share(-1.0, status) == ""
     on_track = replace(status, projected_kg=50.0)
     assert plan_web.gap_share(1.0, on_track) == "" and plan_web.gap_share(1.0, None) == ""
-    w = plan_web.worth(-1.0, config.Rates(None, 0.5))
+    w = fmt.worth(-1.0, config.Rates(None, 0.5))
     assert plan_web.saves_words(-1.0, w) == "Costs 0.50 kg"
     assert plan_web.saves_words(None, w) == "" and plan_web.saves_small(None, w) == ""
 
@@ -240,9 +242,9 @@ def test_with_all_counts_only_the_fixes_with_a_number(home):
 
 
 def test_a_change_that_costs_shows_its_signs():
-    big, small = plan_web.saving_parts(-0.06, config.Rates(RATE, 0.4242))
+    big, small = fmt.saving_parts(-0.06, config.Rates(RATE, 0.4242))
     assert (big, small) == ("+0.03 kg", "+0.06 kWh · +LKR 3")
-    assert plan_web.saving_parts(None, config.Rates(RATE, 0.4242)) == ("", "")
+    assert fmt.saving_parts(None, config.Rates(RATE, 0.4242)) == ("", "")
 
 
 def test_an_older_plan_says_its_date(home):
@@ -303,9 +305,9 @@ def test_each_tap_needs_its_token_a_real_item_and_a_button_it_allows(home, item,
     assert tap(c, item, does, tok).status_code == code
 
 
-def test_in_shadow_mode_do_it_is_recorded_and_the_item_stays_open(home):
+def test_in_watch_only_mode_do_it_is_recorded_and_the_item_stays_open(home):
     c, db, _, plug = home
-    store.set_shadow(db, site_id=1, on=True, now=NOW)
+    store.set_watch_only(db, site_id=1, on=True, now=NOW)
     assert "Recorded: move Desk 2&#39;s timer 2 to 07:30." in tap(c, 1, "do").text
     assert plug.timers[2]["Time"] == "06:00"
     assert store.plan_item(db, site_id=1, item_id=1).status == "open"  # pyright: ignore[reportOptionalMemberAccess]

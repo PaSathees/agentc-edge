@@ -20,20 +20,11 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from wattsitter import (
-    actuator,
-    agent_tools,
-    calc,
-    config,
-    house,
-    limits,
-    notify,
-    readings,
-    store,
-)
+from wattsitter import actuator, calc, config, house, limits, notify, readings, store
+from wattsitter.agents import tools as agent_tools
 from wattsitter.config import Config
 from wattsitter.devices.base import Plug, PlugError, Timer, describe
-from wattsitter.web import home
+from wattsitter.web import fmt
 from wattsitter.web.deps import (
     Cfg,
     Connect,
@@ -91,7 +82,8 @@ def devices_page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, co
               for g in store.groups(db, site_id=site)]  # fmt: skip
     return pages.TemplateResponse(request, "devices.html", {
         "title": "Devices", "page": "setup", "groups": [g for g in groups if g["rows"]],
-        "said": toast(said, sig, key), "shadow": store.shadow(db, site_id=site)})  # fmt: skip
+        "said": toast(said, sig, key),
+        "watch_only": store.watch_only(db, site_id=site)})  # fmt: skip
 
 
 def placed(cfg: Config, db: Any, site: int) -> dict[str, tuple[str, house.Card]]:
@@ -122,7 +114,7 @@ def device_page(request: Request, plug: str, cfg: Cfg, raw: Raw, key: Secret, no
     ceiling = config.device(raw, plug).access
     return pages.TemplateResponse(request, "device.html", {
         "title": device.name, "page": "setup", "plug": plug, "said": toast(said, sig, key),
-        "head": {**home.look(cfg, plug, card), "watts": watts, "on": on,
+        "head": {**fmt.look(cfg, plug, card), "watts": watts, "on": on,
                  "write": device.access == "write",
                  "state": state(on if on is not None else relay, watts),
                  "room": card.room, "tok": notify.token(key, "switch", plug)},
@@ -142,7 +134,7 @@ def device_page(request: Request, plug: str, cfg: Cfg, raw: Raw, key: Secret, no
         "limited": mac in store.access_limits(db, site_id=site),
         "access_tok": notify.token(key, "access", plug),
         "about": about(card, device.must_run),
-        "shadow": store.shadow(db, site_id=site)})  # fmt: skip
+        "watch_only": store.watch_only(db, site_id=site)})  # fmt: skip
 
 
 @router.get("/devices/{plug}/edit", response_class=HTMLResponse, dependencies=[Shell])
@@ -154,7 +146,7 @@ def edit_page(request: Request, plug: str, cfg: Cfg, data: Db, key: Secret) -> H
         "title": f"Edit {config.device(cfg, plug).name}", "page": "setup", "plug": plug,
         "name": config.device(cfg, plug).name, "ip": cfg.plugs[plug],
         "card": store.load_card(db, mac=mac), "locked": config.device(cfg, plug).must_run,
-        "kinds": [(k, home.KIND_ICON.get(k, "plug"), home.LOOK.get(k, "")) for k in house.KINDS],
+        "kinds": [(k, fmt.KIND_ICON.get(k, "plug"), fmt.LOOK.get(k, "")) for k in house.KINDS],
         "card_tok": notify.token(key, "card", plug)})  # fmt: skip
 
 
@@ -240,7 +232,7 @@ def chart(cfg: Config, plug: str, now: datetime, zone: ZoneInfo) -> dict[str, An
     try:
         steps = _quarters(readings.power(energy, plug=plug, start=start, end=now), start)
         past: dict[int, list[float]] = {}
-        for d in range(1, home.USUAL_DAYS + 1):
+        for d in range(1, fmt.USUAL_DAYS + 1):
             back = timedelta(days=d)
             got = readings.power(energy, plug=plug, start=start - back, end=now - back)
             for q, w in _quarters(got, start - back).items():
@@ -254,12 +246,12 @@ def chart(cfg: Config, plug: str, now: datetime, zone: ZoneInfo) -> dict[str, An
     top = max([*steps.values(), *usual.values()])
     shared = [q for q in steps if q in usual]
     return {
-        "line": home.path(sorted(steps.items()), QUARTERS - 1, top, *CHART),
-        "usual": home.path(sorted(usual.items()), QUARTERS - 1, top, *CHART),
+        "line": fmt.path(sorted(steps.items()), QUARTERS - 1, top, *CHART),
+        "usual": fmt.path(sorted(usual.items()), QUARTERS - 1, top, *CHART),
         "top": round(top), "kwh": kwh,
-        "marks": [(home.hm(start + timedelta(hours=h), zone), round(h / 24 * 100, 1))
+        "marks": [(fmt.hm(start + timedelta(hours=h), zone), round(h / 24 * 100, 1))
                   for h in (0, 8, 16)],  # time, % from the left
-        "change": home.change([steps[q] for q in shared], [usual[q] for q in shared]),
+        "change": fmt.change([steps[q] for q in shared], [usual[q] for q in shared]),
         "kg": calc.kgco2e(kwh, cfg.factor) if cfg.factor else None,
     }  # fmt: skip
 
@@ -386,7 +378,7 @@ def warning(*, write: bool, on: bool | None, watts: float | None, last: datetime
     if write and on is None:
         return "Not answering"
     if watts is None:
-        return f"No reading since {home.since(last, now, zone)}" if last else "No reading now"
+        return f"No reading since {fmt.since(last, now, zone)}" if last else "No reading now"
     return None
 
 
@@ -439,7 +431,7 @@ def _row(cfg: Config, db: Any, site: int, plug: str, mac: str, card: house.Card,
     second = line(warning=warning(write=write, on=on, watts=watts, last=last, now=now, zone=zone),
                   countdown=running, timer=next_timer(timers, local=now.astimezone(zone)),
                   what=card.what)  # fmt: skip
-    return {**home.look(cfg, plug, card), "plug": plug, "watts": watts, "write": write,
+    return {**fmt.look(cfg, plug, card), "plug": plug, "watts": watts, "write": write,
             "on": on, "state": state(on if on is not None else relay, watts), "line": second,
             "tok": notify.token(key, "switch", plug), "setup": not known(card)}  # fmt: skip
 

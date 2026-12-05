@@ -14,14 +14,14 @@ from zoneinfo import ZoneInfo
 
 from wattsitter import config, goal, readings, store
 from wattsitter.config import Config
-from wattsitter.web import plan
+from wattsitter.web import fmt, plan
 
 
 def gap_line(month: goal.Status) -> str:
     """The goal in one plain line: how far over or under, by the month's last day."""
     y, m = map(int, month.month.split("-"))
     end = f"{calendar.monthrange(y, m)[1]} {calendar.month_abbr[m]}"
-    kg = plan.kg_words(abs(month.gap_kg))  # 2 places under 10 kg: never "0.0 kg over"
+    kg = fmt.kg_words(abs(month.gap_kg))  # 2 places under 10 kg: never "0.0 kg over"
     if kg == "0.00 kg":
         return f"About on the goal by {end} at this pace."
     if month.gap_kg > 0:
@@ -31,7 +31,6 @@ def gap_line(month: goal.Status) -> str:
 
 OFF_CAP = timedelta(hours=8)  # a switch off counts at most this long: about a night
 BEFORE = timedelta(minutes=15)  # its watts are the mean of this long before it
-SWITCHED_BY = {"question": "housemate", "ask": "assistant"}  # why, as the agent's animal
 
 
 def did(db: Connection, cfg: Config, site: int, now: datetime) -> dict[str, Any]:
@@ -44,12 +43,12 @@ def did(db: Connection, cfg: Config, site: int, now: datetime) -> dict[str, Any]
     done = [i for i in store.done_items(db, site_id=site, limit=-1) if i.wh is not None]
     first = now.astimezone(ZoneInfo(cfg.tz)).replace(day=1, hour=0, minute=0, second=0,
                                                      microsecond=0)  # fmt: skip
-    offs = [(SWITCHED_BY[why.split(":")[0]], wh) for why, wh in off_wh(db, cfg, site, first, now)
-            if why.split(":")[0] in SWITCHED_BY]  # fmt: skip
+    offs = [(who, wh) for why, wh in off_wh(db, cfg, site, first, now)
+            if (who := fmt.SWITCHED_BY.get(why.split(":")[0]))]  # fmt: skip
     planner_kwh = sum(i.wh or 0 for i in done) / 1000
-    by = {a: [wh for who, wh in offs if who == a] for a in SWITCHED_BY.values()}
+    by = {a: [wh for who, wh in offs if who == a] for a in fmt.SWITCHED_BY.values()}
     kwh = planner_kwh + sum(wh for _, wh in offs) / 1000
-    w = plan.worth(kwh, r)
+    w = fmt.worth(kwh, r)
     plans = len({i.plan_id for i in done})
     tiles = [{"agent": "planner", "n": len(done),
               "what": "fix" if len(done) == 1 else "fixes", "from": plural(plans, "plan", "plans"),
@@ -58,11 +57,11 @@ def did(db: Connection, cfg: Config, site: int, now: datetime) -> dict[str, Any]
                "what": "switch-off" if len(whs) == 1 else "switch-offs"}
               for a, whs in by.items() if whs]  # fmt: skip
     for t in tiles:  # each agent's share, in the saving's lead unit
-        share = plan.worth(t.pop("kwh"), r)
-        t["share"] = (plan.kg_words(share.kg) if share.kg is not None
-                      else plan.kwh_words(share.kwh))  # fmt: skip
-    saved = [(plan.kg_words(w.kg).removesuffix(" kg"), "kg CO2e")] if w.kg is not None else []
-    saved += [(plan.kwh_words(kwh).removesuffix(" kWh"), "kWh")]
+        share = fmt.worth(t.pop("kwh"), r)
+        t["share"] = (fmt.kg_words(share.kg) if share.kg is not None
+                      else fmt.kwh_words(share.kwh))  # fmt: skip
+    saved = [(fmt.kg_words(w.kg).removesuffix(" kg"), "kg CO2e")] if w.kg is not None else []
+    saved += [(fmt.kwh_words(kwh).removesuffix(" kWh"), "kWh")]
     saved += [(f"{w.lkr:,.0f}", "LKR")] if w.lkr is not None else []
     return {"saved": saved if tiles else [], "who": tiles}
 
@@ -101,17 +100,17 @@ def next_step(db: Connection, cfg: Config, site: int, key: str,
     if not items:
         return None
     r = config.rates(cfg)
-    looks = plan.looks_of(cfg, db, site)
+    looks = fmt.looks(cfg, db, site)
     cards = [plan.fix_card(i, looks, key, r) for i in items]
     card = max(cards, key=lambda c: (c["primary"] is not None, c["kwh"] or 0))
     closes = ""
     if month and month.gap_kg > 0 and r.kg is not None:
-        kg = sum(i.wh or 0 for i in items) / 1000 * r.kg
-        gap = plan.kg_words(month.gap_kg)
+        kg = fmt.worth(sum(i.wh or 0 for i in items) / 1000, r).kg or 0.0
+        gap = fmt.kg_words(month.gap_kg)
         one = len(items) == 1
         who = "This fix" if one else f"All {len(items)} open fixes"
         if kg <= 0:
             closes = f"{who} {'does' if one else 'do'} not close any of the {gap} gap."
         elif kg < month.gap_kg:
-            closes = f"{who} close{'s' if one else ''} {plan.kg_words(kg)} of the {gap} gap."
+            closes = f"{who} close{'s' if one else ''} {fmt.kg_words(kg)} of the {gap} gap."
     return {**card, "more": len(items) - 1, "closes": closes}

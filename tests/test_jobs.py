@@ -12,7 +12,7 @@ from wattsitter import config, jobs, learn, readings, store
 from wattsitter.calc import ProfileHour
 from wattsitter.devices.base import Timer
 from wattsitter.house import Card
-from wattsitter.watcher import Event
+from wattsitter.signals import Event
 
 COLOMBO = ZoneInfo("Asia/Colombo")
 MONDAY = datetime(2026, 11, 2, tzinfo=COLOMBO)  # Monday 00:00 local

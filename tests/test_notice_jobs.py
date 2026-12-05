@@ -12,7 +12,7 @@ from tests.test_send_pass import HUB, KEY, MORNING, asked, energy_at, noted, pho
 from wattsitter import jobs, notify, prefs, store
 from wattsitter.house import Card
 from wattsitter.owner import Quiet
-from wattsitter.watcher import Event
+from wattsitter.signals import Event
 
 NOON = MONDAY + timedelta(hours=12)
 
@@ -211,12 +211,12 @@ def test_the_watch_pass_runs_the_outage_pass(app, tmp_path, phone):  # noqa: F81
 
 def test_watch_only_ends_on_its_date_with_a_login(app, monkeypatch):
     monkeypatch.setenv("WATTSITTER_PASSWORD", "pw")
-    store.set_shadow(app, site_id=1, on=True, now=MONDAY)
-    prefs.set_shadow_until(app, site_id=1, day=date(2026, 11, 3))
-    jobs.shadow_pass(app, site_id=1, now=MONDAY + timedelta(hours=23), tz=CFG.tz)
-    assert store.shadow(app, site_id=1)  # not yet
-    jobs.shadow_pass(app, site_id=1, now=MONDAY + timedelta(days=1), tz=CFG.tz)
-    assert not store.shadow(app, site_id=1) and prefs.shadow_until(app, site_id=1) is None
+    store.set_watch_only(app, site_id=1, on=True, now=MONDAY)
+    prefs.set_watch_only_until(app, site_id=1, day=date(2026, 11, 3))
+    jobs.watch_only_pass(app, site_id=1, now=MONDAY + timedelta(hours=23), tz=CFG.tz)
+    assert store.watch_only(app, site_id=1)  # not yet
+    jobs.watch_only_pass(app, site_id=1, now=MONDAY + timedelta(days=1), tz=CFG.tz)
+    assert not store.watch_only(app, site_id=1) and prefs.watch_only_until(app, site_id=1) is None
     (n,) = store.notices(app, site_id=1, now=MONDAY + timedelta(days=1))
     assert n.text == "Watch-only mode ended. A tap on Off now switches a device."
     assert n.link == "/settings" and n.agent == "hub"
@@ -225,26 +225,26 @@ def test_watch_only_ends_on_its_date_with_a_login(app, monkeypatch):
 def test_watch_only_stays_on_without_a_login_and_says_so(app, monkeypatch):
     monkeypatch.delenv("WATTSITTER_PASSWORD", raising=False)
     monkeypatch.delenv("WATTSITTER_TAILSCALE_USER", raising=False)
-    store.set_shadow(app, site_id=1, on=True, now=MONDAY)
-    prefs.set_shadow_until(app, site_id=1, day=date(2026, 11, 2))
-    jobs.shadow_pass(app, site_id=1, now=MONDAY, tz=CFG.tz)
-    assert store.shadow(app, site_id=1) and prefs.shadow_until(app, site_id=1) is None
+    store.set_watch_only(app, site_id=1, on=True, now=MONDAY)
+    prefs.set_watch_only_until(app, site_id=1, day=date(2026, 11, 2))
+    jobs.watch_only_pass(app, site_id=1, now=MONDAY, tz=CFG.tz)
+    assert store.watch_only(app, site_id=1) and prefs.watch_only_until(app, site_id=1) is None
     (n,) = store.notices(app, site_id=1, now=MONDAY)
     assert n.text.startswith("Watch-only mode stays on: no login is set.")
 
 
 def test_an_end_date_when_the_mode_is_already_off_is_just_cleared(app):
-    store.set_shadow(app, site_id=1, on=False, now=MONDAY)
-    prefs.set_shadow_until(app, site_id=1, day=date(2026, 11, 2))
-    jobs.shadow_pass(app, site_id=1, now=MONDAY, tz=CFG.tz)
-    assert prefs.shadow_until(app, site_id=1) is None
+    store.set_watch_only(app, site_id=1, on=False, now=MONDAY)
+    prefs.set_watch_only_until(app, site_id=1, day=date(2026, 11, 2))
+    jobs.watch_only_pass(app, site_id=1, now=MONDAY, tz=CFG.tz)
+    assert prefs.watch_only_until(app, site_id=1) is None
     assert store.notices(app, site_id=1, now=NOON) == []
 
 
 def test_no_end_date_changes_nothing(app):
-    store.set_shadow(app, site_id=1, on=True, now=MONDAY)
-    jobs.shadow_pass(app, site_id=1, now=MONDAY + timedelta(days=9), tz=CFG.tz)
-    assert store.shadow(app, site_id=1) and store.notices(app, site_id=1, now=NOON) == []
+    store.set_watch_only(app, site_id=1, on=True, now=MONDAY)
+    jobs.watch_only_pass(app, site_id=1, now=MONDAY + timedelta(days=9), tz=CFG.tz)
+    assert store.watch_only(app, site_id=1) and store.notices(app, site_id=1, now=NOON) == []
 
 
 # kept for trace_days

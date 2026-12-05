@@ -10,7 +10,7 @@ import pytest
 from tests.test_cli import EXAMPLE
 from wattsitter import cli, config, goal, jobs, readings, store, words
 from wattsitter.config import Goal
-from wattsitter.watcher import Event
+from wattsitter.signals import Event
 
 ZONE = ZoneInfo("Asia/Colombo")
 MID = datetime(2026, 11, 15, tzinfo=ZONE)  # half way: 14 days gone, 16 to go

@@ -9,7 +9,7 @@ from tests.test_app import KEY, NOW
 from wattsitter import app as web
 from wattsitter import goal, readings, store
 from wattsitter.config import Goal
-from wattsitter.web import home
+from wattsitter.web import fmt
 
 STATUS = goal.Status("2026-11", 11.9, 5.0, 14.0, 6.0, 5.5, "off track", NOW.isoformat())
 
@@ -29,16 +29,16 @@ def cfg_of():
 
 
 def test_the_goal_bar_fills_used_and_marks_the_goal_and_where_it_heads():
-    b = home.bar(STATUS)  # used 5.0, goal 5.5, heading to 6.0
+    b = fmt.bar(STATUS)  # used 5.0, goal 5.5, heading to 6.0
     assert (b["used"], b["heading"], b["goal"]) == (83.3, 100.0, 91.7)  # % of the larger
-    under = home.bar(replace(STATUS, projected_kg=5.0, used_kg=1.1))
+    under = fmt.bar(replace(STATUS, projected_kg=5.0, used_kg=1.1))
     assert (under["used"], under["heading"], under["goal"]) == (20.0, 90.9, 100.0)
 
 
 def test_the_change_against_usual_compares_the_same_quarter_hours():
-    assert home.change([10.0, 30.0], [20.0, 20.0, 20.0]) == 0  # only the first two count
-    assert home.change([47.0], [50.0]) == -6
-    assert home.change([10.0], []) is None and home.change([10.0], [0.0]) is None
+    assert fmt.change([10.0, 30.0], [20.0, 20.0, 20.0]) == 0  # only the first two count
+    assert fmt.change([47.0], [50.0]) == -6
+    assert fmt.change([10.0], []) is None and fmt.change([10.0], [0.0]) is None
 
 
 def test_house_power_adds_the_plugs_in_each_quarter_hour(client):
@@ -160,13 +160,13 @@ def test_no_notes_says_so(client):
 
 def test_no_banner_when_nothing_is_wrong(client):
     c, db, _ = client
-    store.set_shadow(db, site_id=1, on=False, now=NOW)
+    store.set_watch_only(db, site_id=1, on=False, now=NOW)
     assert 'class="banner' not in c.get("/").text
 
 
 def test_ai_offline_shows_since_the_first_failed_call_until_one_works(client):
     c, db, _ = client
-    store.set_shadow(db, site_id=1, on=False, now=NOW)
+    store.set_watch_only(db, site_id=1, on=False, now=NOW)
     for m, out in ((120, "[]"), (40, None), (10, None)):
         add_call(db, NOW - timedelta(minutes=m), out)
     page = " ".join(c.get("/").text.split())
@@ -179,11 +179,11 @@ def test_ai_offline_shows_since_the_first_failed_call_until_one_works(client):
 
 def test_watch_only_mode_shows_its_banner(client):
     c, db, _ = client
-    store.set_shadow(db, site_id=1, on=True, now=NOW)
+    store.set_watch_only(db, site_id=1, on=True, now=NOW)
     page = c.get("/").text
-    assert 'class="banner shadow"' in page and "Watch-only mode is on" in page
-    store.set_shadow(db, site_id=1, on=False, now=NOW)
-    assert 'class="banner shadow"' not in c.get("/").text
+    assert 'class="banner watch-only"' in page and "Watch-only mode is on" in page
+    store.set_watch_only(db, site_id=1, on=False, now=NOW)
+    assert 'class="banner watch-only"' not in c.get("/").text
 
 
 def test_a_plug_with_no_new_reading_has_its_banner(client):
@@ -217,7 +217,7 @@ def test_a_tap_answers_with_a_toast(client):
 
 def test_before_the_logger_makes_energy_db_home_has_no_power_and_no_banner(client, tmp_path):
     c, db, _ = client
-    store.set_shadow(db, site_id=1, on=False, now=NOW)
+    store.set_watch_only(db, site_id=1, on=False, now=NOW)
     cfg = replace(cfg_of(), energy_db=tmp_path / "none.db")
     web.app.dependency_overrides[web.settings] = lambda: cfg
     page = c.get("/").text
@@ -263,5 +263,5 @@ def test_the_done_toast_says_undo_and_has_no_countless_bell(client):
 
 
 def test_a_power_line_breaks_where_quarter_hours_are_missing():
-    line = home.path([(0, 10.0), (1, 20.0), (4, 20.0), (5, 0.0)], 5, 20.0, 50, 18)
+    line = fmt.path([(0, 10.0), (1, 20.0), (4, 20.0), (5, 0.0)], 5, 20.0, 50, 18)
     assert line == "M0.0 9.0 L10.0 2.0 M40.0 2.0 L50.0 16.0"  # no line across 2 and 3

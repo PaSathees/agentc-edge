@@ -13,7 +13,7 @@ from wattsitter.house import Habit
 from wattsitter.llm import Llm, Unreachable
 from wattsitter.owner import Choice, Decision
 from wattsitter.policy import Policy
-from wattsitter.watcher import Event
+from wattsitter.signals import Event
 
 
 class Decides:
@@ -301,10 +301,10 @@ def test_that_is_normal_saves_a_habit_and_says_its_scope(app, tmp_path):
     assert (q.status, q.answer) == ("answered", 2)
 
 
-def test_a_switch_off_is_recorded_but_not_sent_in_shadow_mode(app, tmp_path):
+def test_a_switch_off_is_recorded_but_not_sent_in_watch_only_mode(app, tmp_path):
     asked(app, tmp_path)
     assert tap(app, 1).startswith("Recorded: switch Plug-6 off. Plug-6 is set to advice")
-    assert actions(app)[-2:] == ["answer", "shadow_action"]
+    assert actions(app)[-2:] == ["answer", "watch_only_action"]
 
 
 def test_a_timer_choice_goes_to_the_actuator(app, tmp_path):
@@ -315,7 +315,7 @@ def test_a_timer_choice_goes_to_the_actuator(app, tmp_path):
                        decision=Decision("propose", "Timer?", (timer,)))  # fmt: skip
     assert tap(app, 1).startswith("Recorded: set Plug-6's timer (off at 01:30, on at 07:00,"
                                   " Monday to Friday). Plug-6 is set to advice")  # fmt: skip
-    assert actions(app)[-1] == "shadow_action"
+    assert actions(app)[-1] == "watch_only_action"
 
 
 def test_remind_later_asks_again_in_2_hours(app, tmp_path):

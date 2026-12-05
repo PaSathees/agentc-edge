@@ -11,7 +11,7 @@
 
 {#- Banners only when something is wrong; each goes away on its own -#}
 {% if down %}<div class="banner offline" role="status">{{ agent("hub", 28) }}<span class="say"><b>AI offline since {{ down }}</b><span>Alerts are waiting. None are lost. Timers still run.</span></span><a href="/activity">Details</a></div>{% endif %}
-{% if shadow %}<div class="banner shadow" role="status">{{ icon("eye", "i i-lg") }}<span class="say"><b>Watch-only mode is on</b><span>Wattsitter asks but never switches.{% if until %} {{ until | ends }}{% endif %}</span></span><a href="/settings">Change</a></div>{% endif %}
+{% if watch_only %}<div class="banner watch-only" role="status">{{ icon("eye", "i i-lg") }}<span class="say"><b>Watch-only mode is on</b><span>Wattsitter asks but never switches.{% if until %} {{ until | ends }}{% endif %}</span></span><a href="/settings">Change</a></div>{% endif %}
 {% if stale %}<div class="banner stale" role="status">{{ icon("alert", "i i-lg") }}<span class="say"><b>No readings since {{ stale }}</b><span>The logger may have stopped.</span></span></div>{% endif %}
 {% for plug, name, at in stale_plugs %}<div class="banner stale" role="status">{{ icon("alert", "i i-lg") }}<span class="say"><b>{{ name }}: no reading since {{ at }}</b><span>The plug may be off or out of Wi-Fi.</span></span><a href="/devices/{{ plug }}">Check</a></div>{% endfor %}
 

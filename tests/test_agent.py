@@ -3,8 +3,8 @@
 import pytest
 
 from tests.test_agent_tools import CFG, NOW
-from wattsitter import agent
-from wattsitter.agent import Choice, Decision, check_decision
+from wattsitter.agents import housemate
+from wattsitter.agents.housemate import Choice, Decision, check_decision
 from wattsitter.config import Budget, Device
 from wattsitter.house import Card
 from wattsitter.llm import Llm, OverBudget, Unreachable
@@ -39,7 +39,7 @@ def model(db, script, run_usd=0.05):
 def look(tools, script, **kw):
     signal = "Desk 2: left on since Mon 02 Nov 01:37, 33 min so far, about 30 W"
     m = model(tools.app, script, **kw)
-    return agent.look(signal, "Plug-1", tools=tools, llm=m, run_id="event:1")
+    return housemate.look(signal, "Plug-1", tools=tools, llm=m, run_id="event:1")
 
 
 def test_the_agent_looks_then_decides(tools):
@@ -83,11 +83,11 @@ def test_no_decision_after_the_nudge_is_dropped(tools):
 
 
 def test_at_the_step_limit_only_decide_is_offered(tools):
-    turns = [[use("house_now", {}, n)] for n in range(agent.MAX_STEPS - 1)]
+    turns = [[use("house_now", {}, n)] for n in range(housemate.MAX_STEPS - 1)]
     script = Script(*turns, [use("decide", PLAIN, 99)])
     run = look(tools, script)
     assert script.seen[-1]["tools"] == ["decide"] and run.decision is not None
-    assert len(script.seen) == agent.MAX_STEPS
+    assert len(script.seen) == housemate.MAX_STEPS
 
 
 def test_numbers_from_a_tool_are_grounded(tools):
@@ -182,7 +182,7 @@ def test_the_housemate_cannot_propose_or_offer_a_timer(tools):
 
 
 def test_a_model_that_ignores_the_last_offer_ends_with_no_decision(tools):
-    script = Script(*[[use("house_now", {}, n)] for n in range(agent.MAX_STEPS)])
+    script = Script(*[[use("house_now", {}, n)] for n in range(housemate.MAX_STEPS)])
     run = look(tools, script)
     assert (run.decision, run.blocked) == (None, "format: no decision")
 
@@ -214,7 +214,7 @@ def _enums(schema):
 
 
 def test_each_enum_holds_only_values_of_its_type():  # the API refuses a null mixed in (live run)
-    for t in agent.TOOLS:
+    for t in housemate.TOOLS:
         for kind, values in _enums(t["input_schema"]):
             assert kind == "string" and all(isinstance(v, str) for v in values), t["name"]
 
@@ -225,7 +225,7 @@ def test_each_enum_holds_only_values_of_its_type():  # the API refuses a null mi
      ("Wait... ok", 2), ("", 0)],
 )  # fmt: skip
 def test_sentences_end_at_a_mark_before_a_space_not_in_a_number(text, n):
-    assert agent.sentences(text) == n
+    assert housemate.sentences(text) == n
 
 
 @pytest.mark.parametrize(
@@ -236,7 +236,7 @@ def test_sentences_end_at_a_mark_before_a_space_not_in_a_number(text, n):
      ("Its card says media.", [], "Its card"), ("The Card reader idles.", ["Card reader"], None)],
 )  # fmt: skip
 def test_system_words_are_the_systems_not_plain_ones(text, names, word):
-    assert agent.system_word(text, names) == word
+    assert housemate.system_word(text, names) == word
 
 
 def test_the_times_the_prompt_gives_are_known():  # "it will reach you at 07:00"

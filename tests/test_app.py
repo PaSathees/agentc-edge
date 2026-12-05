@@ -17,7 +17,7 @@ from wattsitter import config, notify, store
 from wattsitter.house import Card
 from wattsitter.llm import OverBudget, Unreachable
 from wattsitter.owner import Choice, Decision
-from wattsitter.watcher import Event
+from wattsitter.signals import Event
 from wattsitter.web import chat as webchat
 
 KEY = "s3cret"

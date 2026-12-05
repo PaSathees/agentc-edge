@@ -19,21 +19,10 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from wattsitter import (
-    agent,
-    assistant,
-    calc,
-    config,
-    house,
-    planner,
-    planner_agent,
-    review,
-    setup,
-    store,
-    watcher,
-    words,
-)
-from wattsitter.agent_tools import Tools, card
+from wattsitter import calc, config, house, planner, signals, store, words
+from wattsitter.agents import assistant, housemate, review, setup
+from wattsitter.agents import planner as planner_agent
+from wattsitter.agents.tools import Tools, card
 from wattsitter.config import Config, Device, Goal, Tier
 from wattsitter.devices.base import Timer
 from wattsitter.house import Card
@@ -284,7 +273,7 @@ def case(ev: Eval, cfg: Config) -> tuple[str, Tools]:
     seen = [(at, w) for at, w in rows[ev.plug[0]] if at < ev.at]
     peak = max(w for at, w in seen if at >= ev.start)
     minutes = round((ev.at - ev.start) / timedelta(minutes=1))
-    e = watcher.Event(ev.kind, ev.plug[1], ev.start, {"peak_w": peak, "minutes": minutes})
+    e = signals.Event(ev.kind, ev.plug[1], ev.start, {"peak_w": peak, "minutes": minutes})
     name = config.device(cfg, ev.plug[0]).name
     signal = words.event_words(e, {ev.plug[1]: name}, tz=cfg.tz)
     return signal, tools
@@ -318,8 +307,8 @@ def house_at(at: datetime, cfg: Config) -> tuple[Tools, dict[str, list[tuple[dat
 
 def key(signal: str, ev: Eval, tools: Tools) -> str:
     """Changes when anything the model reads first changes: the prompt, tools or brief."""
-    text = agent.VERSION + agent.SYSTEM + json.dumps(agent.TOOLS, sort_keys=True)
-    text += agent.brief(signal, ev.plug[0], tools)
+    text = housemate.VERSION + housemate.SYSTEM + json.dumps(housemate.TOOLS, sort_keys=True)
+    text += housemate.brief(signal, ev.plug[0], tools)
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
@@ -335,7 +324,7 @@ def _sample(ev: Eval, signal: str, send: StepSend, cfg: Config) -> Sample:
         return blocks, stop, tokens_in, tokens_out
 
     llm = Llm(tools.app, 1, cfg.tz, cfg.tiers, cfg.budget, listen, clock=lambda: ev.at)
-    look = agent.look(signal, ev.plug[0], tools=tools, llm=llm, run_id=ev.id)
+    look = housemate.look(signal, ev.plug[0], tools=tools, llm=llm, run_id=ev.id)
     d = look.decision
     return Sample(steps, d.action if d else "none", ev.right(d), look.tools,
                   store.llm_usd(tools.app, site_id=1))  # fmt: skip

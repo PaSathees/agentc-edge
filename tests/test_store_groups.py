@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 import pytest
 
 from wattsitter import store
+from wattsitter.store import plugs
 
 NOW = datetime(2026, 11, 2, 1, 30, tzinfo=UTC)
 
@@ -62,7 +63,7 @@ def test_a_failed_place_leaves_nothing_half_done(db, monkeypatch):
     def boom(*_):
         raise RuntimeError("disk full")
 
-    monkeypatch.setattr(store, "_insert_group", boom)
+    monkeypatch.setattr(plugs, "_insert_group", boom)
     with pytest.raises(RuntimeError):
         store.place(db, site_id=1, rooms={"AA": "kitchen"})
     assert shape(db) == [] and not db.in_transaction

@@ -7,14 +7,14 @@ Before anything is sent, the write-time checks, cheapest first:
 2. must run: never switched off, by a tap or a timer.
 3. a timer: times as HH:MM, known days, no hard rule broken (checked again here).
 4. access advice: the choice is recorded, nothing is sent.
-5. shadow mode on, or no login set in .env: recorded, nothing is sent.
+5. watch-only mode on, or no login set in .env: recorded, nothing is sent.
 6. at most WRITES_A_DAY writes a plug a day, failed ones too. Your own taps on the Devices
    switch (why OWNER_TAP) have their own, higher limit, OWNER_TAPS_A_DAY: you chose each one.
 One change runs at a time, across web requests and the CLI (`wattsitter answer`): a lock
 file beside app.db is held from the checks to the audit row, so two taps at once cannot
 both pass the daily limit (Phase 6, SECURITY.md).
 An undo (switching back on what a tap switched off, or putting timers back) skips 4 and 5:
-it only puts things back, so it works even after the owner turns shadow mode on again to
+it only puts things back, so it works even after the owner turns watch-only mode on again to
 stop everything.
 Then the write, a separate read-back, and one audit row. A failure is audited and shown as
 a note in the inbox. A timer change is all or nothing: on a failure the old timers go back.
@@ -23,7 +23,6 @@ a note in the inbox. A timer change is all or nothing: on a failure the old time
 import fcntl
 import functools
 import json
-import re
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -33,8 +32,8 @@ from sqlite3 import Connection
 from typing import Concatenate
 from zoneinfo import ZoneInfo
 
-from wattsitter import config, house, store
-from wattsitter.checks import breaks
+from wattsitter import config, house, planner, store
+from wattsitter.checks import HHMM, breaks
 from wattsitter.config import Config, Device
 from wattsitter.devices.base import Plug, PlugError, Timer, day_bits, days_words
 from wattsitter.devices.tasmota import TasmotaPlug
@@ -43,7 +42,6 @@ WRITES_A_DAY = 4  # a plug switching more than this in a day is a bug, not a pla
 OWNER_TAP = "devices"  # the why of a tap on the Devices switch: not in WRITES_A_DAY
 OWNER_TAPS_A_DAY = 30  # only to stop a stuck button flapping the relay
 UNDO_FOR = timedelta(hours=24)  # a switch off can be undone from the inbox for this long
-HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 Connect = Callable[[str], Plug]
 IN_MEMORY = threading.Lock()  # for an app.db with no file (tests): one process only
@@ -211,6 +209,25 @@ def move_timer(
     return f"Done: {device.name}'s timer {slot} now runs at {time} (was {old.time})."
 
 
+class CannotSend(ValueError):
+    """A planned change of a kind this code cannot send (the web answers 409)."""
+
+
+def apply(
+    db: Connection, cfg: Config, *, site_id: int, plug: str, change: planner.Change, why: str,
+    now: datetime, connect: Connect = TasmotaPlug,
+) -> str:  # fmt: skip
+    """Do it: send a planned change (a timer moved, or a pair added) through the checks."""
+    c = change
+    if c.kind == "move_timer" and c.slot is not None and c.time:
+        return move_timer(db, cfg, site_id=site_id, plug=plug, slot=c.slot, time=c.time,
+                          why=why, now=now, was=c.from_time, connect=connect)  # fmt: skip
+    if c.kind == "add_pair" and c.off and c.on and c.days:
+        return set_timer(db, cfg, site_id=site_id, plug=plug, off=c.off, on=c.on, days=c.days,
+                         why=why, now=now, connect=connect)  # fmt: skip
+    raise CannotSend("This change cannot be sent from here yet.")
+
+
 @_locked
 def put_back(
     app: Connection, cfg: Config, *, site_id: int, plug: str, write_id: int, old: str,
@@ -274,8 +291,8 @@ def _checks(
         return _refused(app, site_id, plug, detail, now, refused)
     logged_in = any(config.logins())  # with no login, anyone on the network could tap
     if not undo and (device.access != "write" or not logged_in
-                     or store.shadow(app, site_id=site_id)):  # fmt: skip
-        store.add_audit(app, site_id=site_id, at=now, actor="code", action="shadow_action",
+                     or store.watch_only(app, site_id=site_id)):  # fmt: skip
+        store.add_audit(app, site_id=site_id, at=now, actor="code", action="watch_only_action",
                         ref=detail["why"], detail={**detail, "plug": plug})  # fmt: skip
         if device.access != "write":
             return (f"Recorded: {act}. {device.name} is set to advice, so nothing was sent. To"
@@ -283,7 +300,7 @@ def _checks(
         if not logged_in:
             return (f"Recorded: {act}. No login is set in .env, so nothing was sent to the"
                     " plug.")  # fmt: skip
-        return f"Recorded: {act}. Shadow mode: nothing was sent to the plug."
+        return f"Recorded: {act}. Watch-only mode: nothing was sent to the plug."
     midnight = now.astimezone(ZoneInfo(cfg.tz)).replace(hour=0, minute=0, second=0, microsecond=0)
     mine = detail["why"] == OWNER_TAP
     limit = OWNER_TAPS_A_DAY if mine else WRITES_A_DAY

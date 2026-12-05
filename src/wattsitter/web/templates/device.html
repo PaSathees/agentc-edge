@@ -16,7 +16,7 @@
   <span class="ic">{{ icon(h.icon, "i i-lg") }}</span>
   <div class="who"><h1>{{ h.name }}</h1><span class="caption">{{ h.room or "No room yet" }} · {{ plug }} · {% if h.watts is none %}no reading{% else %}<b class="num">{{ "%.0f" | format(h.watts) }} W</b> now{% endif %}{% if h.state %} {{ icon("power-off" if h.state == "off" else "power", "i i-sm st " ~ h.state, h.state) }}{% endif %}</span></div>
   {% if h.write and h.on is not none %}
-  {{ plug_switch(plug, h, shadow, back="device") }}
+  {{ plug_switch(plug, h, watch_only, back="device") }}
   {% elif h.state %}{{ icon("power-off" if h.state == "off" else "power", "i st " ~ h.state, h.state) }}{% endif %}
 </header>
 

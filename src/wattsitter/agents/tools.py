@@ -12,7 +12,7 @@ from sqlite3 import Connection
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from wattsitter import config, house, readings, store, trace, watcher
+from wattsitter import config, house, readings, signals, store, trace
 from wattsitter.calc import TimeOfUse, kgco2e, saving_lkr, tou_rate
 from wattsitter.config import Config
 
@@ -40,7 +40,7 @@ def segments(readings: list[tuple[datetime, float]], *, tz: str) -> str:
         lines.append(f"{a:%a %H:%M} to {b:%H:%M}: about {level:.0f} W")
 
     for at, w in readings[1:]:
-        if at - last > watcher.MAX_GAP:
+        if at - last > signals.MAX_GAP:
             close(last)
             gap_a, gap_b = (last + timedelta(minutes=1)).astimezone(zone), at - timedelta(minutes=1)
             lines.append(f"{gap_a:%a %H:%M} to {gap_b.astimezone(zone):%H:%M}: no readings")
@@ -107,7 +107,7 @@ class Tools:
     def usual(self, device: str, day: str, start: str, end: str) -> str:
         """The usual power for each hour from start to end on a day of the week."""
         _, mac = self._plug(device)
-        usual = watcher.usual_week(store.load_profile(self.app, mac=mac))
+        usual = signals.usual_week(store.load_profile(self.app, mac=mac))
         if not usual:
             return f"No usual week yet for {device}."
         d = WEEK.index(day.capitalize())
@@ -170,7 +170,7 @@ class Tools:
 def used_kwh(energy: Connection, plug: str, start: datetime, end: datetime) -> float:
     """kWh a plug drew from start to end, from its minute readings (gaps over 5 min skipped)."""
     rows = readings.power(energy, plug=plug, start=start, end=end)
-    return sum(w * min(_next(rows, i, end) - at, watcher.MAX_GAP).total_seconds()
+    return sum(w * min(_next(rows, i, end) - at, signals.MAX_GAP).total_seconds()
                for i, (at, w) in enumerate(rows)) / 3600 / 1000  # fmt: skip
 
 

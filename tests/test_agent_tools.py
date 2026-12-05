@@ -9,10 +9,10 @@ import pytest
 
 from tests.test_cli import EXAMPLE
 from wattsitter import config, readings, store
-from wattsitter.agent_tools import Tools, segments
+from wattsitter.agents.tools import Tools, segments
 from wattsitter.calc import Period, ProfileHour, TimeOfUse
 from wattsitter.house import Card
-from wattsitter.watcher import Event
+from wattsitter.signals import Event
 
 COLOMBO = ZoneInfo("Asia/Colombo")
 MONDAY = datetime(2026, 11, 2, tzinfo=COLOMBO)

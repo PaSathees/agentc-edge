@@ -11,7 +11,7 @@ from tests.test_app import KEY, NOW
 from wattsitter import app as web
 from wattsitter import notify, prefs, store
 from wattsitter.config import Owner
-from wattsitter.watcher import Event
+from wattsitter.signals import Event
 
 
 def flat(text):

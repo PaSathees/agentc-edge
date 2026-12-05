@@ -5,7 +5,8 @@ from datetime import timedelta
 import pytest
 
 from tests.test_agent_tools import CFG, NOW
-from wattsitter import setup, store
+from wattsitter import store
+from wattsitter.agents import setup
 from wattsitter.config import Budget
 from wattsitter.house import Card, Habit
 from wattsitter.llm import Llm

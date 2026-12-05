@@ -6,7 +6,6 @@ with propose_card. It never saves anything: only the owner's Save does, after co
 the draft (FR-30: no card is saved without the owner's confirmation).
 """
 
-import json
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
@@ -14,10 +13,11 @@ from datetime import datetime
 from sqlite3 import Connection
 from typing import Any
 
-from wattsitter import config, house, store, trace
-from wattsitter.agent import TOOLS as LOOK_TOOLS
-from wattsitter.agent import tool
-from wattsitter.agent_tools import Tools, card
+from wattsitter import checks, config, house, store, trace
+from wattsitter.agents import base as loop
+from wattsitter.agents.base import tool
+from wattsitter.agents.housemate import TOOLS as LOOK_TOOLS
+from wattsitter.agents.tools import Tools, card
 from wattsitter.config import Config
 from wattsitter.devices.base import DAY_SETS
 from wattsitter.llm import Llm
@@ -26,9 +26,8 @@ VERSION = "setup-v2"  # change it with any change to SYSTEM or the tools
 MAX_STEPS = 5  # model calls per owner message
 QUESTIONS = 5  # questions in a chat, at most
 DAYS = DAY_SETS
-HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 FIELD_MAX = 200  # characters in one card field: they go into every later prompt
-LOST = "Sorry, I lost my words there. Could you say that again?"
+LOST = loop.LOST
 SYSTEM_FACT = re.compile(r"\bPlug-\d+|\bAccess:|\bMust run:|\bTimer \d+", re.IGNORECASE)
 
 SYSTEM = f"""You help the owner of a home describe the device on one smart plug, so the \
@@ -130,7 +129,9 @@ def parse(raw: dict[str, Any], *, base: house.Card) -> Draft:
         raise ValueError("use the owner's words only: no plug names, access or timers")
     habits = []
     for h in raw["habits"]:
-        if h["days"] not in DAYS or not (HHMM.match(h["start"]) and HHMM.match(h["end"])):
+        if h["days"] not in DAYS or not (
+            checks.HHMM.match(h["start"]) and checks.HHMM.match(h["end"])
+        ):
             raise ValueError("a habit needs days from the list and times as HH:MM")
         habits.append(house.Habit(str(h["text"]), DAYS[h["days"]], h["start"], h["end"], "setup"))
     must = True if raw["must_run"] == "yes" else None  # "no": as its kind says
@@ -179,7 +180,7 @@ def reply(
                     except (KeyError, TypeError, ValueError) as err:
                         s.blocked(str(err))
                         out, error = f"Not saved: {err}. Fix it and call propose_card again.", True
-            elif (asked := _asked(c["name"], c["input"])) in read:
+            elif (asked := loop.asked(c["name"], c["input"])) in read:
                 out, error = "You read this already in this chat. Use that result.", False
             else:
                 read.add(asked)
@@ -193,11 +194,6 @@ def reply(
         messages.append({"role": "user", "content": results})
     return Reply("Sorry, I could not finish that. Could you say it another way?", None,
                  tuple(used), tuple(new))  # fmt: skip
-
-
-def _asked(name: str, args: dict[str, Any]) -> str:
-    """A tool call as one line, e.g. 'usual {"day": "Monday", ...}'. Same call, same line."""
-    return f"{name} {json.dumps(args, sort_keys=True)}"
 
 
 def _messages(talk: list[tuple[str, str]], plug: str, tools: Tools, draft: Draft | None,

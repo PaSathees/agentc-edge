@@ -14,12 +14,14 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 
-from wattsitter import config, notify, readings, review, store
-from wattsitter.agent_tools import Tools
+from wattsitter import actuator, config, notify, readings, store
+from wattsitter.agents import review
+from wattsitter.agents.tools import Tools
 from wattsitter.config import Config
 from wattsitter.llm import StepSend
-from wattsitter.web import chat, plan
+from wattsitter.web import chat, fmt
 from wattsitter.web.deps import (
+    ONE_TAP,
     Cfg,
     Connect,
     Db,
@@ -83,7 +85,7 @@ def act(scope: str, tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db,
     """The owner's tap on the draft: do the change, do it anyway, or keep it as it is."""
     require(key, tok, "review", scope)
     db, site = data
-    with plan.SENDING:  # one tap at a time, as on the Plan tab
+    with ONE_TAP:
         chat_id, talk = _open(cfg, db, site, _scope(db, site, scope), now)
         with chat.RUNS_LOCK:
             if chat_id in chat.RUNS or talk[-1][0] == "owner":  # a reply is due: its draft
@@ -102,7 +104,8 @@ def act(scope: str, tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db,
             text = "Not sent: that plug is not in config.toml any more."
         else:
             why = f"plan:{d.item} review:{chat_id}"  # plan: so an undo reopens the item
-            text = plan.send(db, cfg, site, d.plug, d.change, why, now, connect)
+            text = actuator.apply(db, cfg, site_id=site, plug=d.plug, change=d.change, why=why,
+                                  now=now, connect=connect)  # fmt: skip
             if text.startswith("Done"):
                 store.decide_item(db, item_id=d.item, status="done", now=now)
                 store.set_item_result(
@@ -125,7 +128,7 @@ def drop(scope: str, tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db) -> HTM
     """Keep the old one: the card goes, nothing changes, and the fix stays on the plan."""
     require(key, tok, "review", scope)
     db, site = data
-    with plan.SENDING:
+    with ONE_TAP:
         chat_id, talk = _open(cfg, db, site, _scope(db, site, scope), now)
         found = store.chat(db, chat_id=chat_id)
         with chat.RUNS_LOCK:
@@ -206,10 +209,10 @@ def _view(cfg: Config, db: Connection, site: int, scope: str, s: review.Scope, c
         name, count = (config.device(cfg, plug).name if plug in cfg.plugs else "?",
                        "One fix · saves")  # fmt: skip
     known = [i.wh for i in fixes if i.wh is not None]
-    total = f" {plan.saving_words(sum(known) / 1000, r)} a month" if known else ""
+    total = f" {fmt.saving_words(sum(known) / 1000, r)} a month" if known else ""
     if not known:  # no number known: none said
         count = count.removesuffix(" · save").removesuffix(" · saves")
-    big, small = plan.saving_parts(draft.wh / 1000 if draft and draft.wh else None, r)
+    big, small = fmt.saving_parts(draft.wh / 1000 if draft and draft.wh else None, r)
     return {"name": name, "subtitle": f"{count}{total}",
             "draft": draft, "draft_tpl": "_plan_draft.html", "draft_big": big,
             "draft_small": small, "turn_animal": "planner",

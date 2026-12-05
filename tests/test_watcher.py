@@ -6,7 +6,7 @@ import pytest
 from wattsitter.calc import ProfileHour
 from wattsitter.devices.base import Timer
 from wattsitter.policy import DEFAULT, Policy
-from wattsitter.watcher import (
+from wattsitter.signals import (
     Event,
     Run,
     Usual,

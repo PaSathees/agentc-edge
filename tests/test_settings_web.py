@@ -239,21 +239,21 @@ def test_no_goal_without_carbon(client):
 
 def test_an_end_date_needs_a_login_first(client):
     c, db, _ = client
-    data = {"tok": notify.token(KEY, "shadow"), "until": "2026-11-07"}
-    assert c.post("/shadow/until", data=data).status_code == 409
-    assert prefs.shadow_until(db, site_id=1) is None
+    data = {"tok": notify.token(KEY, "watch_only"), "until": "2026-11-07"}
+    assert c.post("/watch-only/until", data=data).status_code == 409
+    assert prefs.watch_only_until(db, site_id=1) is None
 
 
 def test_with_a_login_the_end_date_shows_on_settings_and_home(signed_in):
     c, db, _ = signed_in
-    data = {"tok": notify.token(KEY, "shadow"), "until": "2026-11-07"}
-    r = c.post("/shadow/until", data=data, follow_redirects=False)
+    data = {"tok": notify.token(KEY, "watch_only"), "until": "2026-11-07"}
+    r = c.post("/watch-only/until", data=data, follow_redirects=False)
     assert (r.status_code, r.headers["location"]) == (303, "/settings")
-    assert prefs.shadow_until(db, site_id=1) == date(2026, 11, 7)
+    assert prefs.watch_only_until(db, site_id=1) == date(2026, 11, 7)
     assert 'name="until" value="2026-11-07"' in flat(c.get("/settings").text)
     assert "Wattsitter asks but never switches. Ends 7 Nov." in flat(c.get("/").text)
-    c.post("/shadow/until", data={**data, "until": ""})  # cleared
-    assert prefs.shadow_until(db, site_id=1) is None
+    c.post("/watch-only/until", data={**data, "until": ""})  # cleared
+    assert prefs.watch_only_until(db, site_id=1) is None
     assert "Ends" not in flat(c.get("/").text)
 
 
@@ -261,17 +261,17 @@ def test_with_a_login_the_end_date_shows_on_settings_and_home(signed_in):
                                              ("soon", 422)])  # fmt: skip
 def test_an_end_date_is_a_day_ahead_within_a_year(signed_in, until, code):
     c, db, _ = signed_in
-    data = {"tok": notify.token(KEY, "shadow"), "until": until}
-    assert c.post("/shadow/until", data=data).status_code == code
-    assert c.post("/shadow/until", data={**data, "tok": "bad"}).status_code == 403
-    assert prefs.shadow_until(db, site_id=1) is None
+    data = {"tok": notify.token(KEY, "watch_only"), "until": until}
+    assert c.post("/watch-only/until", data=data).status_code == code
+    assert c.post("/watch-only/until", data={**data, "tok": "bad"}).status_code == 403
+    assert prefs.watch_only_until(db, site_id=1) is None
 
 
 def test_turning_watch_only_off_clears_its_end_date(signed_in):
     c, db, _ = signed_in
-    prefs.set_shadow_until(db, site_id=1, day=date(2026, 11, 7))
-    c.post("/shadow", data={"on": "off", "tok": notify.token(KEY, "shadow")})
-    assert not store.shadow(db, site_id=1) and prefs.shadow_until(db, site_id=1) is None
+    prefs.set_watch_only_until(db, site_id=1, day=date(2026, 11, 7))
+    c.post("/watch-only", data={"on": "off", "tok": notify.token(KEY, "watch_only")})
+    assert not store.watch_only(db, site_id=1) and prefs.watch_only_until(db, site_id=1) is None
     assert 'name="until"' not in flat(c.get("/settings").text)  # only while it is on
 
 

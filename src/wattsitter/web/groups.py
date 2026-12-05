@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from wattsitter import notify, store
-from wattsitter.web import home
+from wattsitter.web import fmt
 from wattsitter.web.deps import Cfg, Db, Field, Secret, Shell, Tok, pages, require
 from wattsitter.web.devices import placed
 from wattsitter.web.login import Owner
@@ -24,7 +24,7 @@ def edit(request: Request, cfg: Cfg, key: Secret, data: Db) -> HTMLResponse:
     db, site = data
     plugs = placed(cfg, db, site)
     groups = [{"id": g.id, "name": g.name,
-               "rows": [{**home.look(cfg, plugs[m][0], plugs[m][1]), "plug": plugs[m][0]}
+               "rows": [{**fmt.look(cfg, plugs[m][0], plugs[m][1]), "plug": plugs[m][0]}
                         for m in g.macs if m in plugs],
                "empty": not g.macs}
               for g in store.groups(db, site_id=site)]  # fmt: skip

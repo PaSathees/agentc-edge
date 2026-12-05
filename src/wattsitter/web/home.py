@@ -14,10 +14,10 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from wattsitter import actuator, config, goal, jobs, notify, prefs, readings, store
+from wattsitter import actuator, config, jobs, notify, prefs, readings, store
 from wattsitter.config import Config
 from wattsitter.owner import Question
-from wattsitter.web import login, plan, story
+from wattsitter.web import fmt, login, story
 from wattsitter.web.deps import Cfg, Db, Now, Secret, Shell, known, pages, toast
 
 router = APIRouter()
@@ -25,13 +25,6 @@ router = APIRouter()
 STALE = timedelta(minutes=10)  # no reading for this long: say so on top
 GONE = timedelta(days=1)  # a plug quiet for longer is gone, not stale: no banner
 NOW_FROM = timedelta(minutes=5)  # "watts now" is the newest round this recent
-USUAL_DAYS = 7  # "usual" is the mean of this many days before today
-# The design system's five kinds, from the card's kind; other kinds stay neutral
-LOOK = {"media": "media", "computer": "desk", "charger": "charger", "light": "light",
-        "heater": "maker", "printer": "maker"}  # fmt: skip
-KIND_ICON = {"media": "tv", "computer": "monitor", "charger": "battery", "light": "bulb",
-             "heater": "flame", "printer": "box", "fridge": "fridge", "fan": "fan",
-             "router": "router", "kitchen": "pot"}  # fmt: skip
 DOES_ICON = {"switch_off_now": "power", "save_habit": "check", "remind_later": "clock",
              "nothing": "x"}  # fmt: skip
 ON_FROM = readings.STANDBY_W  # W: with no relay known, this or more is on (as on Devices)
@@ -39,7 +32,6 @@ ON_MAX = 4  # Devices on now lists this many, most W first
 SITE = {"name": "Home", "look": "", "icon": "plan"}  # a note about the whole house
 AGENT = {"agent": "housemate", "code": "hub"}  # who wrote a note, as its animal
 CHIP = {"note": "Noted", "ignore": "Ignored"}  # what the housemate did with an event
-SWITCHED_BY = {"question": "housemate", "ask": "assistant"}  # a switch off's why, as its animal
 
 
 @router.get("/", response_class=HTMLResponse, dependencies=[login.Owner, Shell])
@@ -52,9 +44,9 @@ def home(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, said: str 
     zone = ZoneInfo(cfg.tz)
     macs = store.plug_macs(db, site_id=site)
     cards = {mac: store.load_card(db, mac=mac) for mac in macs.values()}
-    devices = {mac: look(cfg, plug, cards[mac]) for plug, mac in macs.items()}
+    devices = {mac: fmt.look(cfg, plug, cards[mac]) for plug, mac in macs.items()}
     due = [q for q in store.questions(db, site_id=site, status="open") if q.send_at <= now]
-    month = plan.month_status(db, cfg, site, now)
+    month = fmt.month_status(db, cfg, site, now)
     down = store.ai_down_since(db, site_id=site)
     logger, plugs = stale(cfg, now, zone, macs)
     return pages.TemplateResponse(request, "inbox.html", {
@@ -66,12 +58,12 @@ def home(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, said: str 
         "unknown": [(plug, devices[mac]["name"]) for plug, mac in macs.items()
                     if not known(cards[mac])],
         "undo": agent_offs(db, cfg, key, site, now, zone),
-        "month": month and {**goal_view(month), "line": month.text(tz=cfg.tz),
+        "month": month and {**fmt.goal_view(month), "line": month.text(tz=cfg.tz),
                             "gap": story.gap_line(month)},
         "did": story.did(db, cfg, site, now), "next": story.next_step(db, cfg, site, key, month),
-        "shadow": store.shadow(db, site_id=site),
-        "until": prefs.shadow_until(db, site_id=site),
-        "down": down and since(down, now, zone), "stale": logger, "stale_plugs": plugs,
+        "watch_only": store.watch_only(db, site_id=site),
+        "until": prefs.watch_only_until(db, site_id=site),
+        "down": down and fmt.since(down, now, zone), "stale": logger, "stale_plugs": plugs,
         "today": today(cfg, now, zone), "ask_tok": notify.token(key, "ask"),
         "on_now": on_now(cfg, now, macs, devices, cards),
         "spend": spend(db, cfg, site, now)})  # fmt: skip
@@ -130,7 +122,7 @@ def note_rows(db: Connection, devices: dict[str, dict[str, str]], site: int, now
             "agent": AGENT.get(who, "hub"),
             "today": today,
             "run": ref if who == "agent" and (ref or "").startswith("event:") else "",
-            "at": hm(at, zone) if today else f"Yesterday {hm(at, zone)}",
+            "at": fmt.hm(at, zone) if today else f"Yesterday {fmt.hm(at, zone)}",
         }
 
     return [row(*n) for n in reversed(notes)]
@@ -142,45 +134,8 @@ def question(q: Question, devices: dict[str, dict[str, str]], key: str, zone: Zo
     choices = [{"label": c.label, "url": notify.answer_url("", key, q.id, n),
                 "icon": DOES_ICON.get(c.does, "check"), "primary": c.does == "switch_off_now"}
                for n, c in enumerate(q.decision.choices, 1)]  # fmt: skip
-    return {**devices.get(q.plug_mac, SITE), "text": q.decision.text, "at": hm(q.send_at, zone),
+    return {**devices.get(q.plug_mac, SITE), "text": q.decision.text, "at": fmt.hm(q.send_at, zone),
             "choices": choices, "why": f"/ask/why/{q.id}"}  # fmt: skip
-
-
-def looks(cfg: Config, db: Connection, site: int) -> dict[str, dict[str, str]]:
-    """Each plug's look by its mac: name, kind colour and icon."""
-    macs = store.plug_macs(db, site_id=site)
-    return {mac: look(cfg, plug, store.load_card(db, mac=mac)) for plug, mac in macs.items()}
-
-
-def look(cfg: Config, plug: str, card: Any) -> dict[str, str]:
-    """A device's name, kind colour class and icon."""
-    kind = card.kind if card else "other"
-    return {"name": config.device(cfg, plug).name, "look": LOOK.get(kind, ""),
-            "icon": KIND_ICON.get(kind, "plug")}  # fmt: skip
-
-
-def goal_view(month: goal.Status) -> dict[str, Any]:
-    """What the goal bar macro (_goal.html) needs: the bar, the state and if it is over."""
-    return {**bar(month), "state": month.state, "over": month.gap_kg > 0}
-
-
-def bar(month: goal.Status) -> dict[str, float]:
-    """The goal bar, as % of its length: the longer of "heading to" and the goal fills it;
-    used is solid, the rest of the way it heads is dashed, and a mark sits at the goal."""
-    scale = max(month.projected_kg, month.goal_kg)
-    return {  # H1: the part over the goal is marked from the goal to where it heads
-        "used": round(100 * month.used_kg / scale, 1),
-        "heading": round(100 * month.projected_kg / scale, 1),
-        "goal": round(100 * month.goal_kg / scale, 1),
-        "used_kg": month.used_kg, "goal_kg": month.goal_kg, "projected_kg": month.projected_kg,
-    }  # fmt: skip
-
-
-def change(today: list[float], usual: list[float]) -> int | None:
-    """Today against usual over the same quarter hours, in whole %; None with no usual."""
-    n = min(len(today), len(usual))
-    base = sum(usual[:n])
-    return round(100 * (sum(today[:n]) / base - 1)) if base > 0 else None
 
 
 def today(cfg: Config, now: datetime, zone: ZoneInfo) -> dict[str, Any] | None:
@@ -194,7 +149,7 @@ def today(cfg: Config, now: datetime, zone: ZoneInfo) -> dict[str, Any] | None:
         midnight = now.astimezone(zone).replace(hour=0, minute=0, second=0, microsecond=0)
         steps = _slots(readings.house_power(energy, start=midnight, end=now), midnight)
         past: dict[int, list[float]] = {}
-        for d in range(1, USUAL_DAYS + 1):
+        for d in range(1, fmt.USUAL_DAYS + 1):
             day = timedelta(days=d)
             got = readings.house_power(energy, start=midnight - day, end=now - day)
             for slot, w in _slots(got, midnight - day).items():
@@ -210,9 +165,9 @@ def today(cfg: Config, now: datetime, zone: ZoneInfo) -> dict[str, Any] | None:
     top = max([*steps.values(), *usual.values()])
     now_w = sum(w for w in latest.values() if w is not None) if latest else None
     return {
-        "line": path([(s, steps[s]) for s in sorted(steps)], last, top),
-        "usual": path([(s, usual[s]) for s in sorted(usual) if s <= last], last, top),
-        "change": change([steps[s] for s in shared], [usual[s] for s in shared]),
+        "line": fmt.path([(s, steps[s]) for s in sorted(steps)], last, top),
+        "usual": fmt.path([(s, usual[s]) for s in sorted(usual) if s <= last], last, top),
+        "change": fmt.change([steps[s] for s in shared], [usual[s] for s in shared]),
         "now_w": None if now_w is None else round(now_w),
     }
 
@@ -220,21 +175,6 @@ def today(cfg: Config, now: datetime, zone: ZoneInfo) -> dict[str, Any] | None:
 def _slots(steps: list[tuple[datetime, float]], midnight: datetime) -> dict[int, float]:
     """Quarter hours since midnight, by their number (0 is 00:00 to 00:15)."""
     return {int((at - midnight) / readings.QUARTER): w for at, w in steps}
-
-
-def path(points: list[tuple[int, float]], last: int, top: float, width: int = 64,
-          height: int = 18) -> str:  # fmt: skip
-    """A line through (quarter hour, watts) points in a box, zero at the bottom. It breaks
-    where quarter hours are missing, so a gap in the readings is not drawn as a ramp."""
-    if len(points) < 2:
-        return ""
-    room = height - 4
-    out, before = [], None
-    for s, w in points:
-        x, y = s * width / last, height - 2 - (w / top * room if top > 0 else 0)
-        out.append(f"{'L' if before == s - 1 else 'M'}{x:.1f} {y:.1f}")
-        before = s
-    return " ".join(out)
 
 
 def stale(cfg: Config, now: datetime, zone: ZoneInfo, macs: dict[str, str]
@@ -253,8 +193,8 @@ def stale(cfg: Config, now: datetime, zone: ZoneInfo, macs: dict[str, str]
     if last is None:
         return "", []
     if now - last > STALE:
-        return since(last, now, zone), []
-    return "", [(plug, config.device(cfg, plug).name, since(good[plug], now, zone))
+        return fmt.since(last, now, zone), []
+    return "", [(plug, config.device(cfg, plug).name, fmt.since(good[plug], now, zone))
                 for plug in macs if plug in good and now - good[plug] > STALE]  # fmt: skip
 
 
@@ -263,10 +203,10 @@ def agent_offs(db: Connection, cfg: Config, key: str, site: int, now: datetime,
     """H4: each switch off an agent made that can still be undone, with the agent's animal
     and when. The owner's own taps (on Devices) and undos are not listed: they know."""
     return [{"name": config.device(cfg, plug).name, "url": notify.undo_url("", key, wid),
-             "who": who, "at": since(at, now, zone)}
+             "who": who, "at": fmt.since(at, now, zone)}
             for wid, plug, why, at in store.undoable_why(db, site_id=site,
                                                          since=now - actuator.UNDO_FOR)
-            if (who := SWITCHED_BY.get(why.split(":")[0]))]  # fmt: skip
+            if (who := fmt.SWITCHED_BY.get(why.split(":")[0]))]  # fmt: skip
 
 
 def undo_rows(db: Connection, cfg: Config, key: str, site: int, *, since: datetime,
@@ -274,13 +214,3 @@ def undo_rows(db: Connection, cfg: Config, key: str, site: int, *, since: dateti
     """Each switch off since a time that can be undone, as (device name, undo url)."""
     return [(config.device(cfg, plug).name, notify.undo_url(hub, key, wid))
             for wid, plug in store.undoable(db, site_id=site, since=since)]  # fmt: skip
-
-
-def since(at: datetime, now: datetime, zone: ZoneInfo) -> str:
-    """ "14:03" today; "Sat 14:03" on an earlier day, so it never reads as today."""
-    local = at.astimezone(zone)
-    return hm(at, zone) if local.date() == now.astimezone(zone).date() else f"{local:%a %H:%M}"
-
-
-def hm(at: datetime, zone: ZoneInfo) -> str:
-    return f"{at.astimezone(zone):%H:%M}"

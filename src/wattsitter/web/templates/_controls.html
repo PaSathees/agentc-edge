@@ -1,14 +1,14 @@
 {#- Controls used on several pages: one copy each, so they never drift apart. -#}
 
 {#- An on/off switch: a form that posts the other state. fields: hidden inputs (tok first).
-    shadow: watch-only mode, so a tap is recorded, not sent. -#}
-{% macro switch(action, on, label, fields, shadow=false, boost=false) -%}
-<form method="post" action="{{ action }}"{% if boost %} hx-boost="true"{% endif %}>{% for k, v in fields.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<input type="hidden" name="on" value="{{ 'off' if on else 'on' }}"><button class="switch{% if shadow %} shadow{% endif %}" role="switch" aria-checked="{{ 'true' if on else 'false' }}" aria-label="{{ label }}{% if shadow %}, watch-only mode: nothing is sent{% endif %}"><span class="track"><span class="knob"></span></span></button></form>
+    watch_only: watch-only mode, so a tap is recorded, not sent. -#}
+{% macro switch(action, on, label, fields, watch_only=false, boost=false) -%}
+<form method="post" action="{{ action }}"{% if boost %} hx-boost="true"{% endif %}>{% for k, v in fields.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<input type="hidden" name="on" value="{{ 'off' if on else 'on' }}"><button class="switch{% if watch_only %} watch-only{% endif %}" role="switch" aria-checked="{{ 'true' if on else 'false' }}" aria-label="{{ label }}{% if watch_only %}, watch-only mode: nothing is sent{% endif %}"><span class="track"><span class="knob"></span></span></button></form>
 {%- endmacro %}
 
 {#- A device's power switch, on Devices and on its own page. -#}
-{% macro plug_switch(plug, t, shadow, back="") -%}
-{{ switch("/switch/" ~ plug, t.on, t.name ~ " power", {"tok": t.tok, "back": back} if back else {"tok": t.tok}, shadow=shadow, boost=true) }}
+{% macro plug_switch(plug, t, watch_only, back="") -%}
+{{ switch("/switch/" ~ plug, t.on, t.name ~ " power", {"tok": t.tok, "back": back} if back else {"tok": t.tok}, watch_only=watch_only, boost=true) }}
 {%- endmacro %}
 
 {#- Back to the page before (back.js), or to href with no script. -#}

@@ -10,7 +10,8 @@ from tests.test_app import NOW
 from tests.test_ask_fresh import TOK, asked
 from tests.test_plan_web import heading, move, page, plan
 from wattsitter import app as web
-from wattsitter import store, talk
+from wattsitter import store
+from wattsitter.agents import base as loop
 from wattsitter.web import activity, chat
 from wattsitter.web import assistant as ask
 
@@ -79,7 +80,7 @@ def test_continue_waits_for_a_running_reply_and_checks_its_form(home):
 
 
 def test_an_ask_runs_title_is_the_question_not_the_brief():
-    first = f"<private>Now: Thu 03 Dec 2026 08:56\nGoal: ...</private>{talk.SAYS}Hi, what is on?"
+    first = f"<private>Now: Thu 03 Dec 2026 08:56\nGoal: ...</private>{loop.SAYS}Hi, what is on?"
     prompt = json.dumps({"messages": [{"role": "user", "content": first}]})
     assert activity._question(prompt) == "“Hi, what is on?”"  # pyright: ignore[reportPrivateUsage]
     later = {"messages": [{"role": "user", "content": first},

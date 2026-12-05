@@ -46,15 +46,15 @@ a:hover { color: var(--link-hover); }
 .filter[aria-pressed="true"] { background: var(--forest); color: var(--on-forest); --focus: var(--lime); }
 .filters { display: flex; gap: var(--space-2); overflow-x: auto; scrollbar-width: none; }
 
-/* Switch: a real button. Off, on, and shadow (would switch, nothing is sent). */
+/* Switch: a real button. Off, on, and watch-only (would switch, nothing is sent). */
 .switch { position: relative; width: var(--touch); height: var(--touch); border: 0; padding: 0; background: transparent; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 .switch .track { width: 40px; height: 24px; border-radius: var(--radius-pill); background: var(--switch-off); padding: 2px; display: flex; transition: background var(--motion-fast); }
 .switch .knob { width: 20px; height: 20px; border-radius: 50%; background: var(--switch-knob-off); transition: transform var(--motion-fast) var(--ease-out); }
 .switch[aria-checked="true"] .track { background: var(--green); }
 .switch[aria-checked="true"] .knob { background: var(--on-green); transform: translateX(16px); }
-.switch.shadow .track { background: transparent; outline: 2px dashed var(--switch-off); outline-offset: -2px; }
-.switch.shadow[aria-checked="true"] .track { outline-color: var(--green); }
-.switch.shadow[aria-checked="true"] .knob { background: var(--green); }
+.switch.watch-only .track { background: transparent; outline: 2px dashed var(--switch-off); outline-offset: -2px; }
+.switch.watch-only[aria-checked="true"] .track { outline-color: var(--green); }
+.switch.watch-only[aria-checked="true"] .knob { background: var(--green); }
 
 /* Segmented control (radio group) */
 .seg { display: flex; background: var(--surface-sunk); border-radius: var(--radius-md); padding: 3px; }
@@ -148,7 +148,7 @@ a:hover { color: var(--link-hover); }
 .state.error .ic { background: var(--danger); color: var(--on-danger); }
 .state.offline .ic { background: var(--warn); color: var(--on-warn); }
 .banner { display: flex; align-items: center; gap: 10px; min-height: var(--touch); padding: 8px 14px; border-radius: var(--radius-md); font: 600 14px/20px var(--font-sans); }
-.banner.shadow { background: var(--surface-sunk); color: var(--ink); box-shadow: inset 0 0 0 2px var(--line-strong); }
+.banner.watch-only { background: var(--surface-sunk); color: var(--ink); box-shadow: inset 0 0 0 2px var(--line-strong); }
 .banner.offline { background: var(--warn); color: var(--on-warn); }
 .banner.stale { background: var(--warn-tint); color: var(--warn-ink); }
 .live { width: 8px; height: 8px; border-radius: 50%; background: var(--lime); animation: ws-pulse var(--motion-pulse) infinite; }

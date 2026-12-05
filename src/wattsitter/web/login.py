@@ -9,7 +9,7 @@ Two ways in; either one is enough:
   Sign out ends every such cookie, copies too: each Sign out starts a new round of logins,
   and a cookie is signed for its round (S19).
 
-With neither set (a first start) the pages stay open, and shadow mode cannot be turned off,
+With neither set (a first start) the pages stay open, and watch-only mode cannot be turned off,
 so nothing is ever written to a plug. The phone's buttons need no login: each one carries
 its own signed, single-use token.
 

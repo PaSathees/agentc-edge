@@ -16,11 +16,11 @@
 <p class="grp">Agents</p>
 <div class="rows">
   <div class="row set">{{ ic("eye") }}
-    <span class="main">Watch-only mode{% if shadow and not login %}<span class="caption">To turn it off, set a login in .env first: WATTSITTER_PASSWORD or WATTSITTER_TAILSCALE_USER.</span>{% endif %}</span>
-    {% if not (shadow and not login) %}{{ switch("/shadow", shadow, "Watch-only mode", {"tok": tok}) }}{% endif %}
+    <span class="main">Watch-only mode{% if watch_only and not login %}<span class="caption">To turn it off, set a login in .env first: WATTSITTER_PASSWORD or WATTSITTER_TAILSCALE_USER.</span>{% endif %}</span>
+    {% if not (watch_only and not login) %}{{ switch("/watch-only", watch_only, "Watch-only mode", {"tok": tok}) }}{% endif %}
   </div>
-  {% if shadow and login %}
-  <form class="row set wide sub" method="post" action="/shadow/until">
+  {% if watch_only and login %}
+  <form class="row set wide sub" method="post" action="/watch-only/until">
     <input type="hidden" name="tok" value="{{ tok }}">
     <label class="main" for="until">Ends on<span class="caption">Off at midnight that day. {% if until %}Clear the date: stays on.{% else %}Not set yet: it stays on until you Save a day.{% endif %}</span></label>
     <input class="input" id="until" type="date" name="until" value="{{ (until or tomorrow).isoformat() }}" min="{{ tomorrow.isoformat() }}">

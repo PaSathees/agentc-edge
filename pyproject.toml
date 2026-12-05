@@ -55,6 +55,7 @@ max-statements = 40  # NFR-16: functions about 40 lines at most
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["ANN"]
+"src/wattsitter/store/__init__.py" = ["F401"]  # it only gathers the parts' names
 
 [tool.pyright]
 venvPath = "."

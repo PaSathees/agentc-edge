@@ -10,7 +10,7 @@ import pytest
 from tests.test_jobs import CFG, MONDAY
 from wattsitter import jobs, notify, prefs, readings, store
 from wattsitter.owner import Choice, Decision
-from wattsitter.watcher import Event
+from wattsitter.signals import Event
 
 HUB, KEY = "https://hub.example", "s3cret"
 MORNING = MONDAY + timedelta(hours=7)

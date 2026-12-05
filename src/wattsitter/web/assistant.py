@@ -17,11 +17,13 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 
-from wattsitter import actuator, assistant, config, notify, store, words
+from wattsitter import actuator, config, notify, store, words
+from wattsitter.agents import assistant
 from wattsitter.config import Config
 from wattsitter.llm import StepSend
-from wattsitter.web import chat, plan
+from wattsitter.web import chat
 from wattsitter.web.deps import (
+    ONE_TAP,
     Cfg,
     Connect,
     Db,
@@ -162,7 +164,7 @@ def act(tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db, connect: Connect) -
     """The owner's tap on the draft: save the habit, do the timer change, or switch off."""
     require(key, tok, "ask")
     db, site = data
-    with plan.SENDING:  # one tap at a time, across the app
+    with ONE_TAP:
         chat_id, talk = _open(db, site, now)
         with chat.RUNS_LOCK:
             if chat_id in chat.RUNS or talk[-1][0] == "owner":  # a reply is due: its draft
@@ -224,7 +226,8 @@ def _do(db: Connection, cfg: Config, site: int, chat_id: int, d: assistant.Draft
             "Done") else text  # fmt: skip
     if d.change is None:
         raise HTTPException(409, "Nothing to do: the draft has no change.")
-    text = plan.send(db, cfg, site, d.plug, d.change, f"ask:{chat_id}", now, connect)
+    text = actuator.apply(db, cfg, site_id=site, plug=d.plug, change=d.change,
+                          why=f"ask:{chat_id}", now=now, connect=connect)  # fmt: skip
     return f"{text} You can put it back on the Plan tab for a day." if text.startswith(
         "Done") else text  # fmt: skip
 

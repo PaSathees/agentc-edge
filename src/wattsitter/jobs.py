@@ -12,8 +12,6 @@ from zoneinfo import ZoneInfo
 
 from wattsitter import (
     actuator,
-    agent,
-    agent_tools,
     calc,
     config,
     goal,
@@ -22,21 +20,23 @@ from wattsitter import (
     limits,
     notify,
     owner,
-    planner_agent,
     prefs,
     readings,
+    signals,
     store,
     timers,
     trace,
-    watcher,
     words,
 )
+from wattsitter.agents import housemate
+from wattsitter.agents import planner as planner_agent
+from wattsitter.agents import tools as agent_tools
 from wattsitter.config import Config
 from wattsitter.llm import Llm, OverBudget, Unreachable
 from wattsitter.notify import Message, NotSent, Publish
 from wattsitter.owner import Decision, Outcome
 from wattsitter.policy import Policy
-from wattsitter.watcher import Event
+from wattsitter.signals import Event
 
 LOOKBACK = timedelta(hours=24)  # how far back each pass looks for unusual runs
 WATCH_EVERY = timedelta(minutes=5)  # signals should come while it happens
@@ -92,8 +92,8 @@ def run_due(
         _safely(app, site_id, now, "setup", lambda: setup_pass(app, site_id=site_id, now=now))
         sent += _safely(app, site_id, now, "outage_pass", lambda: outage_pass(
             app, sender, site_id=site_id, now=now, tz=cfg.tz)) or []  # fmt: skip
-        _safely(app, site_id, now, "shadow", lambda: shadow_pass(app, site_id=site_id, now=now,
-                                                                 tz=cfg.tz))  # fmt: skip
+        _safely(app, site_id, now, "watch_only", lambda: watch_only_pass(
+            app, site_id=site_id, now=now, tz=cfg.tz))  # fmt: skip
         if sender:  # a broken send leaves every question in the inbox
             sent += _safely(app, site_id, now, "send_pass", lambda: send_pass(
                 app, energy, cfg, sender, site_id=site_id, now=now)) or []  # fmt: skip
@@ -231,25 +231,25 @@ def watch_pass(
 ) -> list[Event]:
     """Check every known plug with its own policy; save new events and return them."""
     macs = store.plug_macs(app, site_id=site_id)
-    rounds = readings.last_rounds(energy, n=watcher.PASS_ROUNDS, end=now)
-    outages = watcher.offline_events(rounds, macs)
+    rounds = readings.last_rounds(energy, n=signals.PASS_ROUNDS, end=now)
+    outages = signals.offline_events(rounds, macs)
     found = [e for e in outages if not _reported(app, energy, site_id, e)]
-    if stopped := watcher.logger_stopped(readings.last_round(energy, end=now), now=now):
+    if stopped := signals.logger_stopped(readings.last_round(energy, end=now), now=now):
         found.append(stopped)  # its dedupe key is its start, so one event per stop
     for name, mac in macs.items():
-        usual = watcher.usual_week(store.load_profile(app, mac=mac))  # no profile: never unusual
+        usual = signals.usual_week(store.load_profile(app, mac=mac))  # no profile: never unusual
         rows = readings.power(energy, plug=name, start=now - LOOKBACK, end=now)
         dev = config.device(cfg, name, store.learned(app, mac=mac))
         policy = dev.policy
-        found += watcher.automation_events(mac, store.load_timers(app, mac=mac), rows, usual,
+        found += signals.automation_events(mac, store.load_timers(app, mac=mac), rows, usual,
                                            now=now, tz=cfg.tz, policy=policy)  # fmt: skip
         if house.runs_always(store.load_card(app, mac=mac), dev.must_run):
             continue  # a fridge's or router's cycles are normal (FM-04)
-        runs = watcher.unusual_runs(rows, usual, tz=cfg.tz, policy=policy)
-        found += [watcher.run_event(mac, run) for run in runs]
+        runs = signals.unusual_runs(rows, usual, tz=cfg.tz, policy=policy)
+        found += [signals.run_event(mac, run) for run in runs]
     return [
         e for e in found
-        if store.add_event(app, site_id=site_id, event=e, dedupe=watcher.dedupe_key(e, tz=cfg.tz))
+        if store.add_event(app, site_id=site_id, event=e, dedupe=signals.dedupe_key(e, tz=cfg.tz))
     ]  # fmt: skip
 
 
@@ -301,7 +301,7 @@ def _look(
                             ref=ref, detail={"why": skip})  # fmt: skip
             return Outcome(eid, device.name, None, skip, looked=False, habit_id=habit)
         tools = agent_tools.Tools(app, energy, cfg, site_id, now)
-        look = agent.look(said + signal, plug, tools=tools, llm=llm, run_id=ref)
+        look = housemate.look(said + signal, plug, tools=tools, llm=llm, run_id=ref)
         if (d := look.decision) is None:
             why = f"no decision: {look.blocked}"
             trace.outcome("no decision")
@@ -530,17 +530,17 @@ def setup_pass(app: Connection, *, site_id: int, now: datetime) -> None:
                              link=f"/setup/{name}")  # fmt: skip
 
 
-def shadow_pass(app: Connection, *, site_id: int, now: datetime, tz: str) -> None:
+def watch_only_pass(app: Connection, *, site_id: int, now: datetime, tz: str) -> None:
     """Watch-only mode ends on the day the owner set, at local midnight. Only with a login
     set, as turning it off by hand needs one (ADR-011); else it stays on and says why."""
-    until = prefs.shadow_until(app, site_id=site_id)
+    until = prefs.watch_only_until(app, site_id=site_id)
     if until is None or now.astimezone(ZoneInfo(tz)).date() < until:
         return
-    prefs.set_shadow_until(app, site_id=site_id, day=None)
-    if not store.shadow(app, site_id=site_id):
+    prefs.set_watch_only_until(app, site_id=site_id, day=None)
+    if not store.watch_only(app, site_id=site_id):
         return
     if any(config.logins()):
-        store.set_shadow(app, site_id=site_id, on=False, now=now)
+        store.set_watch_only(app, site_id=site_id, on=False, now=now)
         text = "Watch-only mode ended. A tap on Off now switches a device."
     else:
         text = ("Watch-only mode stays on: no login is set. Set one in .env, then turn it off"
@@ -590,7 +590,7 @@ def answer(app: Connection, cfg: Config, *, site_id: int, question_id: int, choi
     """The owner's tap on a question: do what the choice does, and say what was done.
 
     A switch off or a timer goes to the Actuator, which checks it and writes it, or records
-    it in shadow mode.
+    it in watch-only mode.
     """
     q = store.get_question(app, question_id=question_id)
     if q is None or q.status != "open":
@@ -673,8 +673,8 @@ def change_check(
             [r for r in rows if now - RECENT * (k + 1) <= r[0] < now - RECENT * k]
             for k in range(1, int((now - since) / RECENT))
         ]  # the earlier windows, each as long as `recent`
-        if (e := watcher.change_point(mac, before, recent, now=now)) and store.add_event(
-            app, site_id=site_id, event=e, dedupe=watcher.dedupe_key(e, tz=cfg.tz)
+        if (e := signals.change_point(mac, before, recent, now=now)) and store.add_event(
+            app, site_id=site_id, event=e, dedupe=signals.dedupe_key(e, tz=cfg.tz)
         ):
             found.append(e)
     return found
@@ -723,13 +723,13 @@ def timer_check(app: Connection, cfg: Config, *, site_id: int, now: datetime) ->
     }
     timers.import_all(app, site_id=site_id, plugs=cfg.plugs, now=now)
     found = [
-        watcher.timer_mismatch(mac, saved.get(mac, []), store.load_timers(app, mac=mac), now=now)
+        signals.timer_mismatch(mac, saved.get(mac, []), store.load_timers(app, mac=mac), now=now)
         for mac in store.plug_macs(app, site_id=site_id).values()
     ]
     return [
         e for e in found
         if e and store.add_event(app, site_id=site_id, event=e,
-                                 dedupe=watcher.dedupe_key(e, tz=cfg.tz))
+                                 dedupe=signals.dedupe_key(e, tz=cfg.tz))
     ]  # fmt: skip
 
 
@@ -749,7 +749,7 @@ def goal_check(
     week = max(monday, local.replace(day=1))  # a new month starts its own week
     e = Event("goal_drift", None, week, {"projected_kg": round(found.projected_kg, 2),
                                            "goal_kg": found.goal_kg})  # fmt: skip
-    if not store.add_event(app, site_id=site_id, event=e, dedupe=watcher.dedupe_key(e, tz=cfg.tz)):
+    if not store.add_event(app, site_id=site_id, event=e, dedupe=signals.dedupe_key(e, tz=cfg.tz)):
         return []  # raised this week already
     text = f"Heading over your carbon goal. {found.text(tz=cfg.tz)}"
     store.add_audit(app, site_id=site_id, at=now, actor="code", action="note", ref="site",

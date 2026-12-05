@@ -16,8 +16,8 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from wattsitter import config, goal, planner, store, trace
-from wattsitter.agent import system_word, tool
-from wattsitter.agent_tools import Tools, used_kwh, worth
+from wattsitter.agents.base import system_word, tool
+from wattsitter.agents.tools import Tools, used_kwh, worth
 from wattsitter.checks import made_up
 from wattsitter.config import Config
 from wattsitter.devices.base import describe
