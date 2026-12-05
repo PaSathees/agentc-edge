@@ -268,7 +268,7 @@ def test_the_secret_file_appears_whole_and_a_race_takes_the_first_key(tmp_path, 
 
     monkeypatch.setattr(config.os, "link", first_there)
     assert config.secret(c) == "theirs"
-    assert [p.name for p in tmp_path.iterdir()] == ["config.toml", "secret"]  # no temp left
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["config.toml", "secret"]  # no temp left
 
 
 def test_rates_per_kwh_come_from_the_tariff_and_the_carbon_factor():
