@@ -21,7 +21,6 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from wattsitter import actuator, calc, config, house, limits, notify, readings, store
-from wattsitter.agents import tools as agent_tools
 from wattsitter.config import Config
 from wattsitter.devices.base import Plug, PlugError, Timer, describe
 from wattsitter.web import fmt
@@ -237,7 +236,7 @@ def chart(cfg: Config, plug: str, now: datetime, zone: ZoneInfo) -> dict[str, An
             got = readings.power(energy, plug=plug, start=start - back, end=now - back)
             for q, w in _quarters(got, start - back).items():
                 past.setdefault(q, []).append(w)
-        kwh = agent_tools.used_kwh(energy, plug, start, now)
+        kwh = readings.used_kwh(energy, plug, start, now)
     finally:
         energy.close()
     if not steps:

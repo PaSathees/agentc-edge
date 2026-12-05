@@ -1,22 +1,24 @@
 # Data
 
-> Version 1 detail, still true for the built parts. Updated for [design.md](../design.md) version 2 in Phase 3.
+> Schema 22 (December 2026). Each change has a step in `store/db.py` that brings an older file up to date once.
 
 [Design overview](../design.md)
 
+Two SQLite files on the hub's SSD, copied to an SD card every night. `energy.db` holds the readings and belongs to the logger. `app.db` holds everything the app knows: plugs, cards, signals, questions, plans, chats and the audit trail. Times are stored in UTC; profiles and timers use the site's local time.
 
-Two SQLite files on the hub's SSD, copied to an SD card every night. `energy.db` holds the readings and belongs to the logger. `app.db` holds everything the app knows: plugs, devices, rules, events, proposals and the audit trail. Times are stored in UTC; profiles and timers use the site's local time.
+Only `src/wattsitter/store/` runs SQL on app.db (ADR-006). It has one part a subject: `db` (schema and upgrades), `plugs` (plugs, timers, cards, habits, settings, groups), `events` (signals, questions, audit), `chats` (model calls, chats, traces), `plans` (writes that can be undone, weekly plans), `notices`. Callers use `store.name` and never import a part.
 
 ```mermaid
 erDiagram
-  plugs ||--o{ placements : ""
-  devices ||--o{ placements : ""
-  devices ||--o{ rules : ""
   plugs ||--o{ timers : ""
   plugs ||--o{ profiles : ""
-  events ||--o| proposals : ""
-  proposals ||--o{ writes : ""
-  proposals ||--o{ llm_calls : ""
+  plugs ||--o| cards : ""
+  plugs ||--o{ habits : ""
+  events ||--o{ questions : ""
+  plans ||--o{ plan_items : ""
+  chats ||--o{ chat_turns : ""
+  traces ||--o{ steps : ""
+  steps }o--o| llm_calls : ""
 ```
 
 ## energy.db (logger)
@@ -52,7 +54,7 @@ Every table also has `site_id`.
 | `traces` | Run id, agent, cause (what started it), outcome, repeats (the run a skipped run repeats), time, ms (schema 19) | One row a run try (ADR-012); the run page's chips and time. Deleted after `[llm] trace_days` (30) |
 | `steps` | Trace, order, kind (trigger, model, tool, check, send, skip), name, start in ms from the run's start, ms, call_id (its `llm_calls` row), status (ok, error, blocked), short input and output | The run page's step bars. Short = addresses and secrets hidden, cut at 400 characters |
 | `notices` | Time it reaches the owner, kind (ask, alert, plan, note), agent (its animal), device, title, text, link, ref (question:N, audit:N, plan:WEEK, outage:KEY; one a site), phone ("" not yet, sent, app), read (schema 20) | The bell and the Notifications page (S6b). A question and a note write theirs in the same transaction; answered, expired or closed questions are read. Deleted after `[llm] trace_days` |
-| `settings` | When each job last ran; the owner's settings: quiet hours (`quiet`), push kinds (`push:ask`, `push:alert`, `push:note`), watch-only end day (`shadow_until`), monthly goal (`goal_kg`) | Key and value. None of the owner's settings can widen access (ADR-011) |
+| `settings` | When each job last ran; the owner's settings: watch-only mode (`watch_only`, on until set off; `shadow` before schema 22), quiet hours (`quiet`), push kinds (`push:ask`, `push:alert`, `push:note`), watch-only end day (`watch_only_until`), monthly goal (`goal_kg`) | Key and value. None of the owner's settings can widen access (ADR-011) |
 | `groups` | Name, position | The owner's groups on Devices (UI v2 S3b-2). The first open makes them from the cards' rooms, then Other |
 | `group_plugs` | Plug (key), group, position | One row a plug, so a device is in one group only |
 

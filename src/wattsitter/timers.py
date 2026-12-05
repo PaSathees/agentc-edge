@@ -30,7 +30,7 @@ def import_all(
     connect: Callable[[str], Plug] = TasmotaPlug,
 ) -> list[Problem]:  # fmt: skip
     """Read every plug (name -> IP); store plug and timers; return what needs the owner."""
-    tz = db.execute("SELECT tz FROM sites WHERE id = ?", (site_id,)).fetchone()[0]
+    tz = store.site_tz(db, site_id=site_id)
     problems: list[Problem] = []
     for name, ip in plugs.items():
         problems += _import_one(db, site_id, name, ip, connect(ip), tz=tz, now=now)

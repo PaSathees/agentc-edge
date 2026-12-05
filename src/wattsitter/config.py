@@ -9,6 +9,7 @@ import secrets
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal, get_args
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -20,8 +21,11 @@ from wattsitter.calc import (
     Schedule,
     TimeOfUse,
     block_rate,
+    kgco2e,
     month_lkr,
+    saving_lkr,
     tou_mean_rate,
+    tou_rate,
 )
 from wattsitter.policy import DEFAULT, Policy, override
 
@@ -317,3 +321,17 @@ def _tariff(t: dict[str, Any]) -> Tariff:
     )  # fmt: skip
     month_lkr(1e9, schedules)  # a table that can't price a huge month raises now
     return schedules
+
+
+def worth(cfg: Config, kwh: float, at: datetime, *, digits: int = 1) -> str:
+    """kWh as the owner reads it, with LKR (the tariff at `at`) and kgCO2e when they are set:
+    "0.900 kWh, LKR 40.1, 0.382 kgCO2e". One place, so every tool prices the same way."""
+    parts = [f"{kwh:.{digits}f} kWh"]
+    if isinstance(cfg.tariff, TimeOfUse):
+        parts.append(f"LKR {kwh * tou_rate(cfg.tariff, at, tz=cfg.tz) / (1 - cfg.levy):.1f}")
+    elif cfg.tariff:
+        parts.append(f"LKR {saving_lkr(cfg.month_kwh, kwh, cfg.tariff, levy=cfg.levy):.1f}")
+    if cfg.factor:
+        parts.append(f"{kgco2e(kwh, cfg.factor):.{digits}f} kgCO2e")
+    missing = [x for x, set_ in (("tariff", cfg.tariff), ("carbon factor", cfg.factor)) if not set_]
+    return ", ".join(parts) + (f" (no {' or '.join(missing)} set)" if missing else "")

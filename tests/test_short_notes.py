@@ -1,8 +1,8 @@
-"""F7: the housemate's notes are short, so Home stays easy to read (Phase 6 UI fixes, T2).
+"""The housemate's notes are short, so Home stays easy to read.
 The prompt asks for under 20 words; code blocks a note over NOTE_WORDS, and the model gets
 one more try. Home shows at most 2 lines of a note; Activity has it in full."""
 
-from tests.test_agent import CARD, DESK, FACTS
+from tests.test_housemate import CARD, DESK, FACTS
 from wattsitter.agents import housemate
 from wattsitter.agents.housemate import Decision, check_decision
 

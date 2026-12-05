@@ -1,4 +1,4 @@
-"""F12: your own taps on the Devices switch are outside the daily limit; a refusal shows a
+"""Your own taps on the Devices switch are outside the daily limit; a refusal shows a
 warning icon, not a tick; the last tab is "Log", so all five labels fit a phone."""
 
 from datetime import timedelta

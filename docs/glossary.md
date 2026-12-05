@@ -31,7 +31,7 @@ Plain words for the codes and terms in these docs.
 | Proposal | A suggested timer change, with its reason and savings, waiting for approval |
 | Actuator | The only code that writes to plugs, and only after approval |
 | Read-back | After a write, the Actuator reads the plug again to check the change took |
-| Shadow mode | The agent asks and suggests, but nothing is written to any plug |
+| Watch-only mode | The agents ask and suggest, but nothing is written to any plug. Called shadow mode before December 2026, and still so in older records |
 | House model | What the system knows about the home: a card per device, habits, timers with their reason, the plan |
 | Device card | One device: what is plugged in, its kind, room, must it run, notes. Filled by the setup chat |
 | Habit | Something normal for you, like "Desk 2 runs until 02:00 on Thursdays". Comes from your answers |

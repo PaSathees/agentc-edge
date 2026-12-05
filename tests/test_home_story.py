@@ -1,4 +1,4 @@
-"""F11: Home tells the story. The goal says the gap in a line; What Wattsitter did shows the
+"""Home tells the story. The goal says the gap in a line; What Wattsitter did shows the
 saving from the fixes you did (an estimate) and this month's AI checks; Next step is the open
 fix that saves the most; Needs you comes first only when a question is due; the Activity tab
 is now How it works, and last."""

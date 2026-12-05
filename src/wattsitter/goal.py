@@ -16,7 +16,6 @@ from sqlite3 import Connection
 from zoneinfo import ZoneInfo
 
 from wattsitter import readings
-from wattsitter.agents.tools import used_kwh
 from wattsitter.calc import kgco2e
 from wattsitter.config import Config
 
@@ -67,7 +66,7 @@ def month(energy: Connection, cfg: Config, *, now: datetime) -> tuple[str, float
     local = now.astimezone(ZoneInfo(cfg.tz))
     start = local.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     end = (start + timedelta(days=32)).replace(day=1)
-    used = sum(used_kwh(energy, plug, start, now) for plug in cfg.plugs)
+    used = sum(readings.used_kwh(energy, plug, start, now) for plug in cfg.plugs)
     expected = sum(_expected(energy, plug, now=now, end=end, tz=cfg.tz) for plug in cfg.plugs)
     return f"{start:%Y-%m}", used, used + expected
 

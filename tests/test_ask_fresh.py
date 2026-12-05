@@ -1,5 +1,5 @@
-"""F2: the Ask tab opens a fresh chat with starters; past chats are a "Recent" list below
-(Phase 6 UI fixes). Start again goes: the tab does that now. Back goes where you came from."""
+"""The Ask tab opens a fresh chat with starters; past chats are a "Recent" list below.
+Start again goes: the tab does that now. Back goes where you came from."""
 
 from datetime import timedelta
 

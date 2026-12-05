@@ -24,3 +24,8 @@ Option 3. The logger writes `energy.db`; the app reads it and owns `app.db`. Bot
 - Backup is copying two files.
 - SQLite limits writers. Fine for one site; `store` and `site_id` on every table keep a move to Postgres or Timescale a contained change (NFR-15).
 - Everything in one app process means one bad job can slow the rest; jobs are short and the logger is outside it.
+
+## Later changes
+
+- 2026-11-23: the two programs run as Docker Compose services on the hub, not systemd units ([setup.md](../setup.md)). The split is the same.
+- 2026-12-05: `store` is a package with one part a subject (`store/db.py` for the schema, then plugs, events, chats, plans, notices). Callers still use `store.name`, so SQL stays in one place ([data.md](../design/data.md)).

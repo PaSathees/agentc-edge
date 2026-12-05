@@ -1,6 +1,6 @@
-"""F5: Patterns answers "which device used most yesterday", the energy per day has a grid,
+"""Patterns answers "which device used most yesterday", the energy per day has a grid,
 value labels and today marked, "today vs usual" is plainer, and the explainers sit behind
-an i button (Phase 6 UI fixes, T2)."""
+an i button."""
 
 from datetime import date
 

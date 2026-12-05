@@ -1,4 +1,4 @@
-"""F9: fixes from the phone check after the F1 to F8 deploy. A gear for Settings, an x for
+"""Fixes from the phone check. A gear for Settings, an x for
 Not now, Continue on a past chat, the question (not the brief) as an Ask run's title, plain
 words for one fix, and the layout rules that keep lines from breaking inside words."""
 

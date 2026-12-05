@@ -1,7 +1,8 @@
 """The package's layers stay the right way up (docs/develop.md, "Layers").
 
-Pages (web/) sit on top and nothing below imports them; only app.py wires them in. No
-module imports another that imports it back, at load time or later.
+Four layers, top first: the ways in (app, cli), the pages (web/), the AI work (jobs, evals,
+agents/), then plain code. A module imports only its own layer or lower. No module imports
+another that imports it back, at load time or later.
 """
 
 import ast
@@ -33,10 +34,19 @@ def imports() -> dict[str, set[str]]:
     return out
 
 
-def test_nothing_below_the_pages_imports_them():
-    for name, got in imports().items():
-        if not name.startswith(("wattsitter.web", "wattsitter.app")):
-            assert not {g for g in got if g.startswith("wattsitter.web")}, name
+def layer(name: str) -> int:
+    """1 is the top. Plain code (maths, rules, data, the plugs, the model's door) is 4."""
+    short = name.removeprefix("wattsitter.")
+    if short in ("app", "cli"):
+        return 1
+    if short.startswith("web"):
+        return 2
+    return 3 if short in ("jobs", "evals") or short.startswith("agents") else 4
+
+
+def test_no_module_imports_a_layer_above_it():
+    up = [f"{m} -> {d}" for m, got in imports().items() for d in got if layer(d) < layer(m)]
+    assert not up, up
 
 
 def test_no_import_loops():
@@ -51,3 +61,16 @@ def test_no_import_loops():
 
     loops = [name for name in graph if reaches(name, name, set())]
     assert not loops, loops
+
+
+# energy.db: the logger writes it, readings.py reads it. evals.py builds a small one in memory.
+SQL_HOMES = ("store/", "readings.py", "logger.py", "evals.py")
+
+
+def test_sql_runs_only_in_the_store_and_the_readings():
+    found = [
+        str(f.relative_to(ROOT))
+        for f in ROOT.rglob("*.py")
+        if ".execute(" in f.read_text() and not str(f.relative_to(ROOT)).startswith(SQL_HOMES)
+    ]
+    assert not found, found

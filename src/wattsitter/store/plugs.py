@@ -31,6 +31,11 @@ def site_id(db: sqlite3.Connection, *, name: str) -> int | None:
     return row[0] if row else None
 
 
+def site_tz(db: sqlite3.Connection, *, site_id: int) -> str:
+    """The site's time zone, as saved with the site: "Asia/Colombo"."""
+    return db.execute("SELECT tz FROM sites WHERE id = ?", (site_id,)).fetchone()[0]
+
+
 def plug_mac(db: sqlite3.Connection, *, name: str) -> str | None:
     """The MAC of the plug with this name, or None if we never reached it."""
     sql = "SELECT mac FROM plugs WHERE name = ? ORDER BY last_seen DESC LIMIT 1"

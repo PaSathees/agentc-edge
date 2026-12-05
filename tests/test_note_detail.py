@@ -1,4 +1,4 @@
-"""F10: a Home note opens in full with How it decided; a run's prompt, input and output read
+"""A Home note opens in full with How it decided; a run's prompt, input and output read
 as labelled blocks; the goal is named on its line; Not now lasts 14 days and can be taken
 back from Paused on the Plan page."""
 

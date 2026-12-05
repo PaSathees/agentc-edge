@@ -1,4 +1,4 @@
-"""F4: phone layout and small fixes (Phase 6 UI fixes). Run details are chips, not words
+"""Phone layout and small fixes. Run details are chips, not words
 joined by dots; the watch-only end date starts at tomorrow; a Devices row says its timer is
 the next one and what "+1" means."""
 

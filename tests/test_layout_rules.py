@@ -1,4 +1,4 @@
-"""F13: one layout everywhere. A row's text never gets squeezed by its buttons; a chart's
+"""One layout everywhere. A row's text never gets squeezed by its buttons; a chart's
 i button sits beside its title; every Back link looks the same; the Log tab has a log icon."""
 
 import re

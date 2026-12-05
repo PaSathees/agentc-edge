@@ -293,6 +293,11 @@ def open_app(path: str | Path) -> sqlite3.Connection:
     return db
 
 
+def file_of(db: sqlite3.Connection) -> str:
+    """The app.db file this connection has open; "" for one in memory (tests)."""
+    return db.execute("PRAGMA database_list").fetchone()[2]
+
+
 def connect(path: str | Path) -> sqlite3.Connection:
     """Open app.db, creating any missing table. Safe to call on every start."""
     db = open_app(path)

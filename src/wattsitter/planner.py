@@ -18,8 +18,7 @@ from sqlite3 import Connection
 from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
-from wattsitter import learn, readings
-from wattsitter.agents.tools import worth
+from wattsitter import config, learn, readings
 from wattsitter.checks import breaks
 from wattsitter.config import Config, Device
 from wattsitter.devices.base import DAY_SETS, Timer, day_bits, days_words, describe
@@ -201,7 +200,7 @@ def what_if(h: History, cfg: Config, timers: Sequence[Timer], change: Change) ->
     month = 30 / seen / 1000 if seen else 0.0
     net = (saved - added) * month
     return WhatIf(saved * month, added * month, len(used), seen,
-                  worth(cfg, abs(net), first_off or start, digits=2),
+                  config.worth(cfg, abs(net), first_off or start, digits=2),
                   off_w / off_n if off_n else 0.0, _span(change, timers))  # fmt: skip
 
 

@@ -51,7 +51,7 @@ IN_MEMORY = threading.Lock()  # for an app.db with no file (tests): one process 
 def one_at_a_time(app: Connection) -> Iterator[None]:
     """Hold the Actuator's lock: a file beside app.db, so every web worker and the CLI share it.
     The lock goes with the file's handle, so a crash never leaves it held."""
-    path = app.execute("PRAGMA database_list").fetchone()[2]
+    path = store.file_of(app)
     if not path:
         with IN_MEMORY:
             yield
